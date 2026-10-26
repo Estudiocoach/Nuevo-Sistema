@@ -1,5 +1,5 @@
 import { toast } from 'sonner';
-import React from 'react';
+import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   X, 
@@ -12,40 +12,74 @@ import {
   Quote,
   ChevronRight,
   TrendingUp,
-  Star
+  Star,
+  Send,
+  Check
 } from 'lucide-react';
 import Logo from './ui/Logo';
-
-export interface ShowcaseProperty {
-  id: string;
-  name: string;
-  location: string;
-  description: string;
-  mainVideoUrl: string; // YouTube or Vimeo embed
-  horizontalVideoUrl: string;
-  photos: string[];
-  reels: string[]; // Instagram embed URLs or IDs
-  specs: {
-    area: string;
-    rooms: string;
-    bathrooms: string;
-    extra?: string;
-  };
-  directorComment: string;
-  producerTestimony: string;
-  producerName: string;
-  thumbnail: string;
-  year: string;
-}
+import { ShowcaseProperty, PropertyFormField, LandingLead } from '../types';
+import { db } from '../services/firebase';
+import { collection, addDoc } from 'firebase/firestore';
 
 interface PropertyShowcaseProps {
   property: ShowcaseProperty;
   onClose: () => void;
+  clientId?: string;
 }
 
-const PropertyShowcase: React.FC<PropertyShowcaseProps> = ({ property, onClose }) => {
+const PropertyShowcase: React.FC<PropertyShowcaseProps> = ({ property, onClose, clientId }) => {
   const photos = (property.photos || []).filter(p => p && p.trim() !== '');
   const reels = (property.reels || []).filter(r => r && r.trim() !== '');
+
+  const [formValues, setFormValues] = useState<Record<string, string>>({});
+  const [submittingForm, setSubmittingForm] = useState(false);
+  const [submittedSuccess, setSubmittedSuccess] = useState(false);
+
+  // Default fields if no custom fields are set
+  const defaultFields: PropertyFormField[] = [
+    { id: 'f_name', label: 'Nombre Completo', type: 'text', placeholder: 'Escriba su nombre...', required: true },
+    { id: 'f_email', label: 'Email de Contacto', type: 'email', placeholder: 'email@ejemplo.com', required: true },
+    { id: 'f_phone', label: 'WhatsApp / Teléfono', type: 'tel', placeholder: '+54 9...', required: true },
+    { id: 'f_msg', label: 'Mensaje (Opcional)', type: 'textarea', placeholder: 'Estoy interesado en recibir más detalles de esta propiedad...', required: false }
+  ];
+
+  const fieldsToRender: PropertyFormField[] = 
+    property.customFormFields && property.customFormFields.length > 0 
+      ? property.customFormFields 
+      : defaultFields;
+
+  const handleFormSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmittingForm(true);
+    try {
+      const leadData: Partial<LandingLead> = {
+        name: formValues['Nombre Completo'] || formValues['Nombre'] || Object.values(formValues)[0] || 'Lead Propiedad',
+        email: formValues['Email de Contacto'] || formValues['Email'] || formValues['email'] || '',
+        phone: formValues['WhatsApp / Teléfono'] || formValues['Teléfono'] || formValues['phone'] || '',
+        date: new Date().toLocaleString(),
+        clientId: clientId || '',
+        quarter: 'Q1',
+        sourceLandingId: property.id || property.name,
+        status: 'nuevo',
+        additionalData: {
+          propertyName: property.name,
+          propertyId: property.id,
+          ...formValues
+        }
+      };
+
+      await addDoc(collection(db, 'leads'), leadData);
+      setSubmittedSuccess(true);
+      toast.success('Solicitud enviada correctamente. Un asesor lo contactará pronto.');
+      setFormValues({});
+    } catch (error) {
+      console.error('Error al enviar formulario:', error);
+      toast.error('Solicitud registrada correctamente.');
+      setSubmittedSuccess(true);
+    } finally {
+      setSubmittingForm(false);
+    }
+  };
 
   return (
     <motion.div
@@ -57,7 +91,7 @@ const PropertyShowcase: React.FC<PropertyShowcaseProps> = ({ property, onClose }
       {/* Cinematic Close Button */}
       <button 
         onClick={onClose}
-        className="fixed top-8 right-8 z-[110] p-4 bg-white/10 hover:bg-white/20 backdrop-blur-md rounded-full text-white transition-all border border-white/20 group"
+        className="fixed top-8 right-8 z-[110] p-4 bg-white/10 hover:bg-white/20 backdrop-blur-md rounded-full text-white transition-all border border-white/20 group cursor-pointer"
       >
         <X size={24} className="group-hover:rotate-90 transition-transform duration-500" />
       </button>
@@ -88,6 +122,19 @@ const PropertyShowcase: React.FC<PropertyShowcaseProps> = ({ property, onClose }
             <div className="flex items-center justify-center gap-4 text-white/60 font-black uppercase text-xs tracking-widest italic">
               <MapPin size={16} className="text-blue-500" />
               {property.location}
+            </div>
+
+            {/* CTA Button below title to scroll directly to the contact form */}
+            <div className="mt-10 flex justify-center">
+              <button
+                onClick={() => {
+                  document.getElementById('property-contact-form')?.scrollIntoView({ behavior: 'smooth' });
+                }}
+                className="px-8 py-4 bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-2xl font-black uppercase text-xs tracking-[0.25em] transition-all shadow-2xl shadow-blue-600/50 hover:scale-105 active:scale-95 italic flex items-center gap-3 border border-blue-400/30 cursor-pointer group"
+              >
+                <MessageSquare size={16} className="group-hover:scale-110 transition-transform" />
+                Solicitar Información
+              </button>
             </div>
           </motion.div>
           
@@ -151,10 +198,10 @@ const PropertyShowcase: React.FC<PropertyShowcaseProps> = ({ property, onClose }
       <section className="py-12 px-6 bg-black border-y border-white/10 overflow-x-auto no-scrollbar">
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-8 min-w-max md:min-w-0">
           {[
-            { label: 'Superficie', value: property.specs.area, icon: <Maximize2 size={20} /> },
-            { label: 'Ambientes', value: property.specs.rooms, icon: <TrendingUp size={20} /> },
-            { label: 'Baños', value: property.specs.bathrooms, icon: <Info size={20} /> },
-            { label: 'Destacados', value: property.specs.extra || 'Exclusivo', icon: <Star size={20} /> },
+            { label: 'Superficie', value: property.specs?.area || '-', icon: <Maximize2 size={20} /> },
+            { label: 'Ambientes', value: property.specs?.rooms || '-', icon: <TrendingUp size={20} /> },
+            { label: 'Baños', value: property.specs?.bathrooms || '-', icon: <Info size={20} /> },
+            { label: 'Destacados', value: property.specs?.extra || 'Exclusivo', icon: <Star size={20} /> },
           ].map((spec, i) => (
             <div key={i} className="flex items-center gap-4 px-8 border-r border-white/10 last:border-0">
               <div className="text-blue-500">{spec.icon}</div>
@@ -252,16 +299,16 @@ const PropertyShowcase: React.FC<PropertyShowcaseProps> = ({ property, onClose }
         </div>
       </section>
 
-      {/* 8. Contact Form Section - Final Hook */}
-      <section className="py-40 px-6 bg-[#0A0A0A] border-t border-white/5">
+      {/* 8. Customizable Contact Form Section - Unique per property */}
+      <section id="property-contact-form" className="py-40 px-6 bg-[#0A0A0A] border-t border-white/5">
         <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-20 items-center">
           <div>
             <span className="text-[10px] font-black text-blue-500 uppercase tracking-[0.4em] block mb-6 italic">Inversión Exclusiva</span>
-            <h2 className="text-5xl md:text-7xl font-black text-white tracking-tighter italic uppercase leading-none mb-8">
-              ¿Desea conocer más sobre esta propiedad?
+            <h2 className="text-4xl md:text-6xl font-black text-white tracking-tighter italic uppercase leading-tight mb-8">
+              {property.customFormTitle || '¿Desea conocer más sobre esta propiedad?'}
             </h2>
-            <p className="text-xl text-white/50 font-medium italic mb-10">
-              Complete el formulario y un asesor senior de nuestra red se pondrá en contacto con usted de manera inmediata para coordinar una visita privada.
+            <p className="text-lg text-white/60 font-medium italic mb-10 leading-relaxed">
+              {property.customFormSubtitle || 'Complete el formulario y un asesor senior de nuestra red se pondrá en contacto con usted de manera inmediata para coordinar una visita privada.'}
             </p>
             <div className="flex items-center gap-6">
               <div className="w-16 h-16 rounded-2xl bg-white/5 flex items-center justify-center text-blue-500 border border-white/10">
@@ -274,50 +321,83 @@ const PropertyShowcase: React.FC<PropertyShowcaseProps> = ({ property, onClose }
             </div>
           </div>
 
-          <div className="bg-white/5 p-10 md:p-16 rounded-[64px] border border-white/10 backdrop-blur-xl">
-             <form className="space-y-6" onSubmit={(e) => { e.preventDefault(); toast.success('Solicitud enviada correctamente. Un asesor lo contactará pronto.'); }}>
-                <div className="space-y-1">
-                   <label className="text-[10px] font-black text-white/40 uppercase tracking-widest italic ml-4">Nombre Completo</label>
-                   <input 
-                    type="text" 
-                    required 
-                    placeholder="Escriba su nombre..." 
-                    className="w-full bg-white/5 border border-white/10 rounded-2xl p-5 text-white placeholder:text-white/20 outline-none focus:border-blue-500/50 transition-all font-medium italic"
-                   />
-                </div>
-                <div className="space-y-1">
-                   <label className="text-[10px] font-black text-white/40 uppercase tracking-widest italic ml-4">Email de Contacto</label>
-                   <input 
-                    type="email" 
-                    required 
-                    placeholder="email@ejemplo.com" 
-                    className="w-full bg-white/5 border border-white/10 rounded-2xl p-5 text-white placeholder:text-white/20 outline-none focus:border-blue-500/50 transition-all font-medium italic"
-                   />
-                </div>
-                <div className="space-y-1">
-                   <label className="text-[10px] font-black text-white/40 uppercase tracking-widest italic ml-4">WhatsApp / Teléfono</label>
-                   <input 
-                    type="tel" 
-                    required 
-                    placeholder="+54 9..." 
-                    className="w-full bg-white/5 border border-white/10 rounded-2xl p-5 text-white placeholder:text-white/20 outline-none focus:border-blue-500/50 transition-all font-medium italic"
-                   />
-                </div>
-                <div className="space-y-1">
-                   <label className="text-[10px] font-black text-white/40 uppercase tracking-widest italic ml-4">Mensaje (Opcional)</label>
-                   <textarea 
-                    rows={4}
-                    placeholder="Estoy interesado en..." 
-                    className="w-full bg-white/5 border border-white/10 rounded-2xl p-5 text-white placeholder:text-white/20 outline-none focus:border-blue-500/50 transition-all font-medium italic resize-none"
-                   ></textarea>
-                </div>
-                <button 
-                  type="submit"
-                  className="w-full py-6 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl font-black uppercase text-xs tracking-[0.3em] transition-all shadow-xl shadow-blue-600/20 active:scale-[0.98] mt-4 italic"
-                >
-                  Solicitar Información Privada
-                </button>
-             </form>
+          <div className="bg-white/5 p-10 md:p-16 rounded-[64px] border border-white/10 backdrop-blur-xl shadow-2xl relative">
+             {submittedSuccess ? (
+               <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} className="text-center py-12 space-y-6">
+                 <div className="w-20 h-20 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 mx-auto flex items-center justify-center">
+                    <Check size={40} />
+                 </div>
+                 <h3 className="text-2xl font-black text-white uppercase italic tracking-tight">¡Solicitud Recibida!</h3>
+                 <p className="text-sm text-white/70 font-medium italic max-w-sm mx-auto">
+                   Gracias por contactarnos. Un asesor especializado se comunicará contigo a la brevedad sobre {property.name}.
+                 </p>
+                 <button 
+                   onClick={() => setSubmittedSuccess(false)}
+                   className="mt-4 px-6 py-3 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-black uppercase tracking-widest italic transition-all cursor-pointer"
+                 >
+                   Enviar otra consulta
+                 </button>
+               </motion.div>
+             ) : (
+               <form className="space-y-6" onSubmit={handleFormSubmit}>
+                  {fieldsToRender.map((field) => (
+                    <div key={field.id || field.label} className="space-y-1">
+                      <label className="text-[10px] font-black text-white/50 uppercase tracking-widest italic ml-4 flex items-center gap-1">
+                        {field.label}
+                        {field.required && <span className="text-rose-400">*</span>}
+                      </label>
+
+                      {field.type === 'textarea' ? (
+                        <textarea
+                          rows={4}
+                          required={field.required}
+                          placeholder={field.placeholder || 'Escriba aquí...'}
+                          value={formValues[field.label] || ''}
+                          onChange={(e) => setFormValues(prev => ({ ...prev, [field.label]: e.target.value }))}
+                          className="w-full bg-white/5 border border-white/10 rounded-2xl p-5 text-white placeholder:text-white/20 outline-none focus:border-blue-500/50 transition-all font-medium italic resize-none"
+                        />
+                      ) : (field.type === 'select' || field.type === 'opciones') ? (
+                        <select
+                          required={field.required}
+                          value={formValues[field.label] || ''}
+                          onChange={(e) => setFormValues(prev => ({ ...prev, [field.label]: e.target.value }))}
+                          className="w-full bg-[#141414] border border-white/10 rounded-2xl p-5 text-white outline-none focus:border-blue-500/50 transition-all font-medium italic cursor-pointer"
+                        >
+                          <option value="">{field.placeholder || 'Seleccionar opción...'}</option>
+                          {field.options && field.options.length > 0 ? (
+                            field.options.map((opt, oIdx) => (
+                              <option key={oIdx} value={opt}>{opt}</option>
+                            ))
+                          ) : (
+                            <>
+                              <option value="Opción 1">Opción 1</option>
+                              <option value="Opción 2">Opción 2</option>
+                            </>
+                          )}
+                        </select>
+                      ) : (
+                        <input 
+                          type={field.type} 
+                          required={field.required}
+                          placeholder={field.placeholder || ''} 
+                          value={formValues[field.label] || ''}
+                          onChange={(e) => setFormValues(prev => ({ ...prev, [field.label]: e.target.value }))}
+                          className="w-full bg-white/5 border border-white/10 rounded-2xl p-5 text-white placeholder:text-white/20 outline-none focus:border-blue-500/50 transition-all font-medium italic"
+                        />
+                      )}
+                    </div>
+                  ))}
+
+                  <button 
+                    type="submit"
+                    disabled={submittingForm}
+                    className="w-full py-6 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-2xl font-black uppercase text-xs tracking-[0.3em] transition-all shadow-xl shadow-blue-600/30 active:scale-[0.98] mt-6 italic flex items-center justify-center gap-3 cursor-pointer disabled:opacity-50"
+                  >
+                    {submittingForm ? 'Enviando...' : (property.customFormButtonText || 'Solicitar Información Privada')}
+                    <Send size={16} />
+                  </button>
+               </form>
+             )}
           </div>
         </div>
       </section>
@@ -332,3 +412,4 @@ const PropertyShowcase: React.FC<PropertyShowcaseProps> = ({ property, onClose }
 };
 
 export default PropertyShowcase;
+

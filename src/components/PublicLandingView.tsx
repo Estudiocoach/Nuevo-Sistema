@@ -30,6 +30,17 @@ export default function PublicLandingView({ config }: PublicLandingViewProps) {
   const [isSuccess, setIsSuccess] = useState(false);
   const [selectedProperty, setSelectedProperty] = useState<ShowcaseProperty | null>(null);
 
+  React.useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const propId = params.get('property') || params.get('cine');
+    if (propId && config.propertyCatalog?.properties) {
+      const found = config.propertyCatalog.properties.find(p => (p.id || '') === propId || p.name?.toLowerCase().replace(/\s+/g, '-') === propId.toLowerCase());
+      if (found) {
+        setSelectedProperty(found);
+      }
+    }
+  }, [config.propertyCatalog?.properties]);
+
   const scrollToForm = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -345,6 +356,25 @@ export default function PublicLandingView({ config }: PublicLandingViewProps) {
                               className="w-full bg-white border border-slate-100 rounded-2xl px-6 py-4 text-sm font-bold focus:bg-white focus:border-blue-500 outline-none transition-all shadow-sm resize-none"
                               rows={4}
                             />
+                          ) : (field.type === 'select' || field.type === 'opciones') ? (
+                            <select
+                              required={field.required}
+                              value={formData[field.label] || ''}
+                              onChange={(e) => setFormData({ ...formData, [field.label]: e.target.value })}
+                              className="w-full bg-white border border-slate-100 rounded-2xl px-6 py-4 text-sm font-bold focus:bg-white focus:border-blue-500 outline-none transition-all shadow-sm cursor-pointer"
+                            >
+                              <option value="">{field.placeholder || 'Seleccionar opción...'}</option>
+                              {field.options && field.options.length > 0 ? (
+                                field.options.map((opt, oIdx) => (
+                                  <option key={oIdx} value={opt}>{opt}</option>
+                                ))
+                              ) : (
+                                <>
+                                  <option value="Opción 1">Opción 1</option>
+                                  <option value="Opción 2">Opción 2</option>
+                                </>
+                              )}
+                            </select>
                           ) : (
                             <input
                               type={field.type}

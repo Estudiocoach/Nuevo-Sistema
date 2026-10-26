@@ -325,6 +325,15 @@ export interface TeamPayout {
   mobilityAmount?: number;
 }
 
+export interface PropertyFormField {
+  id: string;
+  label: string;
+  type: 'text' | 'email' | 'tel' | 'textarea' | 'select' | 'opciones';
+  placeholder?: string;
+  required?: boolean;
+  options?: string[];
+}
+
 export interface ShowcaseProperty {
   id: string;
   name: string;
@@ -345,6 +354,11 @@ export interface ShowcaseProperty {
   producerTestimony: string;
   producerName: string;
   year: string;
+  // Per-property custom form fields
+  customFormTitle?: string;
+  customFormSubtitle?: string;
+  customFormButtonText?: string;
+  customFormFields?: PropertyFormField[];
 }
 
 export type UserRole = 'admin' | 'editor' | 'designer' | 'cm' | 'client' | 'filmmaker' | 'director' | 'asistente' | 'administrativo' | string;
@@ -605,9 +619,10 @@ export interface SocialLink {
 export interface FormField {
   id: string;
   label: string;
-  type: 'text' | 'email' | 'tel' | 'number' | 'textarea';
+  type: 'text' | 'email' | 'tel' | 'number' | 'textarea' | 'select' | 'opciones';
   placeholder: string;
   required: boolean;
+  options?: string[];
 }
 
 export interface AgentLandingPage {

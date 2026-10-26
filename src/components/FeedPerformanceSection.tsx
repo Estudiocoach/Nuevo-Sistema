@@ -1,0 +1,212 @@
+import React, { useState, useMemo } from 'react';
+import { 
+  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
+  BarChart, Bar, Cell
+} from 'recharts';
+import { 
+  Eye, Activity, Heart, Share2, Bookmark, MessageCircle, 
+  TrendingUp, Download, Upload, Target, MousePointer2
+} from 'lucide-react';
+import { DailyPerformance } from '../types';
+
+interface FeedPerformanceSectionProps {
+  data: DailyPerformance[];
+  onOpenImport: () => void;
+}
+
+const METRICS = {
+  views: { color: '#3B82F6', label: 'Visualizaciones', icon: <Eye size={14} /> },
+  reach: { color: '#6366F1', label: 'Alcance', icon: <Activity size={14} /> },
+  likes: { color: '#EC4899', label: 'Likes', icon: <Heart size={14} /> },
+  shares: { color: '#8B5CF6', label: 'Compartidas', icon: <Share2 size={14} /> },
+  saves: { color: '#F59E0B', label: 'Guardados', icon: <Bookmark size={14} /> },
+  comments: { color: '#10B981', label: 'Comentarios', icon: <MessageCircle size={14} /> },
+  clicks: { color: '#F43F5E', label: 'Clicks/Leads', icon: <Target size={14} /> },
+  follows: { color: '#06B6D4', label: 'Seguimientos', icon: <TrendingUp size={14} /> },
+};
+
+export const FeedPerformanceSection: React.FC<FeedPerformanceSectionProps> = ({ data, onOpenImport }) => {
+  const [activeMetric, setActiveMetric] = useState<keyof typeof METRICS>('views');
+
+  const totals = useMemo(() => {
+    return data.reduce((acc, curr) => ({
+      views: acc.views + (curr.feedViews || 0),
+      reach: acc.reach + (curr.feedReach || 0),
+      likes: acc.likes + (curr.feedLikes || 0),
+      shares: acc.shares + (curr.feedShares || 0),
+      saves: acc.saves + (curr.feedSaves || 0),
+      comments: acc.comments + (curr.feedComments || 0),
+      clicks: acc.clicks + (curr.feedClicks || 0),
+      follows: acc.follows + (curr.feedFollows || 0),
+    }), {
+      views: 0, reach: 0, likes: 0, shares: 0, saves: 0, comments: 0, clicks: 0, follows: 0
+    });
+  }, [data]);
+
+  const chartData = useMemo(() => {
+    return data.map(d => {
+      let value = 0;
+      switch(activeMetric) {
+        case 'views': value = d.feedViews || 0; break;
+        case 'reach': value = d.feedReach || 0; break;
+        case 'likes': value = d.feedLikes || 0; break;
+        case 'shares': value = d.feedShares || 0; break;
+        case 'saves': value = d.feedSaves || 0; break;
+        case 'comments': value = d.feedComments || 0; break;
+        case 'clicks': value = d.feedClicks || 0; break;
+        case 'follows': value = d.feedFollows || 0; break;
+        default: value = (d as any)[activeMetric] || 0;
+      }
+      return { name: d.name, value };
+    });
+  }, [data, activeMetric]);
+
+  const avgValue = useMemo(() => {
+    const sum = chartData.reduce((acc, curr) => acc + curr.value, 0);
+    return (sum / (chartData.length || 1)).toFixed(1);
+  }, [chartData]);
+
+  const maxValue = useMemo(() => {
+    return Math.max(...chartData.map(d => d.value), 0);
+  }, [chartData]);
+
+  return (
+    <div className="bg-white rounded-[40px] border border-slate-200 shadow-sm overflow-hidden flex flex-col h-full">
+      {/* Header */}
+      <div className="p-8 border-b border-slate-100">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-8">
+          <div>
+            <div className="flex items-center gap-3 mb-2">
+              <div className="w-10 h-10 rounded-2xl bg-indigo-50 flex items-center justify-center text-indigo-600">
+                <Activity size={20} />
+              </div>
+              <h3 className="text-xl font-black text-slate-900 uppercase italic tracking-tighter">Performance Feed</h3>
+            </div>
+            <p className="text-sm text-slate-500 font-medium">Análisis detallado de publicaciones en el feed.</p>
+          </div>
+          
+          <div className="flex items-center gap-3">
+            <button 
+              onClick={onOpenImport}
+              className="flex items-center gap-2 px-5 py-2.5 bg-indigo-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-indigo-700 transition-all shadow-lg shadow-indigo-200"
+            >
+              <Upload size={14} />
+              Importar Feed
+            </button>
+          </div>
+        </div>
+
+        {/* Metric Selectors */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
+          {(Object.entries(METRICS) as [keyof typeof METRICS, typeof METRICS['views']][]).map(([key, config]) => {
+            const isActive = activeMetric === key;
+            const value = totals[key];
+            
+            return (
+              <button
+                key={key}
+                onClick={() => setActiveMetric(key)}
+                className={`flex flex-col items-center justify-center p-4 rounded-3xl border-2 transition-all group ${
+                  isActive 
+                    ? 'border-indigo-600 bg-indigo-50/50 shadow-sm' 
+                    : 'border-slate-100 hover:border-slate-200 bg-white'
+                }`}
+              >
+                <div className={`mb-3 p-2 rounded-xl transition-colors ${
+                  isActive ? 'bg-indigo-600 text-white' : 'bg-slate-50 text-slate-400 group-hover:bg-slate-100'
+                }`}>
+                  {config.icon}
+                </div>
+                <span className={`text-[9px] font-black uppercase tracking-widest mb-1 ${
+                  isActive ? 'text-indigo-600' : 'text-slate-400'
+                }`}>
+                  {config.label}
+                </span>
+                <span className={`text-sm font-black italic tracking-tight ${
+                  isActive ? 'text-indigo-900' : 'text-slate-600'
+                }`}>
+                  {value.toLocaleString()}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Chart Section */}
+      <div className="p-8 flex-1">
+        <div className="grid grid-cols-1 lg:grid-cols-4 gap-8 h-full">
+          {/* Main Chart */}
+          <div className="lg:col-span-3">
+            <div className="h-[400px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={chartData}>
+                  <defs>
+                    <linearGradient id="colorMetric" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor={METRICS[activeMetric].color} stopOpacity={0.15}/>
+                      <stop offset="95%" stopColor={METRICS[activeMetric].color} stopOpacity={0}/>
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
+                  <XAxis 
+                    dataKey="name" 
+                    axisLine={false} 
+                    tickLine={false} 
+                    tick={{ fontSize: 10, fontWeight: 700, fill: '#64748B' }}
+                    dy={10}
+                  />
+                  <YAxis 
+                    axisLine={false} 
+                    tickLine={false} 
+                    tick={{ fontSize: 10, fontWeight: 700, fill: '#64748B' }}
+                  />
+                  <Tooltip 
+                    contentStyle={{ borderRadius: '20px', border: 'none', boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)' }}
+                    labelStyle={{ fontWeight: 800, color: '#1E293B', marginBottom: '4px' }}
+                  />
+                  <Area 
+                    type="monotone" 
+                    dataKey="value" 
+                    name={METRICS[activeMetric].label}
+                    stroke={METRICS[activeMetric].color} 
+                    strokeWidth={4} 
+                    fillOpacity={1} 
+                    fill="url(#colorMetric)" 
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+
+          {/* Quick Stats Sidebar */}
+          <div className="flex flex-col gap-6">
+            <div className="bg-slate-50 rounded-3xl p-6">
+              <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">Promedio Diario</h4>
+              <div className="flex items-baseline gap-2">
+                <span className="text-3xl font-black text-slate-900 italic">{avgValue}</span>
+                <span className="text-xs font-bold text-slate-500 uppercase">{METRICS[activeMetric].label}</span>
+              </div>
+            </div>
+            
+            <div className="bg-indigo-50 rounded-3xl p-6">
+              <h4 className="text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-4">Pico Máximo</h4>
+              <div className="flex items-baseline gap-2">
+                <span className="text-3xl font-black text-indigo-600 italic">{maxValue.toLocaleString()}</span>
+                <span className="text-xs font-bold text-indigo-400 uppercase">{METRICS[activeMetric].label}</span>
+              </div>
+            </div>
+
+            <div className="mt-auto">
+              <div className="p-6 rounded-3xl border-2 border-dashed border-slate-100 flex flex-col items-center justify-center text-center">
+                <TrendingUp size={24} className="text-slate-300 mb-3" />
+                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest leading-relaxed">
+                  Basado en los últimos {data.length} días de actividad
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

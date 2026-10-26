@@ -1,0 +1,529 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "System users with different roles",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "role": { "type": "string", "enum": ["admin", "editor", "designer", "cm", "client"] },
+        "avatar": { "type": "string" },
+        "instagram": { "type": "string" },
+        "allowedModules": { "type": "array", "items": { "type": "string" } }
+      },
+      "required": ["id", "name", "email", "role"]
+    },
+    "Client": {
+      "title": "Client",
+      "description": "Clients belonging to the agency",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "logo": { "type": "string" },
+        "instagram": { "type": "string" },
+        "industry": { "type": "string" },
+        "assignedUsers": { "type": "array", "items": { "type": "string" } }
+      },
+      "required": ["id", "name"]
+    },
+    "Property": {
+      "title": "Property",
+      "description": "Properties managed by the agency",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "clientId": { "type": "string" },
+        "quarter": { "type": "string" },
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "status": { "type": "string" },
+        "loadingDate": { "type": "string" },
+        "exclusivityDays": { "type": "number" },
+        "lastUpdated": { "type": "string" }
+      },
+      "required": ["id", "clientId", "quarter", "name", "category", "status", "loadingDate", "exclusivityDays"]
+    },
+    "Contact": {
+      "title": "Contact",
+      "description": "Contact person or lead associated with a client and quarter",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "clientId": { "type": "string" },
+        "quarter": { "type": "string" },
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "stage": { "type": "string" }
+      },
+      "required": ["id", "clientId", "quarter", "name"]
+    },
+    "Campaign": {
+      "title": "Campaign",
+      "description": "Campaigns with content sprints for a specific quarter and client",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "clientId": { "type": "string" },
+        "quarter": { "type": "string" },
+        "name": { "type": "string" },
+        "sprints": { "type": "array" }
+      },
+      "required": ["id", "clientId", "quarter", "name"]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "Tasks or actionable items for a client and quarter",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "clientId": { "type": "string" },
+        "quarter": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "assigneeIds": { "type": "array", "items": { "type": "string" } },
+        "status": { "type": "string", "enum": ["Pendiente", "En Proceso", "Completada"] },
+        "createdAt": { "type": "string" },
+        "isArchived": { "type": "boolean" }
+      },
+      "required": ["id", "clientId", "quarter", "title", "status"]
+    },
+    "MeetingMinute": {
+      "title": "Meeting Minute",
+      "description": "Summary and decisions from client meetings",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "clientId": { "type": "string" },
+        "quarter": { "type": "string" },
+        "date": { "type": "string" },
+        "title": { "type": "string" },
+        "summary": { "type": "string" },
+        "details": { "type": "string" },
+        "decisions": { "type": "array", "items": { "type": "string" } },
+        "tasksCreated": { "type": "array", "items": { "type": "string" } },
+        "rawNotes": { "type": "string" }
+      },
+      "required": ["id", "clientId", "quarter", "date", "title"]
+    },
+    "RolePermissions": {
+      "title": "Role Permissions",
+      "description": "Global settings mapping roles to allowed modules",
+      "type": "object",
+      "properties": {
+        "admin": { "type": "array", "items": { "type": "string" } },
+        "director": { "type": "array", "items": { "type": "string" } },
+        "editor": { "type": "array", "items": { "type": "string" } },
+        "designer": { "type": "array", "items": { "type": "string" } },
+        "cm": { "type": "array", "items": { "type": "string" } },
+        "client": { "type": "array", "items": { "type": "string" } },
+        "filmmaker": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "FinancialService": {
+      "title": "Financial Service",
+      "description": "Pricing catalog of agency services",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "basePrice": { "type": "number" },
+        "projections": { "type": "object" }
+      }
+    },
+    "ClientAgreement": {
+      "title": "Client Agreement",
+      "description": "Contracts and monthly fees for clients",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "clientId": { "type": "string" },
+        "serviceId": { "type": "string" },
+        "monthlyFees": { "type": "object" },
+        "paymentStatus": { "type": "object" }
+      }
+    },
+    "TeamOutput": {
+      "title": "Team Output",
+      "description": "Records of deliverables produced by the team",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "memberId": { "type": "string" },
+        "contentId": { "type": "string" },
+        "status": { "type": "string" }
+      }
+    },
+    "TeamPayout": {
+      "title": "Team Payout",
+      "description": "Monthly payout records for team members",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "memberId": { "type": "string" },
+        "month": { "type": "string" },
+        "baseSalary": { "type": "number" },
+        "finalAmount": { "type": "number" }
+      }
+    },
+    "AgentLandingPage": {
+      "title": "Agent Landing Page",
+      "description": "Configuration for agent link-in-bio landing pages",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "clientId": { "type": "string" },
+        "slug": { "type": "string" },
+        "hero": { "type": "object" },
+        "featuredLinks": { "type": "array" },
+        "propertyCatalog": { "type": "object" },
+        "ctaBar": { "type": "object" },
+        "agentProfile": { "type": "object" },
+        "promotionalVideo": { "type": "object" }
+      },
+      "required": ["id", "clientId", "slug"]
+    },
+    "LandingLead": {
+      "title": "Landing Lead",
+      "description": "Leads captured via agent landing pages",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "clientId": { "type": "string" },
+        "name": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "phone": { "type": "string" },
+        "date": { "type": "string" },
+        "status": { "type": "string" }
+      },
+      "required": ["id", "clientId", "name", "email", "date"]
+    },
+    "AgencyContact": {
+      "title": "Agency Contact",
+      "description": "Messages from the main agency landing page",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "brand": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "message": { "type": "string" },
+        "status": { "type": "string", "enum": ["new", "read", "contacted"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "email", "message", "createdAt"]
+    },
+    "AgencyLandingConfig": {
+      "title": "Agency Landing Config",
+      "description": "Configuration for the agency landing page sections",
+      "type": "object",
+      "properties": {
+        "hero": {
+          "type": "object",
+          "properties": {
+            "title": { "type": "string" },
+            "subtitle": { "type": "string" },
+            "bgImage": { "type": "string" }
+          }
+        },
+        "brands": {
+          "type": "object",
+          "properties": {
+            "title": { "type": "string" }
+          }
+        },
+        "callout": {
+          "type": "object",
+          "properties": {
+            "text": { "type": "string" }
+          }
+        },
+        "portfolio": {
+          "type": "object",
+          "properties": {
+            "title": { "type": "string" },
+            "subtitle": { "type": "string" },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": { "type": "string" },
+                  "title": { "type": "string" },
+                  "views": { "type": "string" },
+                  "videoUrl": { "type": "string" },
+                  "img": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "services": {
+          "type": "object",
+          "properties": {
+            "title": { "type": "string" },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "title": { "type": "string" },
+                  "desc": { "type": "string" },
+                  "icon": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "values": {
+          "type": "object",
+          "properties": {
+            "title": { "type": "string" },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": { "type": "string" },
+                  "title": { "type": "string" },
+                  "desc": { "type": "string" },
+                  "icon": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "about": {
+          "type": "object",
+          "properties": {
+            "title": { "type": "string" },
+            "description": { "type": "string" },
+            "mission": { "type": "string" },
+            "vision": { "type": "string" }
+          }
+        },
+        "contact": {
+          "type": "object",
+          "properties": {
+             "title": { "type": "string" },
+             "subtitle": { "type": "string" }
+          }
+        }
+      }
+    },
+    "CustomRole": {
+      "title": "Custom Role",
+      "description": "User defined roles with specific module permissions",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "permissions": { "type": "array", "items": { "type": "string" } },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "name", "permissions"]
+    },
+    "BrandCategory": {
+      "title": "Brand Category",
+      "description": "Visual categories for brand guidelines",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "clientId": { "type": "string" },
+        "name": { "type": "string" },
+        "coverImage": { "type": "string" },
+        "description": { "type": "string" },
+        "order": { "type": "number" }
+      },
+      "required": ["id", "clientId", "name", "coverImage", "order"]
+    },
+    "BrandAsset": {
+      "title": "Brand Asset",
+      "description": "Individual assets within a brand category",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "categoryId": { "type": "string" },
+        "clientId": { "type": "string" },
+        "name": { "type": "string" },
+        "type": { "type": "string", "enum": ["image", "file", "color", "font", "text", "link"] },
+        "value": { "type": "string" },
+        "description": { "type": "string" },
+        "metadata": { "type": "object" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "categoryId", "clientId", "name", "type", "value", "createdAt"]
+    },
+    "Follower": {
+      "title": "Follower",
+      "description": "Instagram page follower and their interactions/score",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "username": { "type": "string" },
+        "totalScore": { "type": "number" },
+        "lastInteractionDate": { "type": "string" },
+        "history": { "type": "array" }
+      },
+      "required": ["id", "username", "totalScore"]
+    },
+    "OrganicFollow": {
+      "title": "Organic Follow",
+      "description": "Organic follower being tracked as part of the weekly growth/outreach marketing strategy",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "username": { "type": "string" },
+        "followDate": { "type": "string" },
+        "week": { "type": "number" },
+        "month": { "type": "string" },
+        "status": { "type": "string", "enum": ["followed", "responded", "interacted", "converted"] },
+        "notes": { "type": "string" },
+        "scoreBonusApplied": { "type": "boolean" }
+      },
+      "required": ["id", "username", "followDate", "week", "month", "status"]
+    },
+    "GooglePhotosAlbum": {
+      "title": "Google Photos Album",
+      "description": "Google Photos albums associated with clients",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "clientId": { "type": "string" },
+        "name": { "type": "string" },
+        "coverUrl": { "type": "string" },
+        "albumUrl": { "type": "string" }
+      },
+      "required": ["id", "clientId", "name", "albumUrl"]
+    },
+    "DemographicOverride": {
+      "title": "Demographic Override",
+      "description": "Manual category overrides for ambiguously identified followers",
+      "type": "object",
+      "properties": {
+        "username": { "type": "string" },
+        "category": { "type": "string", "enum": ["B2B", "Mujer", "Hombre", "Ambiguo"] },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["username", "category", "updatedAt"]
+    },
+    "AdCampaign": {
+      "title": "Ad Campaign",
+      "description": "Represents an advertising campaign report (Meta, Google, TikTok) with its metrics and insights",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "clientId": { "type": "string" },
+        "name": { "type": "string" },
+        "status": { "type": "string", "enum": ["Activa", "Pausada", "Borrador", "Finalizada"] },
+        "objective": { "type": "string" },
+        "platform": { "type": "string", "enum": ["Meta", "Google", "TikTok"] },
+        "budget": { "type": "number" },
+        "spent": { "type": "number" },
+        "startDate": { "type": "string" }
+      },
+      "required": ["id", "clientId", "name", "status", "platform", "budget", "spent", "startDate"]
+    }
+  },
+  "firestore": {
+    "/followers/{followerId}": {
+      "schema": { "$ref": "#/entities/Follower" },
+      "description": "Information about followers, social media interactions, and engagement scores"
+    },
+    "/roles/{roleId}": {
+      "schema": { "$ref": "#/entities/CustomRole" },
+      "description": "Dynamic role definitions created by admins"
+    },
+    "/agency_landing_config/{docId}": {
+      "schema": { "$ref": "#/entities/AgencyLandingConfig" },
+      "description": "Configuration singleton for the landing page"
+    },
+    "/services/{serviceId}": {
+      "schema": { "$ref": "#/entities/FinancialService" },
+      "description": "Pricing catalog"
+    },
+    "/agreements/{agreementId}": {
+      "schema": { "$ref": "#/entities/ClientAgreement" },
+      "description": "Client contracts"
+    },
+    "/team_output/{outputId}": {
+      "schema": { "$ref": "#/entities/TeamOutput" },
+      "description": "Production logs"
+    },
+    "/payouts/{payoutId}": {
+      "schema": { "$ref": "#/entities/TeamPayout" },
+      "description": "Financial payouts to team"
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/RolePermissions" },
+      "description": "Stores global application settings"
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Stores user profiles with their roles and access permissions"
+    },
+    "/clients/{clientId}": {
+      "schema": { "$ref": "#/entities/Client" },
+      "description": "Stores client information"
+    },
+    "/properties/{propertyId}": {
+      "schema": { "$ref": "#/entities/Property" },
+      "description": "Stores properties data"
+    },
+    "/contacts/{contactId}": {
+      "schema": { "$ref": "#/entities/Contact" },
+      "description": "Stores contacts and leads"
+    },
+    "/campaigns/{campaignId}": {
+      "schema": { "$ref": "#/entities/Campaign" },
+      "description": "Stores marketing campaigns, sprints, and content schedules"
+    },
+    "/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/Task" },
+      "description": "Stores tasks and actionable items"
+    },
+    "/minutes/{minuteId}": {
+      "schema": { "$ref": "#/entities/MeetingMinute" },
+      "description": "Stores meeting minutes and summaries"
+    },
+    "/landings/{landingId}": {
+      "schema": { "$ref": "#/entities/AgentLandingPage" },
+      "description": "Stores agent landing page configurations"
+    },
+    "/leads/{leadId}": {
+      "schema": { "$ref": "#/entities/LandingLead" },
+      "description": "Stores leads captured from landing pages"
+    },
+    "/agency_contacts/{contactId}": {
+      "schema": { "$ref": "#/entities/AgencyContact" },
+      "description": "Messages from the agency landing page"
+    },
+    "/brand_categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/BrandCategory" },
+      "description": "Categories for brand guidelines"
+    },
+    "/brand_assets/{assetId}": {
+      "schema": { "$ref": "#/entities/BrandAsset" },
+      "description": "Individual assets for brand guidelines"
+    },
+    "/organic_follows/{organicFollowId}": {
+      "schema": { "$ref": "#/entities/OrganicFollow" },
+      "description": "Tracks organically followed Instagram targets for the active weeks/months campaigns"
+    },
+    "/brand_google_photos/{albumId}": {
+      "schema": { "$ref": "#/entities/GooglePhotosAlbum" },
+      "description": "Google Photos albums embedded in the Brand ADN section"
+    },
+    "/demographicOverrides/{overrideId}": {
+      "schema": { "$ref": "#/entities/DemographicOverride" },
+      "description": "Manual category overrides for ambiguously identified followers"
+    },
+    "/adCampaigns/{campaignId}": {
+      "schema": { "$ref": "#/entities/AdCampaign" },
+      "description": "Ad campaign reports imported or created"
+    }
+  }
+}

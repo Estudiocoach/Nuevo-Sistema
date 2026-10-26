@@ -1,0 +1,8 @@
+{
+  "name": "Estudio Coach",
+  "description": "Sistema de gestión para agencia de marketing inmobiliario, conectando Google Drive con una interfaz web escalable.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

@@ -370,7 +370,7 @@ export interface CustomRole {
   createdAt: string;
 }
 
-export type AppModule = 'admin' | 'calendar' | 'users' | 'crm' | 'editor' | 'youtube' | 'diseno' | 'publicador' | 'cliente' | 'stats' | 'properties' | 'tasks' | 'filmmaker' | 'help' | 'overview' | 'finance' | 'landing' | 'leads' | 'farming' | 'brand' | 'community_manager' | 'seguimiento_organico' | 'cercania' | 'objectivos' | 'appointments' | 'anuncios' | 'planificacion' | 'estadisticas_organico' | 'notifications' | 'pixel_guide';
+export type AppModule = 'admin' | 'calendar' | 'users' | 'crm' | 'editor' | 'youtube' | 'diseno' | 'publicador' | 'cliente' | 'stats' | 'properties' | 'tasks' | 'filmmaker' | 'help' | 'overview' | 'finance' | 'landing' | 'leads' | 'farming' | 'brand' | 'community_manager' | 'seguimiento_organico' | 'cercania' | 'objectivos' | 'appointments' | 'anuncios' | 'planificacion' | 'estadisticas_organico' | 'notifications' | 'pixel_guide' | 'prioridades';
 
 export interface AppNotification {
   id: string;

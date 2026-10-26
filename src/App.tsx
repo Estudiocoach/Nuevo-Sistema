@@ -373,6 +373,7 @@ import { LANDING_DEFAULT_CONFIG, AGENT_LANDING_DEFAULT_CONFIG } from './constant
 
 import { ActivityLogsReport } from './components/ActivityLogsReport';
 import { DataMigrationModule } from './components/DataMigrationModule';
+import { PrioridadesModule } from './components/PrioridadesModule';
 
 interface CustomRole {
   id: string;
@@ -781,20 +782,47 @@ export default function App() {
   });
   
   const DEFAULT_ROLE_PERMISSIONS: Record<UserRole, AppModule[]> = {
-    admin: ['admin', 'calendar', 'users', 'crm', 'editor', 'youtube', 'diseno', 'publicador', 'cliente', 'stats', 'properties', 'tasks', 'filmmaker', 'help', 'overview', 'finance', 'landing', 'leads', 'farming', 'brand', 'community_manager', 'seguimiento_organico', 'objectivos', 'estadisticas_organico', 'notifications', 'pixel_guide'],
-    editor: ['calendar', 'editor', 'youtube', 'properties', 'tasks', 'filmmaker', 'help', 'overview', 'crm', 'brand', 'objectivos', 'farming', 'notifications'],
-    designer: ['calendar', 'diseno', 'properties', 'tasks', 'help', 'overview', 'crm', 'brand', 'objectivos', 'notifications'],
-    cm: ['calendar', 'publicador', 'stats', 'tasks', 'properties', 'help', 'overview', 'crm', 'landing', 'brand', 'community_manager', 'seguimiento_organico', 'objectivos', 'estadisticas_organico', 'farming', 'notifications'],
-    client: ['calendar', 'cliente', 'stats', 'tasks', 'properties', 'help', 'overview', 'landing', 'leads', 'farming', 'brand', 'objectivos', 'notifications'],
-    filmmaker: ['calendar', 'filmmaker', 'tasks', 'properties', 'help', 'overview', 'crm', 'objectivos', 'notifications'],
-    director: ['calendar', 'tasks', 'publicador', 'cliente', 'stats', 'overview', 'help', 'crm', 'finance', 'landing', 'leads', 'farming', 'brand', 'community_manager', 'seguimiento_organico', 'objectivos', 'estadisticas_organico', 'notifications', 'pixel_guide'],
-    asistente: ['calendar', 'tasks', 'overview', 'help', 'crm', 'properties', 'leads', 'farming', 'objectivos', 'notifications'],
-    administrativo: ['admin', 'calendar', 'tasks', 'overview', 'help', 'crm', 'finance', 'properties', 'users', 'farming', 'objectivos', 'notifications']
+    admin: ['admin', 'calendar', 'users', 'crm', 'editor', 'youtube', 'diseno', 'publicador', 'cliente', 'stats', 'properties', 'tasks', 'filmmaker', 'help', 'overview', 'prioridades', 'finance', 'landing', 'leads', 'farming', 'brand', 'community_manager', 'seguimiento_organico', 'objectivos', 'estadisticas_organico', 'notifications', 'pixel_guide'],
+    editor: ['calendar', 'editor', 'youtube', 'properties', 'tasks', 'filmmaker', 'help', 'overview', 'prioridades', 'crm', 'brand', 'objectivos', 'farming', 'notifications'],
+    designer: ['calendar', 'diseno', 'properties', 'tasks', 'help', 'overview', 'prioridades', 'crm', 'brand', 'objectivos', 'notifications'],
+    cm: ['calendar', 'publicador', 'stats', 'tasks', 'properties', 'help', 'overview', 'prioridades', 'crm', 'landing', 'brand', 'community_manager', 'seguimiento_organico', 'objectivos', 'estadisticas_organico', 'farming', 'notifications'],
+    client: ['calendar', 'cliente', 'stats', 'tasks', 'properties', 'help', 'overview', 'prioridades', 'landing', 'leads', 'farming', 'brand', 'objectivos', 'notifications'],
+    filmmaker: ['calendar', 'filmmaker', 'tasks', 'properties', 'help', 'overview', 'prioridades', 'crm', 'objectivos', 'notifications'],
+    director: ['calendar', 'tasks', 'publicador', 'cliente', 'stats', 'overview', 'prioridades', 'help', 'crm', 'finance', 'landing', 'leads', 'farming', 'brand', 'community_manager', 'seguimiento_organico', 'objectivos', 'estadisticas_organico', 'notifications', 'pixel_guide'],
+    asistente: ['calendar', 'tasks', 'overview', 'prioridades', 'help', 'crm', 'properties', 'leads', 'farming', 'objectivos', 'notifications'],
+    administrativo: ['admin', 'calendar', 'tasks', 'overview', 'prioridades', 'help', 'crm', 'finance', 'properties', 'users', 'farming', 'objectivos', 'notifications']
   };
 
   const [rolePermissions, setRolePermissions] = useState<Record<UserRole, AppModule[]>>(DEFAULT_ROLE_PERMISSIONS);
   
   const [activeClientId, setActiveClientId] = useState<string | null>(() => localStorage.getItem('activeClientId'));
+
+  const selectedClientObj = useMemo(() => {
+    if (!activeClientId || activeClientId === 'all') {
+      return clients[0] || allClients[0] || null;
+    }
+    return allClients.find(c => 
+      c.id === activeClientId || 
+      (c.name && c.name.toLowerCase() === activeClientId.toLowerCase()) || 
+      (c.fantasyName && c.fantasyName.toLowerCase() === activeClientId.toLowerCase())
+    ) || clients.find(c => 
+      c.id === activeClientId || 
+      (c.name && c.name.toLowerCase() === activeClientId.toLowerCase()) || 
+      (c.fantasyName && c.fantasyName.toLowerCase() === activeClientId.toLowerCase())
+    ) || clients[0] || allClients[0] || null;
+  }, [allClients, clients, activeClientId]);
+
+  const isMatchCurrentClient = useCallback((itemClientId?: string | null) => {
+    if (!itemClientId) return false;
+    if (activeClientId && activeClientId !== 'all' && itemClientId === activeClientId) return true;
+    if (selectedClientObj) {
+      if (itemClientId === selectedClientObj.id) return true;
+      if (selectedClientObj.name && itemClientId.toLowerCase() === selectedClientObj.name.toLowerCase()) return true;
+      if (selectedClientObj.fantasyName && itemClientId.toLowerCase() === selectedClientObj.fantasyName.toLowerCase()) return true;
+    }
+    return false;
+  }, [activeClientId, selectedClientObj]);
+
   const [sprints, setSprints] = useState<CalendarSprint[]>([]);
   const [loading, setLoading] = useState(true);
   
@@ -1002,18 +1030,21 @@ export default function App() {
     }
   }, []);
 
-  // Ensure 'all' is only active on allowed tabs
+  // Ensure activeClientId always points to a specific client (avoid 'all')
   useEffect(() => {
-    if (activeClientId === 'all' && !['editor', 'youtube', 'diseno', 'tasks', 'publicador', 'overview'].includes(activeTab)) {
+    if ((activeClientId === 'all' || !activeClientId) && allClients.length > 0) {
       const firstAllowed = allClients.find(c => {
         if (currentUser.role === 'admin' || currentUser.role === 'director') return true;
         if (currentUser.assignedClientIds?.includes(c.id)) return true;
         if (c.assignedUsers?.includes(currentUser.id)) return true;
         return false;
-      });
-      if (firstAllowed) setActiveClientId(firstAllowed.id);
+      }) || allClients[0];
+      if (firstAllowed) {
+        setActiveClientId(firstAllowed.id);
+        localStorage.setItem('activeClientId', firstAllowed.id);
+      }
     }
-  }, [activeTab, activeClientId, allClients, currentUser]);
+  }, [activeClientId, allClients, currentUser]);
 
   // Subscribe to notifications
   useEffect(() => {
@@ -4554,6 +4585,7 @@ export default function App() {
       case 'brand': return { label: 'ADN de Marca', icon: <Fingerprint size={18} /> };
       case 'properties': return { label: 'Cartera Activa', icon: <Presentation size={18} /> };
       case 'objectivos': return { label: 'Objetivos', icon: <Target size={18} /> };
+      case 'prioridades': return { label: 'Prioridades', icon: <Zap size={20} /> };
       case 'admin': return { label: 'Administración', icon: <LayoutDashboard size={20} /> };
       case 'finance': return { label: 'Contable', icon: <DollarSign size={20} /> };
       case 'users': return { label: 'Equipo y Roles', icon: <Users size={20} /> };
@@ -4615,6 +4647,7 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                className="w-full bg-slate-100/50 border border-slate-200/50 rounded-[18px] px-4 py-3 text-[10px] font-black uppercase italic outline-none focus:border-blue-500 transition-all cursor-pointer backdrop-blur-sm"
              >
                 <option value="overview">Tu Espacio</option>
+                <option value="prioridades">Prioridades</option>
                 <option value="calendar">Calendario</option>
                 <option value="tasks">To do List</option>
                 <option value="crm">CRM de Relaciones</option>
@@ -4657,11 +4690,12 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
           )}
         </div>
 
-       {(isModuleAllowed('objectivos') || isModuleAllowed('calendar') || isModuleAllowed('tasks') || isModuleAllowed('stats') || isModuleAllowed('notifications')) && (
+       {(isModuleAllowed('prioridades') || isModuleAllowed('objectivos') || isModuleAllowed('calendar') || isModuleAllowed('tasks') || isModuleAllowed('stats') || isModuleAllowed('notifications')) && (
       <div className="mb-10 pt-2">
           <label className="text-[9px] font-black text-slate-400 uppercase mb-4 block tracking-[0.3em] italic pl-3 opacity-50">Tu espacio</label>
           <div className="space-y-1">
             <NavItem icon={<Activity size={20} />} label="Tu Espacio" active={activeTab === 'overview'} onClick={() => { setActiveTab('overview'); setIsMobileMenuOpen(false); }} />
+            {isModuleAllowed('prioridades') && <NavItem icon={<Zap size={20} />} label="Prioridades" active={activeTab === 'prioridades'} onClick={() => { setActiveTab('prioridades'); setIsMobileMenuOpen(false); }} />}
             {isModuleAllowed('objectivos') && <NavItem icon={<Target size={20} />} label="Objetivos" active={activeTab === 'objectivos'} onClick={() => { setActiveTab('objectivos'); setIsMobileMenuOpen(false); }} />}
             {isModuleAllowed('calendar') && <NavItem icon={<Calendar size={20} />} label="Calendario" active={activeTab === 'calendar'} onClick={() => { setActiveTab('calendar'); setIsMobileMenuOpen(false); }} />}
             {isModuleAllowed('tasks') && <NavItem icon={<ClipboardCheck size={20} />} label="To do List" active={activeTab === 'tasks'} onClick={() => { setActiveTab('tasks'); setIsMobileMenuOpen(false); }} />}
@@ -5088,14 +5122,14 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
             <div className="max-w-7xl mx-auto space-y-8">
             {activeTab === 'overview' && (
               <DashboardModule 
-                client={allClients.find(c => c.id === activeClientId)}
-                campaigns={campaigns}
-                allCampaigns={allCampaigns}
-                tasks={tasks}
+                client={selectedClientObj || undefined}
+                campaigns={(allCampaigns.length > 0 ? allCampaigns : campaigns).filter(c => isMatchCurrentClient(c.clientId))}
+                allCampaigns={(allCampaigns.length > 0 ? allCampaigns : campaigns).filter(c => isMatchCurrentClient(c.clientId))}
+                tasks={tasks.filter(t => isMatchCurrentClient(t.clientId))}
                 users={users}
                 currentUser={currentUser}
                 activeQuarter={activeQuarter}
-                appNotifications={appNotifications}
+                appNotifications={appNotifications.filter(n => isMatchCurrentClient(n.clientId))}
                 clients={allClients}
                 onUpdateNotification={(id, update) => {
                    updateDoc(doc(db, 'notifications', id), update);
@@ -5103,10 +5137,10 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                 }}
                 setActiveTab={setActiveTab}
                 onNavigateToContent={(id) => {
-                  const campaignWithContent = campaigns.find(camp => camp.sprints.some(s => s.weeks.some(w => w.contents.some(c => c.id === id))));
+                  const campaignWithContent = (allCampaigns.length > 0 ? allCampaigns : campaigns).find(camp => (camp.sprints || []).some(s => (s.weeks || []).some(w => (w.contents || []).some(c => c.id === id))));
                   const content = (campaignWithContent?.sprints || []).flatMap(s => (s?.weeks || []).flatMap(w => w?.contents || [])).find(c => c.id === id);
                   if (content) {
-                    if (campaignWithContent) {
+                    if (campaignWithContent?.clientId) {
                       setActiveClientId(campaignWithContent.clientId);
                     }
                     setSelectedContent(content);
@@ -5118,6 +5152,29 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                   setActiveTab('tasks');
                   if (task.clientId) setActiveClientId(task.clientId);
                   if (task.quarter) setActiveQuarter(task.quarter);
+                }}
+              />
+            )}
+
+            {activeTab === 'prioridades' && (
+              <PrioridadesModule 
+                clients={allClients}
+                campaigns={(allCampaigns.length > 0 ? allCampaigns : campaigns).filter(c => isMatchCurrentClient(c.clientId))}
+                allCampaigns={(allCampaigns.length > 0 ? allCampaigns : campaigns).filter(c => isMatchCurrentClient(c.clientId))}
+                users={users}
+                currentUser={currentUser}
+                activeQuarter={activeQuarter}
+                client={selectedClientObj || undefined}
+                onNavigateToContent={(id) => {
+                  const campaignWithContent = (allCampaigns.length > 0 ? allCampaigns : campaigns).find(camp => (camp.sprints || []).some(s => (s.weeks || []).some(w => (w.contents || []).some(c => c.id === id))));
+                  const content = (campaignWithContent?.sprints || []).flatMap(s => (s?.weeks || []).flatMap(w => w?.contents || [])).find(c => c.id === id);
+                  if (content) {
+                    if (campaignWithContent?.clientId) {
+                      setActiveClientId(campaignWithContent.clientId);
+                    }
+                    setSelectedContent(content);
+                    setIsFeedbackModalOpen(true);
+                  }
                 }}
               />
             )}
@@ -7049,34 +7106,6 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                     </div>
                     
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 overflow-y-auto custom-scrollbar p-1 pb-10">
-                      {['editor', 'youtube', 'diseno', 'tasks', 'properties', 'overview', 'finance', 'crm'].includes(activeTab) && (
-                        <button
-                          onClick={() => {
-                            handleClientSwitch('all');
-                            setIsClientPickerOpen(false);
-                          }}
-                          className={`group relative p-6 rounded-[32px] border-2 transition-all text-left flex flex-col items-center justify-center text-center gap-4 ${
-                            activeClientId === 'all' 
-                            ? 'border-[#2563EB] bg-blue-50/50 ring-4 ring-blue-50' 
-                            : 'border-[#F1F5F9] bg-[#F8FAFC] hover:border-[#2563EB]/30 hover:bg-white hover:shadow-xl'
-                          }`}
-                        >
-                          <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 shadow-md flex items-center justify-center overflow-hidden border border-[#F1F5F9] group-hover:scale-105 transition-transform">
-                            <Layers size={32} className="text-white" />
-                          </div>
-                          <div>
-                            <h4 className={`font-black text-sm uppercase tracking-tight line-clamp-1 ${activeClientId === 'all' ? 'text-[#2563EB]' : 'text-[#0F172A]'}`}>
-                              Ver Todas
-                            </h4>
-                            <p className="text-[10px] font-bold text-[#64748B] uppercase tracking-widest">Global</p>
-                          </div>
-                          {activeClientId === 'all' && (
-                            <div className="absolute -top-3 -right-3 w-8 h-8 bg-[#2563EB] text-white rounded-full flex items-center justify-center shadow-lg animate-bounce">
-                              <CheckCircle2 size={16} />
-                            </div>
-                          )}
-                        </button>
-                      )}
                       {clients.map(client => (
                         <button
                           key={client.id}
@@ -7119,10 +7148,10 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
             {activeTab === 'crm' && (
               <div className="space-y-10">
                 <CRMModule 
-                  contacts={contacts.filter(c => c.clientId === activeClientId)}
-                  matrizDeDatos={matrizDeDatos.filter(c => c.clientId === activeClientId)}
-                  properties={properties.filter(p => p.clientId === activeClientId)}
-                  followers={(activeClientId === 'all' || !activeClientId) ? allFollowers : allFollowers.filter(f => f.clientId === activeClientId)}
+                  contacts={contacts.filter(c => isMatchCurrentClient(c.clientId))}
+                  matrizDeDatos={matrizDeDatos.filter(c => isMatchCurrentClient(c.clientId))}
+                  properties={properties.filter(p => isMatchCurrentClient(p.clientId))}
+                  followers={allFollowers.filter(f => isMatchCurrentClient(f.clientId))}
                   clients={clients}
                   activeClientId={activeClientId}
                   currentUser={currentUser || undefined}
@@ -7190,7 +7219,7 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
             {activeTab === 'appointments' && (
               <div className="bg-white rounded-[40px] shadow-sm border border-slate-100 overflow-hidden h-[80vh]">
                 <ContactCalendar
-                  contacts={contacts.filter(c => c.clientId === activeClientId)}
+                  contacts={contacts.filter(c => isMatchCurrentClient(c.clientId))}
                   currentUser={currentUser || undefined}
                   onOpenContact={(c) => {
                     // Open contact in CRM if needed, or just show details
@@ -7214,7 +7243,7 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
 
             {activeTab === 'community_manager' && (
               <CommunityManagerModule 
-                followers={(activeClientId === 'all' || !activeClientId) ? allFollowers : allFollowers.filter(f => f.clientId === activeClientId)}
+                followers={allFollowers.filter(f => isMatchCurrentClient(f.clientId))}
                 onAddInteraction={handleFollowerInteraction}
                 onDeleteFollower={handleDeleteFollower}
                 isAdmin={isAdmin}
@@ -7223,20 +7252,20 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
 
             {activeTab === 'estadisticas_organico' && (
               <OrganicStatsModule 
-                followers={(activeClientId === 'all' || !activeClientId) ? allFollowers : allFollowers.filter(f => f.clientId === activeClientId)}
+                followers={allFollowers.filter(f => isMatchCurrentClient(f.clientId))}
               />
             )}
 
             {activeTab === 'cercania' && (
               <GravityMapModule 
-                followers={(activeClientId === 'all' || !activeClientId) ? allFollowers : allFollowers.filter(f => f.clientId === activeClientId)}
+                followers={allFollowers.filter(f => isMatchCurrentClient(f.clientId))}
               />
             )}
 
             {activeTab === 'seguimiento_organico' && (
               <OrganicFollowUpModule 
-                followers={(activeClientId === 'all' || !activeClientId) ? allFollowers : allFollowers.filter(f => f.clientId === activeClientId)}
-                organicFollows={(activeClientId === 'all' || !activeClientId) ? allOrganicFollows : allOrganicFollows.filter(o => o.clientId === activeClientId)}
+                followers={allFollowers.filter(f => isMatchCurrentClient(f.clientId))}
+                organicFollows={allOrganicFollows.filter(o => isMatchCurrentClient(o.clientId))}
                 onAddOrganicFollows={handleAddOrganicFollows}
                 onDeleteOrganicFollow={handleDeleteOrganicFollow}
                 onUpdateOrganicFollowStatus={handleUpdateOrganicFollowStatus}
@@ -7690,8 +7719,8 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
               <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="space-y-10">
                 <FarmingModule 
                   currentUser={currentUser}
-                  campaigns={campaigns}
-                  properties={(activeClientId === 'all' || !activeClientId) ? properties : properties.filter(p => p.clientId === activeClientId)}
+                  campaigns={(allCampaigns.length > 0 ? allCampaigns : campaigns).filter(c => isMatchCurrentClient(c.clientId))}
+                  properties={properties.filter(p => isMatchCurrentClient(p.clientId))}
                   activeClientId={activeClientId}
                 />
               </motion.div>
@@ -7700,7 +7729,7 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
             {activeTab === 'properties' && (
               <div className="space-y-10">
                 <PropertyModule 
-                  properties={(activeClientId === 'all' || !activeClientId) ? properties : properties.filter(p => p.clientId === activeClientId)} 
+                  properties={properties.filter(p => isMatchCurrentClient(p.clientId))} 
                   contacts={allContacts}
                   onUpdateProperty={(updated) => handlePropertyUpdateWithLogging(updated, properties)}
                   onViewContact={(id) => {
@@ -7795,9 +7824,9 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
             {(activeTab === 'tasks' || !!selectedTask) && (
               <div className={`space-y-10 pb-20 ${activeTab === 'tasks' ? '' : 'hidden'}`}>
                 <TaskModule 
-                  tasks={activeClientId === 'all' ? tasks : tasks.filter(t => t.clientId === activeClientId)}
+                  tasks={tasks.filter(t => isMatchCurrentClient(t.clientId))}
                   clients={clients}
-                  minutes={activeClientId === 'all' ? minutes : minutes.filter(m => m.clientId === activeClientId)}
+                  minutes={minutes.filter(m => isMatchCurrentClient(m.clientId))}
                   users={activeClientId === 'all' ? allUsers : allUsers.filter(u => 
                     u.role === 'admin' || 
                     clients.find(c => c.id === activeClientId)?.assignedUsers?.includes(u.id) ||
@@ -7823,7 +7852,7 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                 clients={clients}
                 users={allUsers}
                 allCampaigns={allCampaigns}
-                properties={(activeClientId === 'all' || !activeClientId) ? properties : properties.filter(p => p.clientId === activeClientId)}
+                properties={properties.filter(p => isMatchCurrentClient(p.clientId))}
                 activeQuarter={activeQuarter}
                 activeClientId={activeClientId}
                 shootings={allShootings}
@@ -9029,12 +9058,12 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
 
             {activeTab === 'objectivos' && (
               <ObjectivesModule 
-                allCampaigns={(activeClientId === 'all' || !activeClientId) ? campaigns : campaigns.filter(c => c.clientId === activeClientId)}
-                tasks={(activeClientId === 'all' || !activeClientId) ? tasks : tasks.filter(t => t.clientId === activeClientId)}
-                contacts={(activeClientId === 'all' || !activeClientId) ? allContacts : allContacts.filter(c => c.clientId === activeClientId)}
-                organicFollows={(activeClientId === 'all' || !activeClientId) ? allOrganicFollows : allOrganicFollows.filter(o => o.clientId === activeClientId)}
-                interactions={(activeClientId === 'all' || !activeClientId) ? (allFollowers || []).flatMap(f => f?.history || []) : (allFollowers || []).filter(f => f.clientId === activeClientId).flatMap(f => f?.history || [])}
-                properties={(activeClientId === 'all' || !activeClientId) ? properties : properties.filter(p => p.clientId === activeClientId)}
+                allCampaigns={(allCampaigns.length > 0 ? allCampaigns : campaigns).filter(c => isMatchCurrentClient(c.clientId))}
+                tasks={tasks.filter(t => isMatchCurrentClient(t.clientId))}
+                contacts={allContacts.filter(c => isMatchCurrentClient(c.clientId))}
+                organicFollows={allOrganicFollows.filter(o => isMatchCurrentClient(o.clientId))}
+                interactions={(allFollowers || []).filter(f => isMatchCurrentClient(f.clientId)).flatMap(f => f?.history || [])}
+                properties={properties.filter(p => isMatchCurrentClient(p.clientId))}
                 activeQuarter={activeQuarter}
                 activeClientId={activeClientId}
               />
@@ -9042,11 +9071,13 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
 
             {activeTab === 'notifications' && (
               <NotificationsModule
-                notifications={appNotifications}
+                notifications={appNotifications.filter(n => isMatchCurrentClient(n.clientId))}
                 clients={allClients}
-                campaigns={allCampaigns.length > 0 ? allCampaigns : campaigns}
-                tasks={tasks}
+                client={selectedClientObj || undefined}
+                campaigns={(allCampaigns.length > 0 ? allCampaigns : campaigns).filter(c => isMatchCurrentClient(c.clientId))}
+                tasks={tasks.filter(t => isMatchCurrentClient(t.clientId))}
                 currentUser={currentUser}
+                activeQuarter={activeQuarter}
                 onUpdateNotification={(id, update) => {
                    updateDoc(doc(db, 'notifications', id), update);
                    setAppNotifications(prev => prev.map(p => p.id === id ? { ...p, ...update } : p));

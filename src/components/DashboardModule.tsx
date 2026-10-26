@@ -816,7 +816,8 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
         />
       </section>
 
-      {/* PRIORIDADES DE LA SEMANA */}
+      {/* PRIORIDADES DE LA SEMANA - Moved to dedicated section */}
+      {false && (
       <section className="bg-white rounded-[32px] md:rounded-[44px] border-2 border-slate-100 p-6 md:p-10 shadow-sm space-y-6">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100 pb-6">
           <div className="flex items-center gap-3">
@@ -1655,6 +1656,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
           </div>
         )}
       </section>
+      )}
 
       {/* 5. Stats Buttons (Final Section) */}
       <section className="grid grid-cols-2 md:grid-cols-4 gap-6">

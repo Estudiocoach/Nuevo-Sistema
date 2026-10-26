@@ -1512,8 +1512,8 @@ const PropertyDetailSheet: React.FC<{
               )}
             </div>
 
-            {/* Exclusividad Block - Highlighted & Glowing */}
-            <div className="w-full md:w-auto self-stretch md:self-auto flex shrink-0">
+              {/* Exclusividad Block - Highlighted & Glowing */}
+            <div className="w-full md:w-auto self-stretch md:self-auto flex shrink-0 flex-col gap-4">
               <div className={`p-8 md:p-9 rounded-[40px] border-2 min-w-[290px] flex-1 flex flex-col justify-between shadow-2xl relative transition-all overflow-hidden ${
                 diffDays < 7 ? 'border-red-500/40 bg-red-950/60 shadow-red-900/30 text-rose-100' : 
                 diffDays <= 15 ? 'border-amber-500/40 bg-amber-950/60 shadow-amber-900/30 text-amber-100' : 
@@ -1531,15 +1531,15 @@ const PropertyDetailSheet: React.FC<{
                       'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
                     }`}>
                       <AlertCircle size={10} className="animate-pulse" />
-                      {diffDays < 7 ? '¡CRÍTICO / POR VENCER!' : diffDays <= 15 ? 'ATENCIÓN REQUERIDA' : 'EXCLUSIVIDAD ACTIVA'}
+                      {diffDays < 0 ? 'VENCIDO' : diffDays < 7 ? '¡CRÍTICO / POR VENCER!' : diffDays <= 15 ? 'ATENCIÓN REQUERIDA' : 'EXCLUSIVIDAD ACTIVA'}
                     </span>
                     
-                    <p className="text-[10px] font-black text-white/50 uppercase tracking-[0.25em] mb-1">Días restantes</p>
+                    <p className="text-[10px] font-black text-white/50 uppercase tracking-[0.25em] mb-1">{diffDays < 0 ? 'Días vencidos' : 'Días restantes'}</p>
                     
                     <div className="flex items-baseline justify-center md:justify-start gap-1.5">
                       <p className={`text-7xl md:text-8xl font-black italic tracking-tighter leading-none text-white drop-shadow-[0_4px_12px_rgba(0,0,0,0.6)] ${
-                        diffDays < 7 ? 'text-red-400' : diffDays <= 15 ? 'text-amber-400' : 'text-emerald-400'
-                      }`}>{diffDays}</p>
+                        diffDays < 0 ? 'text-white' : diffDays < 7 ? 'text-red-400' : diffDays <= 15 ? 'text-amber-400' : 'text-emerald-400'
+                      }`}>{Math.abs(diffDays)}</p>
                       <p className="text-xl font-black italic tracking-tighter text-white/50 uppercase">Días</p>
                     </div>
                   </div>
@@ -1556,6 +1556,58 @@ const PropertyDetailSheet: React.FC<{
                     </div>
                   </div>
               </div>
+              
+              {diffDays <= 0 && (
+                <div className="flex flex-col gap-2">
+                  <button 
+                    onClick={() => {
+                        const newEndDate = prompt('Ingresa la nueva fecha de fin (YYYY-MM-DD):');
+                        if (newEndDate) {
+                            const newDate = new Date(newEndDate);
+                            const oldDate = new Date(property.loadingDate);
+                            const newExclusivityDays = Math.ceil((newDate.getTime() - oldDate.getTime()) / (1000 * 60 * 60 * 24));
+                            
+                            onUpdate({
+                                ...property,
+                                exclusivityDays: newExclusivityDays,
+                                logs: [{
+                                    id: Math.random().toString(36).substr(2, 9),
+                                    text: `Propiedad renovada: Nueva fecha fin ${newEndDate}`,
+                                    timestamp: new Date().toISOString(),
+                                    user: currentUser?.name || 'Admin',
+                                    type: 'action'
+                                }, ...property.logs]
+                            });
+                            toast.success('Fechas renovadas correctamente');
+                        }
+                    }}
+                    className="w-full bg-white text-blue-600 font-black py-3 rounded-2xl text-xs uppercase tracking-widest hover:bg-blue-50 transition-all shadow-lg"
+                  >
+                    Renovar Fechas
+                  </button>
+                  <button 
+                    onClick={() => {
+                        if (confirm('¿Estás seguro de que deseas dar de baja esta propiedad?')) {
+                            onUpdate({
+                                ...property,
+                                status: 'Fuera de comercialización',
+                                logs: [{
+                                    id: Math.random().toString(36).substr(2, 9),
+                                    text: 'Propiedad dada de baja por vencimiento',
+                                    timestamp: new Date().toISOString(),
+                                    user: currentUser?.name || 'Admin',
+                                    type: 'action'
+                                }, ...property.logs]
+                            });
+                            toast.success('Propiedad dada de baja');
+                        }
+                    }}
+                    className="w-full bg-red-600 text-white font-black py-3 rounded-2xl text-xs uppercase tracking-widest hover:bg-red-700 transition-all shadow-lg"
+                  >
+                    Dar de Baja
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </div>

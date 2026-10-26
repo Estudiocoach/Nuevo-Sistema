@@ -17,7 +17,8 @@ import {
   Send,
   CornerDownRight,
   User as UserIcon,
-  RotateCcw
+  RotateCcw,
+  Check
 } from 'lucide-react';
 import { AppNotification, Client, Campaign, Task, CalendarContent, ContentComment, User } from '../types';
 
@@ -44,6 +45,8 @@ interface NotificationsModuleProps {
   campaigns: Campaign[];
   tasks: Task[];
   currentUser: User | any;
+  activeQuarter?: string;
+  client?: Client | undefined;
   onUpdateNotification: (id: string, update: Partial<AppNotification>) => void;
   onNavigateToContent: (contentId: string) => void;
   onSelectTask?: (task: Task) => void;
@@ -87,6 +90,8 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
   campaigns = [],
   tasks = [],
   currentUser,
+  activeQuarter,
+  client,
   onUpdateNotification,
   onNavigateToContent,
   onSelectTask,
@@ -95,7 +100,6 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterType, setFilterType] = useState<'all' | 'comment' | 'system' | 'unread'>('all');
-  const [selectedClientId, setSelectedClientId] = useState<string>('all');
   
   // Status filter for comments: default to 'unresolved' so user immediately sees pending comments!
   const [commentStatusFilter, setCommentStatusFilter] = useState<'unresolved' | 'all' | 'resolved'>('unresolved');
@@ -106,14 +110,27 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
   const [replyText, setReplyText] = useState('');
   const [isSubmittingReply, setIsSubmittingReply] = useState(false);
 
-  // Extract ALL comments from campaigns (cards) and clients across all sprints and weeks
-  // Sorted STRICTLY DESCENDING: Newest comments first, oldest last
+  // Filter campaigns strictly by selected Client and selected Quarter (Q)
+  const filteredCampaigns = useMemo(() => {
+    return campaigns.filter(camp => {
+      if (client) {
+        const matchesClient = camp.clientId === client.id || 
+                              (client.name && camp.clientId?.toLowerCase() === client.name.toLowerCase()) ||
+                              (client.fantasyName && camp.clientId?.toLowerCase() === client.fantasyName.toLowerCase());
+        if (!matchesClient) return false;
+      }
+      if (activeQuarter && camp.quarter && camp.quarter !== activeQuarter) return false;
+      return true;
+    });
+  }, [campaigns, client, activeQuarter]);
+
+  // Extract ALL comments from campaigns for selected Client & Quarter
   const allCardComments = useMemo(() => {
     const items: CardCommentItem[] = [];
 
-    campaigns.forEach(camp => {
-      const client = clients.find(c => c.id === camp.clientId);
-      const clientName = client?.fantasyName || client?.name || 'Cliente';
+    filteredCampaigns.forEach(camp => {
+      const campClient = clients.find(c => c.id === camp.clientId);
+      const clientName = campClient?.fantasyName || campClient?.name || 'Cliente';
       
       (camp.sprints || []).forEach(sprint => {
         (sprint.weeks || []).forEach(week => {
@@ -140,7 +157,6 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
 
             // 2. Check content.feedbackHistory
             (content.feedbackHistory || []).forEach((comm, idx) => {
-              // Avoid duplicate if same content and text
               const isDupe = items.some(it => it.contentId === content.id && (it.id === comm.id || it.text === comm.text));
               if (!isDupe) {
                 items.push({
@@ -162,7 +178,7 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
               }
             });
 
-            // 3. Check content.feedbackNotes (direct client note / request on card)
+            // 3. Check content.feedbackNotes
             if (content.feedbackNotes && content.feedbackNotes.trim() !== '') {
               const isDupe = items.some(it => it.contentId === content.id && it.text === content.feedbackNotes);
               if (!isDupe) {
@@ -191,7 +207,7 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
 
     // ALWAYS SORT: Newest first (highest timestamp), oldest last
     return items.sort((a, b) => parseTimestamp(b.timestamp) - parseTimestamp(a.timestamp));
-  }, [campaigns, clients]);
+  }, [filteredCampaigns, clients]);
 
   // Unique list of authors for quick filtering from real system contacts
   const authorOptions = useMemo(() => {
@@ -214,11 +230,17 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
     return allCardComments.filter(c => c.isResolved).length;
   }, [allCardComments]);
 
-  // Filtered notifications: also strictly newest first
+  // Filtered notifications strictly by selected Client & Quarter
   const filteredNotifications = useMemo(() => {
     return notifications
       .filter(notif => {
-        if (selectedClientId !== 'all' && notif.clientId && notif.clientId !== selectedClientId) {
+        if (client) {
+          const matchClient = notif.clientId === client.id || 
+                              (client.name && notif.clientId?.toLowerCase() === client.name.toLowerCase()) ||
+                              (client.fantasyName && notif.clientId?.toLowerCase() === client.fantasyName.toLowerCase());
+          if (!matchClient) return false;
+        }
+        if (activeQuarter && (notif as any).quarter && (notif as any).quarter !== activeQuarter) {
           return false;
         }
         if (filterType === 'comment' && notif.type !== 'comment') return false;
@@ -235,22 +257,16 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
         return true;
       })
       .sort((a, b) => parseTimestamp(b.createdAt) - parseTimestamp(a.createdAt));
-  }, [notifications, selectedClientId, filterType, searchTerm]);
+  }, [notifications, client, activeQuarter, filterType, searchTerm]);
 
   // Filtered comments: strictly newest first
   const filteredComments = useMemo(() => {
     return allCardComments
       .filter(comm => {
-        if (selectedClientId !== 'all' && comm.clientId !== selectedClientId) return false;
-        
-        // Resolution status filter
         if (commentStatusFilter === 'unresolved' && comm.isResolved) return false;
         if (commentStatusFilter === 'resolved' && !comm.isResolved) return false;
-
-        // Author filter
         if (selectedAuthor !== 'all' && comm.author.toLowerCase() !== selectedAuthor.toLowerCase()) return false;
 
-        // Search term
         if (searchTerm.trim() !== '') {
           const query = searchTerm.toLowerCase();
           return (
@@ -265,9 +281,9 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
         return true;
       })
       .sort((a, b) => parseTimestamp(b.timestamp) - parseTimestamp(a.timestamp));
-  }, [allCardComments, selectedClientId, commentStatusFilter, selectedAuthor, searchTerm]);
+  }, [allCardComments, commentStatusFilter, selectedAuthor, searchTerm]);
 
-  const unreadCount = notifications.filter(n => !n.read).length;
+  const unreadCount = filteredNotifications.filter(n => !n.read).length;
 
   const handleSendReply = async (comm: CardCommentItem) => {
     if (!replyText.trim() || !onAddCommentToContent) return;
@@ -295,12 +311,22 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
             <div className="p-3 bg-blue-50 text-blue-600 rounded-2xl shadow-sm">
               <Bell size={24} />
             </div>
-            <h2 className="text-3xl font-black text-[#0F172A] uppercase italic tracking-tighter leading-none">
-              Centro de Notificaciones <span className="text-blue-600">& Comentarios</span>
-            </h2>
+            <div>
+              <div className="flex items-center gap-2 mb-1">
+                <span className="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 font-black text-[9px] uppercase tracking-wider">
+                  {activeQuarter || 'Q1'}
+                </span>
+                <span className="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider">
+                  {client ? (client.fantasyName || client.name) : 'Todas las empresas'}
+                </span>
+              </div>
+              <h2 className="text-3xl font-black text-[#0F172A] uppercase italic tracking-tighter leading-none">
+                Centro de Notificaciones <span className="text-blue-600">& Comentarios</span>
+              </h2>
+            </div>
           </div>
           <p className="text-xs font-black text-slate-400 uppercase tracking-[0.2em] italic ml-1">
-            Visualiza alertas del sistema y gestiona todos los comentarios en tarjetas ordenados por fecha reciente
+            Visualiza alertas del sistema y comentarios en tarjetas para {client ? (client.fantasyName || client.name) : 'el cliente seleccionado'} en {activeQuarter || 'el Q seleccionado'}
           </p>
         </div>
 
@@ -311,49 +337,17 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Buscar por contacto, cliente, texto..."
+              placeholder="Buscar por contacto, texto..."
               className="bg-white border border-slate-200 rounded-2xl pl-10 pr-4 py-2.5 text-xs font-bold text-slate-700 placeholder-slate-400 outline-none focus:border-blue-500 shadow-xs w-72 transition-all focus:ring-2 focus:ring-blue-100"
             />
           </div>
         </div>
       </div>
 
-      {/* Client Filter Bar */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-2 custom-scrollbar">
-        <button
-          type="button"
-          onClick={() => setSelectedClientId('all')}
-          className={`px-4 py-2 rounded-2xl text-[10px] font-black uppercase tracking-wider transition-all shrink-0 cursor-pointer ${
-            selectedClientId === 'all'
-              ? 'bg-[#0F172A] text-white shadow-md'
-              : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-          }`}
-        >
-          Todas las Marcas ({clients.length})
-        </button>
-        {clients.map(c => (
-          <button
-            key={c.id}
-            type="button"
-            onClick={() => setSelectedClientId(c.id)}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-2xl text-[10px] font-black uppercase tracking-wider transition-all shrink-0 cursor-pointer ${
-              selectedClientId === c.id
-                ? 'bg-[#0F172A] text-white shadow-md'
-                : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
-            }`}
-          >
-            <div className="w-5 h-5 rounded-full bg-slate-100 overflow-hidden flex items-center justify-center shrink-0 text-[10px] font-bold text-slate-600">
-              {c.logo ? <img src={c.logo} alt={c.name} className="w-full h-full object-cover" /> : (c.fantasyName || c.name)[0]}
-            </div>
-            {c.fantasyName || c.name}
-          </button>
-        ))}
-      </div>
-
-      {/* Main Container: Single vertical column with Card Comments first, then System Notifications below */}
+      {/* Main Container: Card Comments stream and System Notifications */}
       <div className="space-y-8">
         
-        {/* SECTION 2: Card & Client Comments Stream (First) */}
+        {/* SECTION 1: Card & Client Comments Stream */}
         <div className="bg-white rounded-[32px] border-2 border-slate-100 p-6 md:p-8 shadow-sm space-y-6 flex flex-col">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
             <div className="flex items-center gap-2.5">
@@ -362,10 +356,7 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
               </div>
               <div>
                 <h3 className="text-lg font-black text-[#0F172A] uppercase italic tracking-tighter flex items-center gap-2">
-                  Comentarios en Tarjetas
-                  <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
-                    {filteredComments.length}
-                  </span>
+                  Comentarios en Tarjetas ({filteredComments.length})
                 </h3>
                 <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
                   Primero los más recientes • Al final los más antiguos
@@ -387,7 +378,7 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
             </div>
           </div>
 
-          {/* Filter Bar 1: Status Filter Tabs (Pendientes vs Todos vs Resueltos) */}
+          {/* Status Filter Tabs (Pendientes vs Todos vs Resueltos) */}
           <div className="flex items-center bg-slate-100 p-1.5 rounded-2xl gap-1">
             <button
               type="button"
@@ -426,7 +417,7 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
             </button>
           </div>
 
-          {/* Filter Bar 2: Author Quick Filter from Real System Contacts */}
+          {/* Author Quick Filter */}
           {authorOptions.length > 0 && (
             <div className="flex items-center gap-1.5 overflow-x-auto pb-1 custom-scrollbar">
               <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest mr-1 shrink-0">
@@ -443,28 +434,26 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
               >
                 Todos
               </button>
-              {authorOptions.map(({ name, count }) => {
-                return (
-                  <button
-                    key={name}
-                    type="button"
-                    onClick={() => setSelectedAuthor(name)}
-                    className={`flex items-center gap-1.5 px-3 py-1 rounded-xl text-[9px] font-black uppercase tracking-wider transition-all shrink-0 cursor-pointer ${
-                      selectedAuthor === name
-                        ? 'bg-purple-600 text-white shadow-xs'
-                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                    }`}
-                  >
-                    <UserIcon size={11} />
-                    <span>{name}</span>
-                    <span className="opacity-70">({count})</span>
-                  </button>
-                );
-              })}
+              {authorOptions.map(({ name, count }) => (
+                <button
+                  key={name}
+                  type="button"
+                  onClick={() => setSelectedAuthor(name)}
+                  className={`flex items-center gap-1.5 px-3 py-1 rounded-xl text-[9px] font-black uppercase tracking-wider transition-all shrink-0 cursor-pointer ${
+                    selectedAuthor === name
+                      ? 'bg-purple-600 text-white shadow-xs'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  }`}
+                >
+                  <UserIcon size={11} />
+                  <span>{name}</span>
+                  <span className="opacity-70">({count})</span>
+                </button>
+              ))}
             </div>
           )}
 
-          {/* Comments List (Strictly Newest First, Oldest Last) */}
+          {/* Comments List */}
           <div className="space-y-4 overflow-y-auto max-h-[700px] custom-scrollbar pr-1">
             {filteredComments.map(comm => {
               const avatarBg = getAuthorAvatarColor(comm.author);
@@ -478,7 +467,6 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                       : 'bg-slate-50/50 border-slate-200/70 opacity-80 hover:opacity-100'
                   }`}
                 >
-                  {/* Top Bar: Brand, Format, Status, and Resolution Badge */}
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 font-black text-[9px] uppercase tracking-wider">
@@ -496,7 +484,6 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                       )}
                     </div>
 
-                    {/* Unresolved vs Resolved Flag */}
                     <div className="flex items-center gap-2">
                       {!comm.isResolved ? (
                         <span className="flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500 text-white font-black text-[9px] uppercase tracking-wider shadow-xs">
@@ -515,7 +502,6 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                     </div>
                   </div>
 
-                  {/* Card Title (Clickable) */}
                   <div 
                     onClick={() => onNavigateToContent(comm.contentId)}
                     className="cursor-pointer group/title"
@@ -526,7 +512,6 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                     </h4>
                   </div>
 
-                  {/* Comment Author Header & Text Bubble */}
                   <div className={`p-4 rounded-2xl border transition-all ${
                     !comm.isResolved
                       ? 'bg-white border-amber-100 shadow-xs'
@@ -559,10 +544,9 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                     </p>
                   </div>
 
-                  {/* Actions Bar */}
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/50">
                     <div className="flex items-center gap-2">
-                      {/* Toggle Resolve Button */}
+                      {/* Toggle Resolve Comment Button */}
                       {onToggleResolveComment && (
                         <button
                           type="button"
@@ -577,7 +561,7 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                           {!comm.isResolved ? (
                             <>
                               <CheckCircle size={13} />
-                              <span>Marcar Resuelto</span>
+                              <span>Marcar como Resuelto</span>
                             </>
                           ) : (
                             <>
@@ -612,7 +596,6 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                       )}
                     </div>
 
-                    {/* Open Content Card Button */}
                     <button
                       type="button"
                       onClick={() => onNavigateToContent(comm.contentId)}
@@ -623,7 +606,6 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                     </button>
                   </div>
 
-                  {/* Inline Quick Reply Input Form */}
                   {activeReplyId === comm.id && (
                     <motion.div
                       initial={{ opacity: 0, height: 0 }}
@@ -671,15 +653,15 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                 </h4>
                 <p className="text-slate-400 text-xs font-medium max-w-sm mx-auto">
                   {commentStatusFilter === 'unresolved'
-                    ? 'Todas las observaciones en tarjetas han sido resueltas o no se han registrado comentarios aún.'
-                    : 'Ajusta los filtros de búsqueda o marca para ver más resultados.'}
+                    ? 'Todas las observaciones en tarjetas han sido resueltas o no se han registrado comentarios aún para este Q y cliente.'
+                    : 'Ajusta los filtros de búsqueda para ver más resultados.'}
                 </p>
               </div>
             )}
           </div>
         </div>
 
-        {/* SECTION 1: System Notifications (Second) */}
+        {/* SECTION 2: System Notifications */}
         <div className="bg-white rounded-[32px] border-2 border-slate-100 p-6 md:p-8 shadow-sm space-y-6 flex flex-col">
           <div className="flex items-center justify-between border-b border-slate-100 pb-4">
             <div className="flex items-center gap-2.5">
@@ -699,18 +681,17 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  notifications.forEach(n => {
-                    if (!n.read) onUpdateNotification(n.id, { read: true });
+                  filteredNotifications.forEach(n => {
+                    if (!n.read) onUpdateNotification(n.id, { read: true, isResolved: true } as any);
                   });
                 }}
                 className="text-[9px] font-black text-blue-600 hover:text-blue-700 uppercase tracking-widest bg-blue-50 px-3 py-1.5 rounded-xl transition-all cursor-pointer"
               >
-                Marcar todas leídas
+                Marcar todas como resueltas
               </button>
             )}
           </div>
 
-          {/* Subfilter pills for notifications */}
           <div className="flex items-center gap-2 bg-slate-50 p-1.5 rounded-2xl">
             <button
               type="button"
@@ -719,7 +700,7 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                 filterType === 'all' ? 'bg-[#0F172A] text-white shadow-xs' : 'text-slate-500 hover:text-slate-900'
               }`}
             >
-              Todas ({notifications.length})
+              Todas ({filteredNotifications.length})
             </button>
             <button
               type="button"
@@ -728,7 +709,7 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                 filterType === 'unread' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-500 hover:text-slate-900'
               }`}
             >
-              No leídas ({unreadCount})
+              Pendientes ({unreadCount})
             </button>
             <button
               type="button"
@@ -742,65 +723,72 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
           </div>
 
           <div className="space-y-3 overflow-y-auto max-h-[700px] custom-scrollbar pr-1">
-            {filteredNotifications.map(notif => (
-              <div
-                key={notif.id}
-                onClick={() => {
-                  if (notif.isTask && onSelectTask) {
-                    onSelectTask(notif.raw);
-                  } else if (notif.target) {
-                    onNavigateToContent(notif.target);
-                  }
-                  if (!notif.read) {
-                    onUpdateNotification(notif.id, { read: true });
-                  }
-                }}
-                className={`p-4 md:p-5 rounded-2xl border-2 transition-all cursor-pointer flex items-start gap-4 group ${
-                  notif.read ? 'bg-slate-50/60 border-slate-100 opacity-80' : 'bg-white border-blue-100 shadow-sm hover:border-blue-300'
-                }`}
-              >
-                <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                  notif.type === 'comment' ? 'bg-blue-50 text-blue-600' :
-                  notif.type === 'change' ? 'bg-amber-50 text-amber-600' : 'bg-emerald-50 text-emerald-600'
-                }`}>
-                  {notif.type === 'comment' ? <MessageSquare size={18} /> : notif.type === 'change' ? <AlertCircle size={18} /> : <CheckCircle2 size={18} />}
-                </div>
+            {filteredNotifications.map(notif => {
+              const isResolved = notif.read || (notif as any).isResolved;
 
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-2 mb-1">
-                    <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest truncate">
-                      {notif.title}
-                    </span>
-                    <span className="text-[9px] font-bold text-slate-400 shrink-0">
-                      {notif.createdAt ? new Date(notif.createdAt).toLocaleDateString() : 'Reciente'}
-                    </span>
-                  </div>
-                  <p className="text-xs font-bold text-slate-800 leading-snug group-hover:text-blue-600 transition-colors">
-                    {notif.body}
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onUpdateNotification(notif.id, { read: !notif.read });
+              return (
+                <div
+                  key={notif.id}
+                  onClick={() => {
+                    if (notif.isTask && onSelectTask) {
+                      onSelectTask(notif.raw);
+                    } else if (notif.target) {
+                      onNavigateToContent(notif.target);
+                    }
+                    if (!notif.read) {
+                      onUpdateNotification(notif.id, { read: true, isResolved: true } as any);
+                    }
                   }}
-                  className={`p-2 rounded-xl transition-all shrink-0 ${
-                    notif.read ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-400 hover:bg-emerald-50 hover:text-emerald-600'
+                  className={`p-4 md:p-5 rounded-2xl border-2 transition-all cursor-pointer flex items-start gap-4 group ${
+                    isResolved ? 'bg-slate-50/60 border-slate-100 opacity-80' : 'bg-white border-blue-100 shadow-sm hover:border-blue-300'
                   }`}
-                  title={notif.read ? "Marcar como no leída" : "Marcar como leída"}
                 >
-                  <CheckCircle size={16} />
-                </button>
-              </div>
-            ))}
+                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                    notif.type === 'comment' ? 'bg-blue-50 text-blue-600' :
+                    notif.type === 'change' ? 'bg-amber-50 text-amber-600' : 'bg-emerald-50 text-emerald-600'
+                  }`}>
+                    {notif.type === 'comment' ? <MessageSquare size={18} /> : notif.type === 'change' ? <AlertCircle size={18} /> : <CheckCircle2 size={18} />}
+                  </div>
+
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest truncate">
+                        {notif.title}
+                      </span>
+                      <span className="text-[9px] font-bold text-slate-400 shrink-0">
+                        {notif.createdAt ? new Date(notif.createdAt).toLocaleDateString() : 'Reciente'}
+                      </span>
+                    </div>
+                    <p className="text-xs font-bold text-slate-800 leading-snug group-hover:text-blue-600 transition-colors">
+                      {notif.body}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onUpdateNotification(notif.id, { read: !isResolved, isResolved: !isResolved } as any);
+                    }}
+                    className={`flex items-center gap-1 px-3 py-1.5 rounded-xl transition-all shrink-0 text-[9px] font-black uppercase tracking-wider cursor-pointer ${
+                      isResolved 
+                        ? 'bg-emerald-100 text-emerald-700' 
+                        : 'bg-blue-600 text-white hover:bg-blue-700 shadow-xs'
+                    }`}
+                    title={isResolved ? "Marcar como pendiente" : "Marcar como resuelto"}
+                  >
+                    <CheckCircle size={14} />
+                    <span>{isResolved ? 'Resuelto' : 'Marcar Resuelto'}</span>
+                  </button>
+                </div>
+              );
+            })}
 
             {filteredNotifications.length === 0 && (
               <div className="py-20 text-center bg-slate-50 border border-slate-100 rounded-3xl">
                 <CheckCircle2 size={40} className="mx-auto text-emerald-500 mb-3 opacity-50" />
                 <p className="text-slate-400 text-xs font-black uppercase tracking-widest italic">
-                  No hay notificaciones para mostrar
+                  No hay notificaciones para mostrar en este Q y cliente
                 </p>
               </div>
             )}

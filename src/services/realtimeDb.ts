@@ -43,10 +43,23 @@ export function addDoc(collectionName: string, data: any) {
   return { id: docId };
 }
 
-export function updateDoc(collectionName: string, docId: string, data: any) {
-  socket.emit("save_doc", { collectionName, docId, data: { ...data, id: docId } });
+export function setDoc(docRef: { col: string, id: string }, data: any) {
+  socket.emit("save_doc", { collectionName: docRef.col, docId: docRef.id, data: { ...data, id: docRef.id } });
 }
 
-export function deleteDoc(collectionName: string, docId: string) {
-  socket.emit("delete_doc", { collectionName, docId });
+export function updateDoc(docRef: { col: string, id: string }, data: any) {
+  socket.emit("save_doc", { collectionName: docRef.col, docId: docRef.id, data: { ...data, id: docRef.id } });
+}
+
+export function deleteDoc(docRef: { col: string, id: string }) {
+  socket.emit("delete_doc", { collectionName: docRef.col, docId: docRef.id });
+}
+
+export async function getDocs(collectionRef: { name: string }) {
+  return new Promise((resolve) => {
+    socket.emit("subscribe", collectionRef.name);
+    socket.once(`sync_${collectionRef.name}`, (docs: any[]) => {
+      resolve({ docs: docs.map(d => ({ id: d.id, data: () => d })) });
+    });
+  });
 }

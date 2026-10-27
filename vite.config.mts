@@ -60,6 +60,11 @@ export default defineConfig(({ mode }) => {
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname, '.'),
+        'firebase/firestore': path.resolve(import.meta.dirname, 'src/services/firebase.ts'),
+        'firebase/app': path.resolve(import.meta.dirname, 'src/services/firebase.ts'),
+        'firebase/auth': path.resolve(import.meta.dirname, 'src/services/firebase.ts'),
+        'firebase/storage': path.resolve(import.meta.dirname, 'src/services/firebase.ts'),
+        'firebase/messaging': path.resolve(import.meta.dirname, 'src/services/firebase.ts'),
       },
     },
     build: {

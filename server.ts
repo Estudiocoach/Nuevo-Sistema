@@ -7,9 +7,6 @@ import path from "path";
 import { google } from "googleapis";
 import dotenv from "dotenv";
 import { Resend } from "resend";
-import { initializeApp } from "firebase/app";
-import { getFirestore, collection, addDoc } from "firebase/firestore";
-
 dotenv.config();
 
 // 1. MySQL Pool
@@ -22,26 +19,6 @@ const pool = mysql.createPool({
   waitForConnections: true,
   connectionLimit: 15,
 });
-
-// Initialize Firebase
-let firebaseApp: any = null;
-let db: any = null;
-const getFirebaseApp = () => {
-  if (!firebaseApp) {
-    const firebaseConfig = {
-      projectId: "gen-lang-client-0987250248",
-      appId: "1:379061955055:web:fb18d4d9a3b86c9f2b6e1a",
-      apiKey: process.env.FIREBASE_API_KEY || "AIzaSyD-u705CCRJfqOIZcS-CVF0d-BlOUSDu6c",
-      authDomain: "gen-lang-client-0987250248.firebaseapp.com",
-      firestoreDatabaseId: "ai-studio-aa9be072-9da7-4fa9-8819-4bd17541efbe",
-      storageBucket: "gen-lang-client-0987250248.firebasestorage.app",
-      messagingSenderId: "379061955055",
-    };
-    firebaseApp = initializeApp(firebaseConfig);
-    db = getFirestore(firebaseApp, firebaseConfig.firestoreDatabaseId);
-  }
-  return { firebaseApp, db };
-};
 
 const getResend = () => {
   return process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;

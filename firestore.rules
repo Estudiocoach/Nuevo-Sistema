@@ -171,5 +171,9 @@ service cloud.firestore {
     match /weeklyReports/{id} {
       allow read, write: if isSignedIn();
     }
+
+    match /farmingLeads/{id} {
+      allow read, write: if isSignedIn();
+    }
   }
 }

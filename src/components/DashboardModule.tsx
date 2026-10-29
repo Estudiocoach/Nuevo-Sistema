@@ -32,7 +32,10 @@ import {
   Grid,
   Check,
   Sparkles,
-  Filter
+  Filter,
+  LayoutGrid,
+  List,
+  CheckCheck
 } from 'lucide-react';
 import { Client, Campaign, Task, User, CalendarContent } from '../types';
 import { requestNotificationPermission, db } from '../services/firebase';
@@ -95,6 +98,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
   const [isTodoListModalOpen, setIsTodoListModalOpen] = useState(false);
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [readNotifications, setReadNotifications] = useState<Set<string>>(new Set());
+  const [notifModalViewMode, setNotifModalViewMode] = useState<'cards' | 'list'>('cards');
 
   const [selectedMemberId, setSelectedMemberId] = useState<string | 'all'>('all');
   const [notificationPermission, setNotificationPermission] = useState<NotificationPermission>('default');
@@ -697,6 +701,20 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
         return next;
       });
     }
+  };
+
+  const handleMarkAllNotificationsResolvedModal = () => {
+    notifications.forEach(notif => {
+      if (onUpdateNotification) {
+        try {
+          onUpdateNotification(notif.id, { read: true, isResolved: true } as any);
+        } catch (e) {
+          console.warn("Could not resolve notification:", e);
+        }
+      }
+    });
+    setReadNotifications(new Set(notifications.map(n => n.id)));
+    toast.success("Todas las notificaciones han sido marcadas como resueltas");
   };
 
   return (
@@ -1684,73 +1702,169 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
               exit={{ scale: 0.95, opacity: 0, y: 20 }}
               className="relative w-full max-w-2xl bg-white rounded-[24px] md:rounded-[48px] shadow-2xl overflow-hidden flex flex-col h-full max-h-[85vh] md:max-h-[85vh]"
             >
-              <div className="p-6 md:p-10 border-b border-slate-50 flex items-center justify-between shrink-0">
+              <div className="p-6 md:p-8 border-b border-slate-100 flex flex-wrap items-center justify-between gap-4 shrink-0">
                 <div className="flex items-center gap-3 md:gap-4">
                   <div className="p-3 md:p-4 bg-blue-50 text-blue-600 rounded-[18px] md:rounded-[24px]">
                     <Bell className="w-6 h-6 md:w-8 md:h-8" />
                   </div>
-                  <h2 className="text-xl md:text-3xl font-black text-[#0F172A] uppercase italic tracking-tighter">Notificaciones</h2>
+                  <div>
+                    <h2 className="text-xl md:text-2xl font-black text-[#0F172A] uppercase italic tracking-tighter">Notificaciones</h2>
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{notifications.length} alertas</p>
+                  </div>
                 </div>
-                <button 
-                  onClick={() => setIsNotificationsModalOpen(false)}
-                  className="w-10 h-10 md:w-14 md:h-14 rounded-full bg-slate-50 text-slate-900 flex items-center justify-center hover:bg-slate-100"
-                >
-                  <ChevronDown className="w-6 h-6 md:w-8 md:h-8" />
-                </button>
+
+                <div className="flex items-center gap-2">
+                  {/* View Mode Switcher */}
+                  <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
+                    <button
+                      type="button"
+                      onClick={() => setNotifModalViewMode('cards')}
+                      className={`p-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                        notifModalViewMode === 'cards' ? 'bg-white text-blue-600 shadow-xs' : 'text-slate-500 hover:text-slate-900'
+                      }`}
+                      title="Vista Tarjetas"
+                    >
+                      <LayoutGrid size={15} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setNotifModalViewMode('list')}
+                      className={`p-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                        notifModalViewMode === 'list' ? 'bg-white text-blue-600 shadow-xs' : 'text-slate-500 hover:text-slate-900'
+                      }`}
+                      title="Vista Lista"
+                    >
+                      <List size={15} />
+                    </button>
+                  </div>
+
+                  {/* Mark All Resolved */}
+                  {notifications.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleMarkAllNotificationsResolvedModal}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white border border-emerald-200 text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer"
+                      title="Marcar todas como resueltas"
+                    >
+                      <CheckCheck size={13} />
+                      <span className="hidden sm:inline">Marcar todas resueltas</span>
+                    </button>
+                  )}
+
+                  <button 
+                    onClick={() => setIsNotificationsModalOpen(false)}
+                    className="w-10 h-10 rounded-full bg-slate-50 text-slate-900 flex items-center justify-center hover:bg-slate-100 cursor-pointer"
+                  >
+                    <ChevronDown className="w-5 h-5" />
+                  </button>
+                </div>
               </div>
 
               <motion.div 
-                className="flex-1 overflow-y-auto p-6 md:p-10 space-y-4"
+                className="flex-1 overflow-y-auto p-6 md:p-8 space-y-3"
                 variants={{
                   show: { transition: { staggerChildren: 0.05 } }
                 }}
                 initial="hidden"
                 animate="show"
               >
-                {notifications.map(notif => (
-                  <motion.div 
-                    key={notif.id}
-                    variants={{
-                      hidden: { opacity: 0, x: -20 },
-                      show: { opacity: 1, x: 0 }
-                    }}
-                    whileHover={{ scale: 1.01, x: 5 }}
-                    onClick={() => {
-                      if (notif.isTask) {
-                        onSelectTask?.(notif.raw);
-                      } else {
-                        onNavigateToContent?.(notif.target);
-                      }
-                      setIsNotificationsModalOpen(false);
-                    }}
-                    className={`flex items-center gap-4 md:gap-6 p-4 md:p-6 rounded-[24px] md:rounded-[32px] border-2 transition-all cursor-pointer group ${
-                      readNotifications.has(notif.id) ? 'bg-slate-50/50 border-transparent' : 'bg-white border-slate-50 hover:border-blue-100 hover:shadow-xl'
-                    }`}
-                  >
-                    <div className={`w-10 h-10 md:w-12 md:h-12 rounded-xl md:rounded-2xl flex items-center justify-center shrink-0 ${
-                      notif.type === 'comment' ? 'bg-blue-50 text-blue-600' :
-                      notif.type === 'change' ? 'bg-amber-50 text-amber-600' : 'bg-emerald-50 text-emerald-600'
-                    }`}>
-                      {notif.type === 'comment' ? <MessageSquare size={18} /> : notif.type === 'change' ? <AlertCircle size={18} /> : <CheckCircle2 size={18} />}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <h4 className="text-[10px] md:text-xs font-black text-slate-400 uppercase tracking-widest mb-0.5 md:mb-1">
-                        {notif.title}
-                        <span className="mx-2 opacity-30 italic font-light">•</span>
-                        {notif.time}
-                      </h4>
-                      <p className="text-xs md:text-sm font-bold text-slate-800 leading-tight truncate group-hover:text-blue-600">{notif.desc}</p>
-                    </div>
-                    <button 
-                      onClick={(e) => toggleNotification(notif.id, e)}
-                      className={`p-2.5 md:p-3 rounded-lg md:rounded-xl transition-all ${
-                        readNotifications.has(notif.id) ? 'bg-emerald-500 text-white' : 'bg-slate-50 text-slate-400 hover:bg-emerald-50 hover:text-emerald-600'
-                      }`}
-                    >
-                      <CheckCircle size={16} />
-                    </button>
-                    </motion.div>
-                ))}
+                {notifModalViewMode === 'list' ? (
+                  <div className="space-y-2">
+                    {notifications.map(notif => {
+                      const isRead = readNotifications.has(notif.id);
+                      return (
+                        <div
+                          key={notif.id}
+                          onClick={() => {
+                            if (notif.isTask) {
+                              onSelectTask?.(notif.raw);
+                            } else {
+                              onNavigateToContent?.(notif.target);
+                            }
+                            setIsNotificationsModalOpen(false);
+                          }}
+                          className={`flex items-center justify-between gap-3 p-3 rounded-2xl border-2 transition-all cursor-pointer ${
+                            isRead ? 'bg-slate-50/60 border-slate-100 opacity-75' : 'bg-white border-blue-100 shadow-xs hover:border-blue-300'
+                          }`}
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                              notif.type === 'comment' ? 'bg-blue-50 text-blue-600' :
+                              notif.type === 'change' ? 'bg-amber-50 text-amber-600' : 'bg-emerald-50 text-emerald-600'
+                            }`}>
+                              {notif.type === 'comment' ? <MessageSquare size={14} /> : notif.type === 'change' ? <AlertCircle size={14} /> : <CheckCircle2 size={14} />}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2">
+                                <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest truncate">{notif.title}</span>
+                                <span className="text-[9px] text-slate-400">• {notif.time}</span>
+                              </div>
+                              <p className="text-xs font-bold text-slate-800 truncate">{notif.desc}</p>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={(e) => toggleNotification(notif.id, e)}
+                            className={`p-2 rounded-xl transition-all shrink-0 cursor-pointer ${
+                              isRead ? 'bg-emerald-500 text-white' : 'bg-slate-50 text-slate-400 hover:bg-emerald-50 hover:text-emerald-600'
+                            }`}
+                            title={isRead ? "Resuelta" : "Marcar como resuelta"}
+                          >
+                            <CheckCircle size={14} />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {notifications.map(notif => (
+                      <motion.div 
+                        key={notif.id}
+                        variants={{
+                          hidden: { opacity: 0, x: -20 },
+                          show: { opacity: 1, x: 0 }
+                        }}
+                        whileHover={{ scale: 1.01, x: 5 }}
+                        onClick={() => {
+                          if (notif.isTask) {
+                            onSelectTask?.(notif.raw);
+                          } else {
+                            onNavigateToContent?.(notif.target);
+                          }
+                          setIsNotificationsModalOpen(false);
+                        }}
+                        className={`flex items-center gap-4 md:gap-6 p-4 md:p-6 rounded-[24px] md:rounded-[32px] border-2 transition-all cursor-pointer group ${
+                          readNotifications.has(notif.id) ? 'bg-slate-50/50 border-transparent' : 'bg-white border-slate-50 hover:border-blue-100 hover:shadow-xl'
+                        }`}
+                      >
+                        <div className={`w-10 h-10 md:w-12 md:h-12 rounded-xl md:rounded-2xl flex items-center justify-center shrink-0 ${
+                          notif.type === 'comment' ? 'bg-blue-50 text-blue-600' :
+                          notif.type === 'change' ? 'bg-amber-50 text-amber-600' : 'bg-emerald-50 text-emerald-600'
+                        }`}>
+                          {notif.type === 'comment' ? <MessageSquare size={18} /> : notif.type === 'change' ? <AlertCircle size={18} /> : <CheckCircle2 size={18} />}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <h4 className="text-[10px] md:text-xs font-black text-slate-400 uppercase tracking-widest mb-0.5 md:mb-1">
+                            {notif.title}
+                            <span className="mx-2 opacity-30 italic font-light">•</span>
+                            {notif.time}
+                          </h4>
+                          <p className="text-xs md:text-sm font-bold text-slate-800 leading-tight truncate group-hover:text-blue-600">{notif.desc}</p>
+                        </div>
+                        <button 
+                          onClick={(e) => toggleNotification(notif.id, e)}
+                          className={`p-2.5 md:p-3 rounded-lg md:rounded-xl transition-all ${
+                            readNotifications.has(notif.id) ? 'bg-emerald-500 text-white' : 'bg-slate-50 text-slate-400 hover:bg-emerald-50 hover:text-emerald-600'
+                          }`}
+                        >
+                          <CheckCircle size={16} />
+                        </button>
+                      </motion.div>
+                    ))}
+                  </div>
+                )}
                 {notifications.length === 0 && (
                   <div className="py-20 text-center">
                     <CheckCircle2 size={48} className="mx-auto text-emerald-500 mb-4 opacity-50" />

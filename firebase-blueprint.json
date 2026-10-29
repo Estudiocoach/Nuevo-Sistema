@@ -426,6 +426,37 @@
         "startDate": { "type": "string" }
       },
       "required": ["id", "clientId", "name", "status", "platform", "budget", "spent", "startDate"]
+    },
+    "WeeklyReport": {
+      "title": "Weekly Report",
+      "description": "Weekly ads report containing performance metrics and creatives breakdown",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "clientId": { "type": "string" },
+        "weekId": { "type": "string" },
+        "range": { "type": "string" },
+        "spend": { "type": "number" },
+        "results": { "type": "number" },
+        "clicks": { "type": "number" },
+        "impressions": { "type": "number" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "clientId", "weekId", "range", "spend", "results", "clicks", "impressions", "createdAt"]
+    },
+    "FarmingLead": {
+      "title": "Farming Lead",
+      "description": "Lead captured from farming and advertising campaigns",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "fullName": { "type": "string" },
+        "phone": { "type": "string" },
+        "property": { "type": "string" },
+        "observation": { "type": "string" },
+        "status": { "type": "string" }
+      },
+      "required": ["id", "fullName"]
     }
   },
   "firestore": {
@@ -524,6 +555,14 @@
     "/adCampaigns/{campaignId}": {
       "schema": { "$ref": "#/entities/AdCampaign" },
       "description": "Ad campaign reports imported or created"
+    },
+    "/weeklyReports/{reportId}": {
+      "schema": { "$ref": "#/entities/WeeklyReport" },
+      "description": "Weekly ads reports with performance metrics"
+    },
+    "/farmingLeads/{leadId}": {
+      "schema": { "$ref": "#/entities/FarmingLead" },
+      "description": "Leads from farming and advertising campaigns"
     }
   }
 }

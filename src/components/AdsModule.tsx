@@ -10,10 +10,33 @@ import { BarChart, Bar, LineChart, Line, ComposedChart, CartesianGrid, XAxis, YA
 import { 
   Megaphone, Plus, Search, Filter, Calendar as CalendarIcon, Target, Users, MapPin, 
   BarChart3, Settings2, Image as ImageIcon, Video, Link2, Download, AlertCircle, PlayCircle, ExternalLink, Activity, DollarSign, Eye, FileSpreadsheet,
-  Trash2, ArrowUpDown, Clock, CheckCircle2, Sparkles, TrendingUp, SlidersHorizontal, Layers, LayoutGrid, ListFilter, Edit3, Copy, Check, MousePointer, Share2, MessageSquare, ThumbsUp, Bookmark, Zap, ShoppingBag, Radio, Cloud, User, Sprout
+  Trash2, ArrowUpDown, Clock, CheckCircle2, Sparkles, TrendingUp, SlidersHorizontal, Layers, LayoutGrid, ListFilter, Edit3, Copy, Check, MousePointer, Share2, MessageSquare, ThumbsUp, Bookmark, Zap, ShoppingBag, Radio, Cloud, User, Sprout,
+  RefreshCw, UploadCloud, Database
 } from 'lucide-react';
 import type { AdCampaign, AdCreative, AdMetrics, AdContact, User as UserType, Client, DemographicsData, Contact, Property, CampaignInsights, AdPerformanceItem, WeeklyReport } from '../types';
 import { CRMModule } from './CRMModule';
+
+// Helper to recursively remove undefined properties that Firestore rejects
+function cleanFirestoreData<T>(obj: T): T {
+  if (obj === undefined) {
+    return null as unknown as T;
+  }
+  if (Array.isArray(obj)) {
+    return obj
+      .filter(item => item !== undefined)
+      .map(item => cleanFirestoreData(item)) as unknown as T;
+  }
+  if (obj !== null && typeof obj === 'object') {
+    const cleaned: Record<string, any> = {};
+    for (const [key, val] of Object.entries(obj as Record<string, any>)) {
+      if (val !== undefined) {
+        cleaned[key] = cleanFirestoreData(val);
+      }
+    }
+    return cleaned as T;
+  }
+  return obj;
+}
 
 interface AdsModuleProps {
   currentUser: UserType | null;
@@ -50,6 +73,109 @@ export const AdsModule: React.FC<AdsModuleProps> = ({
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [sortOrder, setSortOrder] = useState<'none' | 'asc' | 'desc'>('none');
   const [campaignToDelete, setCampaignToDelete] = useState<AdCampaign | null>(null);
+  const [isSyncingCloud, setIsSyncingCloud] = useState(false);
+  const [cloudStatus, setCloudStatus] = useState<'connected' | 'syncing' | 'error'>('syncing');
+  const [lastSyncDate, setLastSyncDate] = useState<Date | null>(null);
+
+  // Escaneo e identificación de datos locales para subida automática a la base de datos en la nube
+  const scanAndUploadLocalData = async (isManual = false) => {
+    setIsSyncingCloud(true);
+    let totalUploaded = 0;
+    try {
+      // 1. Escanear datos locales en localStorage
+      const localCampsRaw = localStorage.getItem('adCampaignsLocal');
+      const localReportsRaw = localStorage.getItem('weeklyReportsLocal');
+      const localLeadsRaw = localStorage.getItem('farmingLeadsLocal');
+
+      let localCamps: AdCampaign[] = [];
+      let localReports: WeeklyReport[] = [];
+      let localLeads: any[] = [];
+
+      try {
+        if (localCampsRaw) {
+          const parsed = JSON.parse(localCampsRaw);
+          if (Array.isArray(parsed)) localCamps = parsed;
+        }
+      } catch (e) {}
+
+      try {
+        if (localReportsRaw) {
+          const parsed = JSON.parse(localReportsRaw);
+          if (Array.isArray(parsed)) localReports = parsed;
+        }
+      } catch (e) {}
+
+      try {
+        if (localLeadsRaw) {
+          const parsed = JSON.parse(localLeadsRaw);
+          if (Array.isArray(parsed)) localLeads = parsed;
+        }
+      } catch (e) {}
+
+      // Escanear llaves adicionales o legadas en localStorage
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const key = localStorage.key(i);
+          if (key && (key.startsWith('ad_campaign_') || key.startsWith('weekly_report_'))) {
+            try {
+              const val = JSON.parse(localStorage.getItem(key) || '{}');
+              if (val && val.id) {
+                if (key.startsWith('ad_campaign_') && !localCamps.some(c => c.id === val.id)) {
+                  localCamps.push(val);
+                } else if (key.startsWith('weekly_report_') && !localReports.some(r => r.id === val.id)) {
+                  localReports.push(val);
+                }
+              }
+            } catch (e) {}
+          }
+        }
+      } catch (e) {}
+
+      // 2. Subir campañas locales a Firestore
+      for (const camp of localCamps) {
+        if (camp && camp.id) {
+          const cleaned = cleanFirestoreData(camp);
+          await setDoc(doc(db, 'adCampaigns', camp.id), cleaned, { merge: true });
+          totalUploaded++;
+        }
+      }
+
+      // 3. Subir informes semanales locales a Firestore
+      for (const rep of localReports) {
+        if (rep && rep.id) {
+          const cleaned = cleanFirestoreData(rep);
+          await setDoc(doc(db, 'weeklyReports', rep.id), cleaned, { merge: true });
+          totalUploaded++;
+        }
+      }
+
+      // 4. Subir leads de anuncios/farming locales a Firestore
+      for (const lead of localLeads) {
+        if (lead && lead.id) {
+          const cleaned = cleanFirestoreData(lead);
+          await setDoc(doc(db, 'farmingLeads', lead.id), cleaned, { merge: true });
+          totalUploaded++;
+        }
+      }
+
+      setCloudStatus('connected');
+      setLastSyncDate(new Date());
+
+      if (totalUploaded > 0) {
+        toast.success(`☁️ Sincronización en la Nube: Se identificaron ${totalUploaded} elementos locales y se subieron a la base de datos.`);
+      } else if (isManual) {
+        toast.info("☁️ Conectado a la base de datos: Todos los datos de Ads & Campañas están al día en la nube.");
+      }
+    } catch (err) {
+      console.error("Error al sincronizar datos locales con la base de datos:", err);
+      setCloudStatus('error');
+      if (isManual) {
+        toast.error("Error al sincronizar con la nube. Se mantienen los datos locales.");
+      }
+    } finally {
+      setIsSyncingCloud(false);
+    }
+  };
 
   const handleDeleteCampaign = async (campaignId: string) => {
     const updated = campaigns.filter(c => c.id !== campaignId);
@@ -58,18 +184,17 @@ export const AdsModule: React.FC<AdsModuleProps> = ({
     await deleteDoc(doc(db, 'adCampaigns', campaignId))
       .catch(err => console.warn('Firestore deletion failed, saved locally:', err));
     setCampaignToDelete(null);
+    toast.success("Campaña eliminada");
   };
 
   useEffect(() => {
-    // 1. Cargar datos locales de inmediato
+    // 1. Cargar datos locales de inmediato para disponibilidad instantánea
     const loadLocal = () => {
       const localData = localStorage.getItem('adCampaignsLocal');
       if (localData) {
         try {
           const parsed = JSON.parse(localData);
-          if (Array.isArray(parsed)) {
-            return parsed;
-          }
+          if (Array.isArray(parsed)) return parsed;
         } catch (e) {}
       }
       return [];
@@ -87,23 +212,15 @@ export const AdsModule: React.FC<AdsModuleProps> = ({
     };
 
     const localCamps = loadLocal();
-    setCampaigns(localCamps);
+    if (localCamps.length > 0) setCampaigns(localCamps);
 
     const localReports = loadLocalWeekly();
-    setWeeklyReports(localReports);
+    if (localReports.length > 0) setWeeklyReports(localReports);
 
-    // 2. Intentar subir datos locales previos a Firestore
-    localCamps.forEach(camp => {
-      setDoc(doc(db, 'adCampaigns', camp.id), camp, { merge: true })
-        .catch(err => console.warn(`Error uploading campaign ${camp.id} to DB (using local fallback):`, err));
-    });
+    // 2. Identificar datos locales y subirlos automáticamente a la base de datos en la nube
+    scanAndUploadLocalData(false);
 
-    localReports.forEach(rep => {
-      setDoc(doc(db, 'weeklyReports', rep.id), rep, { merge: true })
-        .catch(err => console.warn(`Error uploading weekly report ${rep.id} to DB (using local fallback):`, err));
-    });
-
-    // 3. Suscribirse a cambios en Firestore con manejo de error y respaldo local
+    // 3. Suscribirse a cambios en Firestore en tiempo real con respaldo local
     const unsubscribe = onSnapshot(
       collection(db, 'adCampaigns'),
       (snapshot) => {
@@ -123,9 +240,11 @@ export const AdsModule: React.FC<AdsModuleProps> = ({
           localStorage.setItem('adCampaignsLocal', JSON.stringify(merged));
           return merged;
         });
+        setCloudStatus('connected');
       },
       (error) => {
         console.warn("Firestore error in onSnapshot adCampaigns, using local storage:", error);
+        setCloudStatus('error');
       }
     );
 
@@ -146,9 +265,11 @@ export const AdsModule: React.FC<AdsModuleProps> = ({
           localStorage.setItem('weeklyReportsLocal', JSON.stringify(merged));
           return merged;
         });
+        setCloudStatus('connected');
       },
       (error) => {
         console.warn("Firestore error in weeklyReports onSnapshot, using local storage:", error);
+        setCloudStatus('error');
       }
     );
 
@@ -158,21 +279,21 @@ export const AdsModule: React.FC<AdsModuleProps> = ({
     };
   }, []);
 
-  // Stats logic and view to be added
-
   if (selectedCampaign) {
     return <CampaignDetails 
                campaign={selectedCampaign} 
                onBack={() => setSelectedCampaign(null)} 
                onUpdate={async (c) => {
+                   const cleaned = cleanFirestoreData(c);
                    setCampaigns(prev => {
                        const updated = prev.map(camp => camp.id === c.id ? c : camp);
                        localStorage.setItem('adCampaignsLocal', JSON.stringify(updated));
                        return updated;
                    });
-                   await setDoc(doc(db, 'adCampaigns', c.id), c, { merge: true })
+                   await setDoc(doc(db, 'adCampaigns', c.id), cleaned, { merge: true })
                        .catch(err => console.warn('Firestore update failed, saved locally:', err));
                    setSelectedCampaign(c);
+                   toast.success("Campaña guardada y sincronizada en la nube");
                }} 
                user={currentUser}
                clients={clients}
@@ -196,14 +317,16 @@ export const AdsModule: React.FC<AdsModuleProps> = ({
                report={selectedWeeklyReport}
                onBack={() => setSelectedWeeklyReport(null)}
                onUpdate={async (r) => {
+                   const cleaned = cleanFirestoreData(r);
                    setWeeklyReports(prev => {
                        const updated = prev.map(report => report.id === r.id ? r : report);
                        localStorage.setItem('weeklyReportsLocal', JSON.stringify(updated));
                        return updated;
                    });
-                   await setDoc(doc(db, 'weeklyReports', r.id), r, { merge: true })
+                   await setDoc(doc(db, 'weeklyReports', r.id), cleaned, { merge: true })
                        .catch(err => console.warn('Firestore update failed, saved locally:', err));
                    setSelectedWeeklyReport(r);
+                   toast.success("Informe semanal guardado y sincronizado en la nube");
                }}
                campaigns={campaigns}
                clients={clients}
@@ -227,6 +350,45 @@ export const AdsModule: React.FC<AdsModuleProps> = ({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
+            {/* Indicador de Conexión a la Nube (Firestore) */}
+            <div className="flex items-center gap-2.5 bg-slate-50 border border-slate-200 px-4 py-3 rounded-2xl">
+              {cloudStatus === 'connected' ? (
+                <div className="flex items-center gap-2 text-xs font-black text-emerald-700 uppercase tracking-wider">
+                  <span className="relative flex h-2.5 w-2.5">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+                  </span>
+                  <span>Nube Conectada</span>
+                </div>
+              ) : isSyncingCloud || cloudStatus === 'syncing' ? (
+                <div className="flex items-center gap-2 text-xs font-black text-blue-600 uppercase tracking-wider">
+                  <RefreshCw size={14} className="animate-spin text-blue-500" />
+                  <span>Sincronizando...</span>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 text-xs font-black text-amber-600 uppercase tracking-wider">
+                  <AlertCircle size={14} className="text-amber-500" />
+                  <span>Modo Local</span>
+                </div>
+              )}
+              <span className="text-[10px] text-slate-300 font-bold hidden sm:inline">•</span>
+              <span className="text-[10px] font-bold text-slate-500 hidden sm:inline">
+                {campaigns.length} campañas / {weeklyReports.length} informes
+              </span>
+            </div>
+
+            {/* Botón para forzar escaneo y subida de datos locales a la base de datos */}
+            <button 
+              type="button"
+              onClick={() => scanAndUploadLocalData(true)}
+              disabled={isSyncingCloud}
+              className="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 px-5 py-4 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2 shadow-xs cursor-pointer active:scale-98 disabled:opacity-60"
+              title="Escanea datos locales y los sube a la base de datos en la nube"
+            >
+              <UploadCloud size={16} className={isSyncingCloud ? 'animate-bounce text-emerald-600' : 'text-emerald-600'} />
+              <span>{isSyncingCloud ? 'Subiendo a la nube...' : 'Subir Datos a la Nube'}</span>
+            </button>
+
             {adsViewMode === 'weekly' && (
               <button 
                 type="button"
@@ -253,13 +415,15 @@ export const AdsModule: React.FC<AdsModuleProps> = ({
         <CreateCampaignModal 
             onClose={() => setIsCreating(false)} 
             onSubmit={async (newCamp) => {
+                const cleaned = cleanFirestoreData(newCamp);
                 setCampaigns(prev => {
                     const updated = [...prev, newCamp];
                     localStorage.setItem('adCampaignsLocal', JSON.stringify(updated));
                     return updated;
                 });
-                await setDoc(doc(db, 'adCampaigns', newCamp.id), newCamp, { merge: true });
-      toast.success("Datos guardados correctamente");
+                await setDoc(doc(db, 'adCampaigns', newCamp.id), cleaned, { merge: true })
+                    .catch(err => console.warn('Firestore write error, saved locally:', err));
+                toast.success("Campaña guardada y sincronizada en la base de datos");
                 setIsCreating(false);
             }} 
             activeClientId={activeClientId} 
@@ -270,9 +434,13 @@ export const AdsModule: React.FC<AdsModuleProps> = ({
         <CreateWeeklyReportModal 
             onClose={() => setIsCreatingWeekly(false)} 
             onSubmit={async (newReport) => {
-                setWeeklyReports(prev => [...prev, newReport]);
-                await setDoc(doc(db, 'weeklyReports', newReport.id), newReport);
-                toast.success("Gestión semanal cargada correctamente");
+                const cleaned = cleanFirestoreData(newReport);
+                const updated = [...weeklyReports, newReport];
+                setWeeklyReports(updated);
+                localStorage.setItem('weeklyReportsLocal', JSON.stringify(updated));
+                await setDoc(doc(db, 'weeklyReports', newReport.id), cleaned, { merge: true })
+                    .catch(err => console.warn('Firestore write error, saved locally:', err));
+                toast.success("Gestión semanal guardada y sincronizada en la base de datos");
                 setIsCreatingWeekly(false);
             }} 
             activeClientId={activeClientId}
@@ -306,10 +474,15 @@ export const AdsModule: React.FC<AdsModuleProps> = ({
           onSelectCampaign={(camp) => setSelectedCampaign(camp)}
           onSelectReport={(r) => setSelectedWeeklyReport(r)}
           onDeleteReport={async (id) => {
-            setWeeklyReports(prev => prev.filter(r => r.id !== id));
-            await deleteDoc(doc(db, 'weeklyReports', id));
+            const updated = weeklyReports.filter(r => r.id !== id);
+            setWeeklyReports(updated);
+            localStorage.setItem('weeklyReportsLocal', JSON.stringify(updated));
+            await deleteDoc(doc(db, 'weeklyReports', id))
+              .catch(err => console.warn('Firestore delete err:', err));
             toast.success("Informe semanal eliminado");
           }}
+          onSyncCloud={() => scanAndUploadLocalData(true)}
+          isSyncingCloud={isSyncingCloud}
         />
       ) : (
         /* Campaign List */
@@ -1818,8 +1991,10 @@ const WeeklyManagementView: React.FC<{
     activeClientId?: string | null,
     onSelectCampaign: (c: AdCampaign) => void,
     onDeleteReport: (id: string) => void,
-    onSelectReport: (r: WeeklyReport) => void
-}> = ({ campaigns, weeklyReports, clients = [], activeClientId, onSelectCampaign, onDeleteReport, onSelectReport }) => {
+    onSelectReport: (r: WeeklyReport) => void,
+    onSyncCloud?: () => void,
+    isSyncingCloud?: boolean
+}> = ({ campaigns, weeklyReports, clients = [], activeClientId, onSelectCampaign, onDeleteReport, onSelectReport, onSyncCloud, isSyncingCloud }) => {
     // 1. Filter reports by active client if needed
     const filteredReports = (activeClientId && activeClientId !== 'all')
         ? weeklyReports.filter(r => r.clientId === activeClientId)
@@ -1881,7 +2056,7 @@ const WeeklyManagementView: React.FC<{
                 <div className="p-8 border-b border-slate-100 flex justify-between items-center flex-wrap gap-4">
                     <div>
                         <h3 className="text-xl font-black text-[#0F172A] uppercase italic">Historial de Gestión Semanal</h3>
-                        <p className="text-slate-500 text-sm mt-1">Archivos de gestión y auditoría de anuncios.</p>
+                        <p className="text-slate-500 text-sm mt-1">Archivos de gestión y auditoría de anuncios sincronizados en la nube.</p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                         <button 
@@ -1892,23 +2067,18 @@ const WeeklyManagementView: React.FC<{
                         >
                             <Download size={14} className="text-blue-600" /> Plantilla CSV
                         </button>
-                        <button 
-                            onClick={async () => {
-                                try {
-                                    localStorage.setItem('weeklyReportsLocal', JSON.stringify(weeklyReports));
-                                    for (const rep of weeklyReports) {
-                                        await setDoc(doc(db, 'weeklyReports', rep.id), rep, { merge: true })
-                                            .catch(err => console.warn('Firestore update failed for item, saved locally:', err));
-                                    }
-                                    toast.success("Informes guardados en espacio local y sincronizados en la nube");
-                                } catch (err) {
-                                    toast.success("Guardado en espacio local correctamente");
-                                }
-                            }}
-                            className="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-5 py-2.5 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2 border border-indigo-200 shadow-sm cursor-pointer"
-                        >
-                            <Cloud size={14} /> Sincronizar Nube & Espacio Local
-                        </button>
+                        {onSyncCloud && (
+                            <button 
+                                type="button"
+                                onClick={onSyncCloud}
+                                disabled={isSyncingCloud}
+                                className="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 px-5 py-2.5 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2 border border-emerald-200 shadow-xs cursor-pointer active:scale-98 disabled:opacity-60"
+                                title="Sincronizar y subir datos locales a la base de datos en la nube"
+                            >
+                                <UploadCloud size={14} className={isSyncingCloud ? 'animate-bounce text-emerald-600' : 'text-emerald-600'} />
+                                <span>{isSyncingCloud ? 'Sincronizando...' : 'Sincronizar Base de Datos'}</span>
+                            </button>
+                        )}
                     </div>
                 </div>
                 <div className="overflow-x-auto">

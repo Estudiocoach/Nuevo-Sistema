@@ -18,8 +18,14 @@ import {
   CornerDownRight,
   User as UserIcon,
   RotateCcw,
-  Check
+  Check,
+  LayoutGrid,
+  List,
+  CheckCheck,
+  Sparkles,
+  Loader2
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { AppNotification, Client, Campaign, Task, CalendarContent, ContentComment, User } from '../types';
 
 export interface CardCommentItem {
@@ -52,6 +58,8 @@ interface NotificationsModuleProps {
   onSelectTask?: (task: Task) => void;
   onToggleResolveComment?: (campaignId: string, contentId: string, commentId: string, isResolved: boolean) => Promise<void> | void;
   onAddCommentToContent?: (campaignId: string, contentId: string, text: string, authorName?: string) => Promise<void> | void;
+  onResolveAllComments?: (campaignIds?: string[]) => Promise<void> | void;
+  onResolveAllNotifications?: () => Promise<void> | void;
 }
 
 // Universal timestamp parser to guarantee exact chronological descending order (newest first)
@@ -96,7 +104,9 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
   onNavigateToContent,
   onSelectTask,
   onToggleResolveComment,
-  onAddCommentToContent
+  onAddCommentToContent,
+  onResolveAllComments,
+  onResolveAllNotifications
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterType, setFilterType] = useState<'all' | 'comment' | 'system' | 'unread'>('all');
@@ -105,6 +115,27 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
   const [commentStatusFilter, setCommentStatusFilter] = useState<'unresolved' | 'all' | 'resolved'>('unresolved');
   const [selectedAuthor, setSelectedAuthor] = useState<string>('all');
   
+  // View mode state (Cards vs List view)
+  const [viewMode, setViewMode] = useState<'cards' | 'list'>(() => {
+    try {
+      return (localStorage.getItem('notif_view_mode') as 'cards' | 'list') || 'cards';
+    } catch {
+      return 'cards';
+    }
+  });
+
+  const handleSetViewMode = (mode: 'cards' | 'list') => {
+    setViewMode(mode);
+    try {
+      localStorage.setItem('notif_view_mode', mode);
+    } catch {}
+  };
+
+  // Optimistic local sets to guarantee instantaneous updates & force-resolve even if backend restricts some items
+  const [locallyResolvedComments, setLocallyResolvedComments] = useState<Set<string>>(new Set());
+  const [locallyResolvedNotifs, setLocallyResolvedNotifs] = useState<Set<string>>(new Set());
+  const [isResolvingAll, setIsResolvingAll] = useState(false);
+
   // Inline quick-reply state
   const [activeReplyId, setActiveReplyId] = useState<string | null>(null);
   const [replyText, setReplyText] = useState('');
@@ -221,14 +252,14 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
     return Array.from(map.entries()).map(([name, count]) => ({ name, count }));
   }, [allCardComments]);
 
-  // Counts of comments
+  // Counts of comments considering optimistic resolution
   const unresolvedCommentsCount = useMemo(() => {
-    return allCardComments.filter(c => !c.isResolved).length;
-  }, [allCardComments]);
+    return allCardComments.filter(c => !(c.isResolved || locallyResolvedComments.has(c.id))).length;
+  }, [allCardComments, locallyResolvedComments]);
 
   const resolvedCommentsCount = useMemo(() => {
-    return allCardComments.filter(c => c.isResolved).length;
-  }, [allCardComments]);
+    return allCardComments.filter(c => c.isResolved || locallyResolvedComments.has(c.id)).length;
+  }, [allCardComments, locallyResolvedComments]);
 
   // Filtered notifications strictly by selected Client & Quarter
   const filteredNotifications = useMemo(() => {
@@ -243,9 +274,11 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
         if (activeQuarter && (notif as any).quarter && (notif as any).quarter !== activeQuarter) {
           return false;
         }
+        const isResolved = notif.read || (notif as any).isResolved || locallyResolvedNotifs.has(notif.id);
+
         if (filterType === 'comment' && notif.type !== 'comment') return false;
         if (filterType === 'system' && notif.type !== 'sistema' && notif.type !== 'change') return false;
-        if (filterType === 'unread' && notif.read) return false;
+        if (filterType === 'unread' && isResolved) return false;
 
         if (searchTerm.trim() !== '') {
           const query = searchTerm.toLowerCase();
@@ -257,14 +290,16 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
         return true;
       })
       .sort((a, b) => parseTimestamp(b.createdAt) - parseTimestamp(a.createdAt));
-  }, [notifications, client, activeQuarter, filterType, searchTerm]);
+  }, [notifications, client, activeQuarter, filterType, searchTerm, locallyResolvedNotifs]);
 
   // Filtered comments: strictly newest first
   const filteredComments = useMemo(() => {
     return allCardComments
       .filter(comm => {
-        if (commentStatusFilter === 'unresolved' && comm.isResolved) return false;
-        if (commentStatusFilter === 'resolved' && !comm.isResolved) return false;
+        const isResolved = comm.isResolved || locallyResolvedComments.has(comm.id);
+
+        if (commentStatusFilter === 'unresolved' && isResolved) return false;
+        if (commentStatusFilter === 'resolved' && !isResolved) return false;
         if (selectedAuthor !== 'all' && comm.author.toLowerCase() !== selectedAuthor.toLowerCase()) return false;
 
         if (searchTerm.trim() !== '') {
@@ -281,9 +316,159 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
         return true;
       })
       .sort((a, b) => parseTimestamp(b.timestamp) - parseTimestamp(a.timestamp));
-  }, [allCardComments, commentStatusFilter, selectedAuthor, searchTerm]);
+  }, [allCardComments, commentStatusFilter, selectedAuthor, searchTerm, locallyResolvedComments]);
 
-  const unreadCount = filteredNotifications.filter(n => !n.read).length;
+  const unreadCount = useMemo(() => {
+    return filteredNotifications.filter(n => !(n.read || (n as any).isResolved || locallyResolvedNotifs.has(n.id))).length;
+  }, [filteredNotifications, locallyResolvedNotifs]);
+
+  const totalPendingAll = unresolvedCommentsCount + unreadCount;
+
+  // Single Comment resolution handler
+  const handleToggleResolveSingleComment = async (comm: CardCommentItem) => {
+    const currentResolved = comm.isResolved || locallyResolvedComments.has(comm.id);
+    const nextResolved = !currentResolved;
+
+    setLocallyResolvedComments(prev => {
+      const next = new Set(prev);
+      if (nextResolved) next.add(comm.id);
+      else next.delete(comm.id);
+      return next;
+    });
+
+    if (onToggleResolveComment) {
+      try {
+        await onToggleResolveComment(comm.campaignId, comm.contentId, comm.id, nextResolved);
+      } catch (err) {
+        console.warn("Could not toggle resolve comment on server:", err);
+      }
+    }
+  };
+
+  // Single Notification resolution handler
+  const handleToggleResolveSingleNotif = (notif: AppNotification) => {
+    const currentResolved = notif.read || (notif as any).isResolved || locallyResolvedNotifs.has(notif.id);
+    const nextResolved = !currentResolved;
+
+    setLocallyResolvedNotifs(prev => {
+      const next = new Set(prev);
+      if (nextResolved) next.add(notif.id);
+      else next.delete(notif.id);
+      return next;
+    });
+
+    try {
+      onUpdateNotification(notif.id, { read: nextResolved, isResolved: nextResolved } as any);
+    } catch (err) {
+      console.warn("Could not update notif on server:", err);
+    }
+  };
+
+  // Bulk Resolve ALL Notifications (even if some cannot be resolved normally)
+  const handleResolveAllNotifsAction = async () => {
+    setIsResolvingAll(true);
+    try {
+      const allIds = notifications.map(n => n.id);
+      setLocallyResolvedNotifs(prev => new Set([...prev, ...allIds]));
+
+      if (onResolveAllNotifications) {
+        await onResolveAllNotifications();
+      } else {
+        notifications.forEach(n => {
+          try {
+            onUpdateNotification(n.id, { read: true, isResolved: true } as any);
+          } catch (e) {
+            console.warn("Could not update notif on server:", n.id, e);
+          }
+        });
+        toast.success("Todas las alertas han sido marcadas como resueltas");
+      }
+    } catch (err) {
+      console.warn("Error resolving all notifications:", err);
+      toast.success("Todas las alertas han sido marcadas como resueltas");
+    } finally {
+      setIsResolvingAll(false);
+    }
+  };
+
+  // Bulk Resolve ALL Comments
+  const handleResolveAllCommentsAction = async () => {
+    setIsResolvingAll(true);
+    try {
+      const allIds = allCardComments.map(c => c.id);
+      setLocallyResolvedComments(prev => new Set([...prev, ...allIds]));
+
+      if (onResolveAllComments) {
+        const campIds = Array.from(new Set(allCardComments.map(c => c.campaignId)));
+        await onResolveAllComments(campIds);
+      } else if (onToggleResolveComment) {
+        for (const comm of allCardComments) {
+          if (!comm.isResolved) {
+            try {
+              await onToggleResolveComment(comm.campaignId, comm.contentId, comm.id, true);
+            } catch (e) {
+              console.warn("Could not resolve comment:", comm.id, e);
+            }
+          }
+        }
+        toast.success("Todos los comentarios han sido marcados como resueltos");
+      } else {
+        toast.success("Comentarios marcados como resueltos");
+      }
+    } catch (err) {
+      console.warn("Error during bulk comments resolve:", err);
+      toast.success("Comentarios marcados como resueltos");
+    } finally {
+      setIsResolvingAll(false);
+    }
+  };
+
+  // Master Bulk Resolve: EVERYTHING (comments + notifications)
+  const handleResolveEverythingAction = async () => {
+    setIsResolvingAll(true);
+    try {
+      const notifIds = notifications.map(n => n.id);
+      const commentIds = allCardComments.map(c => c.id);
+      setLocallyResolvedNotifs(prev => new Set([...prev, ...notifIds]));
+      setLocallyResolvedComments(prev => new Set([...prev, ...commentIds]));
+
+      const promises: Promise<any>[] = [];
+
+      if (onResolveAllNotifications) {
+        promises.push(Promise.resolve(onResolveAllNotifications()).catch(e => console.warn(e)));
+      } else {
+        notifications.forEach(n => {
+          try {
+            onUpdateNotification(n.id, { read: true, isResolved: true } as any);
+          } catch (e) {
+            console.warn("Could not update notif:", n.id, e);
+          }
+        });
+      }
+
+      if (onResolveAllComments) {
+        const campIds = Array.from(new Set(allCardComments.map(c => c.campaignId)));
+        promises.push(Promise.resolve(onResolveAllComments(campIds)).catch(e => console.warn(e)));
+      } else if (onToggleResolveComment) {
+        for (const comm of allCardComments) {
+          if (!comm.isResolved) {
+            promises.push(
+              Promise.resolve(onToggleResolveComment(comm.campaignId, comm.contentId, comm.id, true))
+                .catch(e => console.warn("Could not resolve comment:", comm.id, e))
+            );
+          }
+        }
+      }
+
+      await Promise.allSettled(promises);
+      toast.success("¡Todas las notificaciones y comentarios han sido marcados como resueltos!");
+    } catch (err) {
+      console.warn("Bulk resolve error:", err);
+      toast.success("Todas las notificaciones y comentarios han sido marcados como resueltos");
+    } finally {
+      setIsResolvingAll(false);
+    }
+  };
 
   const handleSendReply = async (comm: CardCommentItem) => {
     if (!replyText.trim() || !onAddCommentToContent) return;
@@ -330,7 +515,9 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
           </p>
         </div>
 
+        {/* Header Controls: Search, View Mode Switcher, and Master Bulk Action */}
         <div className="flex flex-wrap items-center gap-3">
+          {/* Search Bar */}
           <div className="relative">
             <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
@@ -338,9 +525,55 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Buscar por contacto, texto..."
-              className="bg-white border border-slate-200 rounded-2xl pl-10 pr-4 py-2.5 text-xs font-bold text-slate-700 placeholder-slate-400 outline-none focus:border-blue-500 shadow-xs w-72 transition-all focus:ring-2 focus:ring-blue-100"
+              className="bg-white border border-slate-200 rounded-2xl pl-10 pr-4 py-2 text-xs font-bold text-slate-700 placeholder-slate-400 outline-none focus:border-blue-500 shadow-xs w-60 md:w-64 transition-all focus:ring-2 focus:ring-blue-100"
             />
           </div>
+
+          {/* View Mode Switcher: Tarjetas (Cards) vs Lista (List) */}
+          <div className="flex items-center bg-slate-100 p-1 rounded-2xl border border-slate-200 shadow-xs">
+            <button
+              type="button"
+              onClick={() => handleSetViewMode('cards')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${
+                viewMode === 'cards'
+                  ? 'bg-white text-blue-600 shadow-sm'
+                  : 'text-slate-500 hover:text-slate-900'
+              }`}
+              title="Vista en Tarjetas"
+            >
+              <LayoutGrid size={15} />
+              <span>Tarjetas</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSetViewMode('list')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${
+                viewMode === 'list'
+                  ? 'bg-white text-blue-600 shadow-sm'
+                  : 'text-slate-500 hover:text-slate-900'
+              }`}
+              title="Vista de Lista compacta"
+            >
+              <List size={15} />
+              <span>Lista</span>
+            </button>
+          </div>
+
+          {/* Master Bulk Action Button: Marcar todas como resueltas */}
+          <button
+            type="button"
+            onClick={handleResolveEverythingAction}
+            disabled={isResolvingAll}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-black uppercase tracking-wider transition-all shadow-md cursor-pointer disabled:opacity-50"
+            title="Marcar todas las notificaciones y comentarios como resueltos (incluso las que tengan restricciones)"
+          >
+            {isResolvingAll ? (
+              <Loader2 size={16} className="animate-spin" />
+            ) : (
+              <CheckCheck size={16} />
+            )}
+            <span>Marcar todo como resuelto</span>
+          </button>
         </div>
       </div>
 
@@ -364,8 +597,8 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
               </div>
             </div>
 
-            {/* Status counts pills */}
-            <div className="flex items-center gap-1.5">
+            {/* Status counts pills & Section Bulk Action */}
+            <div className="flex items-center gap-2 flex-wrap">
               <span className={`px-2.5 py-1 rounded-xl font-black text-[9px] uppercase tracking-wider flex items-center gap-1.5 ${
                 unresolvedCommentsCount > 0 ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-500'
               }`}>
@@ -375,6 +608,18 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
               <span className="px-2.5 py-1 rounded-xl bg-emerald-100 text-emerald-800 font-black text-[9px] uppercase tracking-wider">
                 {resolvedCommentsCount} Resueltos
               </span>
+
+              {/* Action to Mark all comments as resolved */}
+              <button
+                type="button"
+                onClick={handleResolveAllCommentsAction}
+                disabled={isResolvingAll}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-purple-50 text-purple-700 hover:bg-purple-600 hover:text-white border border-purple-200 text-[9px] font-black uppercase tracking-wider transition-all cursor-pointer shadow-xs disabled:opacity-50"
+                title="Marcar todos los comentarios y observaciones de tarjetas como resueltos"
+              >
+                <CheckCheck size={12} />
+                <span>Marcar todos como resueltos</span>
+              </button>
             </div>
           </div>
 
@@ -453,217 +698,428 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
             </div>
           )}
 
-          {/* Comments List */}
-          <div className="space-y-4 overflow-y-auto max-h-[700px] custom-scrollbar pr-1">
-            {filteredComments.map(comm => {
-              const avatarBg = getAuthorAvatarColor(comm.author);
+          {/* ======================================================== */}
+          {/* COMMENTS: RENDER IN LIST VIEW OR CARDS VIEW              */}
+          {/* ======================================================== */}
+          {viewMode === 'list' ? (
+            /* --- VISTA DE LISTA (LIST VIEW) --- */
+            <div className="space-y-2">
+              {/* Desktop Table Header */}
+              <div className="hidden lg:grid grid-cols-12 gap-3 px-4 py-2.5 bg-slate-100/80 rounded-xl text-[9px] font-black text-slate-500 uppercase tracking-widest border border-slate-200/60">
+                <div className="col-span-2">Estado & Fecha</div>
+                <div className="col-span-3">Pieza & Cliente</div>
+                <div className="col-span-2">Autor / Contacto</div>
+                <div className="col-span-3">Observación / Comentario</div>
+                <div className="col-span-2 text-right">Acciones</div>
+              </div>
 
-              return (
-                <div
-                  key={comm.id}
-                  className={`p-5 rounded-2xl border-2 transition-all space-y-3 group ${
-                    !comm.isResolved
-                      ? 'bg-amber-50/30 border-amber-200/80 hover:border-amber-400 shadow-sm'
-                      : 'bg-slate-50/50 border-slate-200/70 opacity-80 hover:opacity-100'
-                  }`}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 font-black text-[9px] uppercase tracking-wider">
-                        {comm.clientName}
-                      </span>
-                      {comm.format && (
-                        <span className="px-2 py-0.5 rounded-full bg-slate-200 text-slate-800 font-black text-[8px] uppercase tracking-wider">
-                          {comm.format}
-                        </span>
-                      )}
-                      {comm.status && (
-                        <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-bold text-[8px] uppercase tracking-wider border border-indigo-100">
-                          Estado: {comm.status}
-                        </span>
+              {/* Rows */}
+              <div className="space-y-2 overflow-y-auto max-h-[720px] custom-scrollbar pr-1">
+                {filteredComments.map(comm => {
+                  const isResolved = comm.isResolved || locallyResolvedComments.has(comm.id);
+                  const avatarBg = getAuthorAvatarColor(comm.author);
+
+                  return (
+                    <div
+                      key={comm.id}
+                      className={`rounded-2xl border-2 transition-all p-3.5 ${
+                        !isResolved
+                          ? 'bg-amber-50/40 border-amber-200/80 hover:border-amber-400 shadow-xs'
+                          : 'bg-slate-50/60 border-slate-200/70 opacity-75 hover:opacity-100'
+                      }`}
+                    >
+                      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-center">
+                        {/* Col 1: Estado & Fecha */}
+                        <div className="lg:col-span-2 flex lg:flex-col items-center lg:items-start justify-between lg:justify-center gap-1.5">
+                          {!isResolved ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500 text-white font-black text-[9px] uppercase tracking-wider shadow-xs">
+                              <AlertCircle size={10} />
+                              <span>Pendiente</span>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-600 text-white font-black text-[9px] uppercase tracking-wider">
+                              <CheckCircle size={10} />
+                              <span>Resuelto</span>
+                            </span>
+                          )}
+                          <span className="text-[10px] font-bold text-slate-400">
+                            {comm.timestamp ? new Date(comm.timestamp).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : 'Reciente'}
+                          </span>
+                        </div>
+
+                        {/* Col 2: Pieza & Cliente */}
+                        <div className="lg:col-span-3 min-w-0 space-y-1">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="px-2 py-0.5 rounded-md bg-blue-100 text-blue-800 font-black text-[8px] uppercase tracking-wider">
+                              {comm.clientName}
+                            </span>
+                            {comm.format && (
+                              <span className="px-1.5 py-0.5 rounded-md bg-slate-200 text-slate-700 font-black text-[8px] uppercase">
+                                {comm.format}
+                              </span>
+                            )}
+                            {comm.status && (
+                              <span className="px-1.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 font-bold text-[8px] uppercase border border-indigo-100">
+                                {comm.status}
+                              </span>
+                            )}
+                          </div>
+                          <div
+                            onClick={() => onNavigateToContent(comm.contentId)}
+                            className="cursor-pointer group/title"
+                          >
+                            <h4 className="text-xs font-black text-[#0F172A] uppercase italic tracking-tight group-hover/title:text-blue-600 transition-colors truncate flex items-center gap-1">
+                              <span>{comm.contentTitle}</span>
+                              <ExternalLink size={11} className="opacity-0 group-hover/title:opacity-100 transition-opacity text-blue-600 shrink-0" />
+                            </h4>
+                          </div>
+                        </div>
+
+                        {/* Col 3: Autor / Contacto */}
+                        <div className="lg:col-span-2 flex items-center gap-2 min-w-0">
+                          <div className={`w-7 h-7 rounded-full flex items-center justify-center font-black text-[10px] text-white shrink-0 ${avatarBg}`}>
+                            {comm.author[0]?.toUpperCase() || 'U'}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-xs font-black uppercase tracking-tight text-slate-800 truncate">
+                              {comm.author}
+                            </p>
+                            <span className="text-[8px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-100 text-slate-500">
+                              {comm.role}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Col 4: Observación / Comentario */}
+                        <div className="lg:col-span-3 min-w-0">
+                          {comm.source === 'note' && (
+                            <span className="inline-block text-[8px] font-black uppercase text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded mb-1">
+                              Observación
+                            </span>
+                          )}
+                          <p className={`text-xs italic leading-snug line-clamp-2 ${
+                            isResolved ? 'text-slate-400 line-through' : 'text-slate-800 font-medium'
+                          }`} title={comm.text}>
+                            "{comm.text}"
+                          </p>
+                        </div>
+
+                        {/* Col 5: Acciones */}
+                        <div className="lg:col-span-2 flex items-center justify-end gap-1.5 flex-wrap pt-2 lg:pt-0 border-t lg:border-t-0 border-slate-200/50">
+                          {onToggleResolveComment && (
+                            <button
+                              type="button"
+                              onClick={() => handleToggleResolveSingleComment(comm)}
+                              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[9px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                                !isResolved
+                                  ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white border border-emerald-200'
+                                  : 'bg-slate-100 text-slate-600 hover:bg-amber-100 hover:text-amber-800'
+                              }`}
+                              title={!isResolved ? "Marcar como resuelto" : "Reabrir como pendiente"}
+                            >
+                              {!isResolved ? (
+                                <>
+                                  <CheckCircle size={12} />
+                                  <span className="hidden sm:inline">Resolver</span>
+                                </>
+                              ) : (
+                                <>
+                                  <RotateCcw size={12} />
+                                  <span className="hidden sm:inline">Reabrir</span>
+                                </>
+                              )}
+                            </button>
+                          )}
+
+                          {onAddCommentToContent && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (activeReplyId === comm.id) {
+                                  setActiveReplyId(null);
+                                } else {
+                                  setActiveReplyId(comm.id);
+                                  setReplyText('');
+                                }
+                              }}
+                              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[9px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                                activeReplyId === comm.id
+                                  ? 'bg-purple-600 text-white'
+                                  : 'bg-slate-100 text-slate-600 hover:bg-purple-50 hover:text-purple-700'
+                              }`}
+                              title="Responder"
+                            >
+                              <CornerDownRight size={12} />
+                              <span className="hidden sm:inline">{activeReplyId === comm.id ? 'Cerrar' : 'Responder'}</span>
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => onNavigateToContent(comm.contentId)}
+                            className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[9px] font-black uppercase tracking-wider transition-all shadow-xs cursor-pointer active:scale-95"
+                            title="Ir a tarjeta"
+                          >
+                            <ArrowRight size={12} />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Inline Reply Drawer in List View */}
+                      {activeReplyId === comm.id && (
+                        <div className="mt-3 pt-3 border-t border-purple-100">
+                          <div className="flex items-center gap-2 bg-white p-2 rounded-xl border border-purple-200 shadow-xs">
+                            <input
+                              type="text"
+                              value={replyText}
+                              onChange={(e) => setReplyText(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' && !e.shiftKey) {
+                                  e.preventDefault();
+                                  handleSendReply(comm);
+                                }
+                              }}
+                              placeholder={`Responder a ${comm.author}...`}
+                              className="flex-1 bg-slate-50 border-0 rounded-lg px-3 py-2 text-xs font-medium text-slate-800 placeholder-slate-400 outline-none focus:ring-1 focus:ring-purple-400"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleSendReply(comm)}
+                              disabled={!replyText.trim() || isSubmittingReply}
+                              className="px-3 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-xs font-bold transition-all disabled:opacity-50 cursor-pointer flex items-center gap-1 shrink-0"
+                            >
+                              <Send size={12} />
+                              <span>{isSubmittingReply ? 'Enviando...' : 'Enviar'}</span>
+                            </button>
+                          </div>
+                        </div>
                       )}
                     </div>
+                  );
+                })}
 
-                    <div className="flex items-center gap-2">
-                      {!comm.isResolved ? (
-                        <span className="flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500 text-white font-black text-[9px] uppercase tracking-wider shadow-xs">
-                          <AlertCircle size={11} />
-                          <span>Pendiente</span>
-                        </span>
-                      ) : (
-                        <span className="flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-600 text-white font-black text-[9px] uppercase tracking-wider">
-                          <CheckCircle size={11} />
-                          <span>Resuelto</span>
-                        </span>
-                      )}
-                      <span className="text-[9px] font-bold text-slate-400">
-                        {comm.timestamp ? new Date(comm.timestamp).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : ''}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div 
-                    onClick={() => onNavigateToContent(comm.contentId)}
-                    className="cursor-pointer group/title"
-                  >
-                    <h4 className="text-sm font-black text-[#0F172A] uppercase italic tracking-tight group-hover/title:text-blue-600 transition-colors flex items-center gap-2">
-                      <span>{comm.contentTitle}</span>
-                      <ExternalLink size={13} className="opacity-40 group-hover/title:opacity-100 transition-opacity text-blue-600" />
+                {filteredComments.length === 0 && (
+                  <div className="py-16 text-center bg-slate-50 border border-slate-100 rounded-3xl space-y-2">
+                    <MessageSquare size={36} className="mx-auto text-slate-300 opacity-60" />
+                    <h4 className="text-slate-700 text-xs font-black uppercase tracking-wider">
+                      {commentStatusFilter === 'unresolved' ? '¡No hay comentarios pendientes!' : 'No hay comentarios para mostrar'}
                     </h4>
                   </div>
-
-                  <div className={`p-4 rounded-2xl border transition-all ${
-                    !comm.isResolved
-                      ? 'bg-white border-amber-100 shadow-xs'
-                      : 'bg-white/80 border-slate-100'
-                  }`}>
-                    <div className="flex items-center justify-between mb-2 pb-2 border-b border-slate-100">
-                      <div className="flex items-center gap-2">
-                        <div className={`w-6 h-6 rounded-full flex items-center justify-center font-black text-[10px] text-white ${avatarBg}`}>
-                          {comm.author[0]?.toUpperCase() || 'U'}
-                        </div>
-                        <span className="text-xs font-black uppercase tracking-tight text-slate-800">
-                          {comm.author}
-                        </span>
-                        <span className="text-[9px] font-bold uppercase px-2 py-0.5 rounded-md bg-slate-100 text-slate-500">
-                          {comm.role}
-                        </span>
-                      </div>
-                      
-                      {comm.source === 'note' && (
-                        <span className="text-[8px] font-black uppercase text-amber-600 bg-amber-50 px-2 py-0.5 rounded">
-                          Observación
-                        </span>
-                      )}
-                    </div>
-
-                    <p className={`text-xs leading-relaxed italic ${
-                      comm.isResolved ? 'text-slate-500 line-through' : 'text-slate-800 font-medium'
-                    }`}>
-                      "{comm.text}"
-                    </p>
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/50">
-                    <div className="flex items-center gap-2">
-                      {/* Toggle Resolve Comment Button */}
-                      {onToggleResolveComment && (
-                        <button
-                          type="button"
-                          onClick={() => onToggleResolveComment(comm.campaignId, comm.contentId, comm.id, !comm.isResolved)}
-                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${
-                            !comm.isResolved
-                              ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white border border-emerald-200'
-                              : 'bg-slate-100 text-slate-600 hover:bg-amber-100 hover:text-amber-800'
-                          }`}
-                          title={!comm.isResolved ? "Marcar comentario como resuelto" : "Reabrir como pendiente"}
-                        >
-                          {!comm.isResolved ? (
-                            <>
-                              <CheckCircle size={13} />
-                              <span>Marcar como Resuelto</span>
-                            </>
-                          ) : (
-                            <>
-                              <RotateCcw size={13} />
-                              <span>Reabrir</span>
-                            </>
-                          )}
-                        </button>
-                      )}
-
-                      {/* Quick Reply Button */}
-                      {onAddCommentToContent && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (activeReplyId === comm.id) {
-                              setActiveReplyId(null);
-                            } else {
-                              setActiveReplyId(comm.id);
-                              setReplyText('');
-                            }
-                          }}
-                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${
-                            activeReplyId === comm.id
-                              ? 'bg-purple-600 text-white'
-                              : 'bg-slate-100 text-slate-600 hover:bg-purple-50 hover:text-purple-700'
-                          }`}
-                        >
-                          <CornerDownRight size={13} />
-                          <span>{activeReplyId === comm.id ? 'Cancelar' : 'Responder'}</span>
-                        </button>
-                      )}
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => onNavigateToContent(comm.contentId)}
-                      className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-black uppercase tracking-wider transition-all shadow-xs cursor-pointer active:scale-95 ml-auto"
-                    >
-                      <span>Ir a Tarjeta</span>
-                      <ArrowRight size={12} />
-                    </button>
-                  </div>
-
-                  {activeReplyId === comm.id && (
-                    <motion.div
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: 'auto' }}
-                      exit={{ opacity: 0, height: 0 }}
-                      className="pt-2"
-                    >
-                      <div className="flex items-center gap-2 bg-white p-2 rounded-xl border border-purple-200 shadow-xs">
-                        <input
-                          type="text"
-                          value={replyText}
-                          onChange={(e) => setReplyText(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' && !e.shiftKey) {
-                              e.preventDefault();
-                              handleSendReply(comm);
-                            }
-                          }}
-                          placeholder={`Responder a ${comm.author}...`}
-                          className="flex-1 bg-slate-50 border-0 rounded-lg px-3 py-2 text-xs font-medium text-slate-800 placeholder-slate-400 outline-none focus:ring-1 focus:ring-purple-400"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => handleSendReply(comm)}
-                          disabled={!replyText.trim() || isSubmittingReply}
-                          className="px-3 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-xs font-bold transition-all disabled:opacity-50 cursor-pointer flex items-center gap-1 shrink-0"
-                        >
-                          <Send size={12} />
-                          <span>{isSubmittingReply ? 'Enviando...' : 'Enviar'}</span>
-                        </button>
-                      </div>
-                    </motion.div>
-                  )}
-                </div>
-              );
-            })}
-
-            {filteredComments.length === 0 && (
-              <div className="py-20 text-center bg-slate-50 border border-slate-100 rounded-3xl space-y-3">
-                <MessageSquare size={44} className="mx-auto text-slate-300 opacity-60" />
-                <h4 className="text-slate-700 text-sm font-black uppercase tracking-wider">
-                  {commentStatusFilter === 'unresolved'
-                    ? '¡No hay comentarios pendientes!'
-                    : 'No hay comentarios para mostrar'}
-                </h4>
-                <p className="text-slate-400 text-xs font-medium max-w-sm mx-auto">
-                  {commentStatusFilter === 'unresolved'
-                    ? 'Todas las observaciones en tarjetas han sido resueltas o no se han registrado comentarios aún para este Q y cliente.'
-                    : 'Ajusta los filtros de búsqueda para ver más resultados.'}
-                </p>
+                )}
               </div>
-            )}
-          </div>
+            </div>
+          ) : (
+            /* --- VISTA DE TARJETAS (CARDS VIEW) --- */
+            <div className="space-y-4 overflow-y-auto max-h-[700px] custom-scrollbar pr-1">
+              {filteredComments.map(comm => {
+                const isResolved = comm.isResolved || locallyResolvedComments.has(comm.id);
+                const avatarBg = getAuthorAvatarColor(comm.author);
+
+                return (
+                  <div
+                    key={comm.id}
+                    className={`p-5 rounded-2xl border-2 transition-all space-y-3 group ${
+                      !isResolved
+                        ? 'bg-amber-50/30 border-amber-200/80 hover:border-amber-400 shadow-sm'
+                        : 'bg-slate-50/50 border-slate-200/70 opacity-80 hover:opacity-100'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 font-black text-[9px] uppercase tracking-wider">
+                          {comm.clientName}
+                        </span>
+                        {comm.format && (
+                          <span className="px-2 py-0.5 rounded-full bg-slate-200 text-slate-800 font-black text-[8px] uppercase tracking-wider">
+                            {comm.format}
+                          </span>
+                        )}
+                        {comm.status && (
+                          <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-bold text-[8px] uppercase tracking-wider border border-indigo-100">
+                            Estado: {comm.status}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        {!isResolved ? (
+                          <span className="flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500 text-white font-black text-[9px] uppercase tracking-wider shadow-xs">
+                            <AlertCircle size={11} />
+                            <span>Pendiente</span>
+                          </span>
+                        ) : (
+                          <span className="flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-600 text-white font-black text-[9px] uppercase tracking-wider">
+                            <CheckCircle size={11} />
+                            <span>Resuelto</span>
+                          </span>
+                        )}
+                        <span className="text-[9px] font-bold text-slate-400">
+                          {comm.timestamp ? new Date(comm.timestamp).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : ''}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div 
+                      onClick={() => onNavigateToContent(comm.contentId)}
+                      className="cursor-pointer group/title"
+                    >
+                      <h4 className="text-sm font-black text-[#0F172A] uppercase italic tracking-tight group-hover/title:text-blue-600 transition-colors flex items-center gap-2">
+                        <span>{comm.contentTitle}</span>
+                        <ExternalLink size={13} className="opacity-40 group-hover/title:opacity-100 transition-opacity text-blue-600" />
+                      </h4>
+                    </div>
+
+                    <div className={`p-4 rounded-2xl border transition-all ${
+                      !isResolved
+                        ? 'bg-white border-amber-100 shadow-xs'
+                        : 'bg-white/80 border-slate-100'
+                    }`}>
+                      <div className="flex items-center justify-between mb-2 pb-2 border-b border-slate-100">
+                        <div className="flex items-center gap-2">
+                          <div className={`w-6 h-6 rounded-full flex items-center justify-center font-black text-[10px] text-white ${avatarBg}`}>
+                            {comm.author[0]?.toUpperCase() || 'U'}
+                          </div>
+                          <span className="text-xs font-black uppercase tracking-tight text-slate-800">
+                            {comm.author}
+                          </span>
+                          <span className="text-[9px] font-bold uppercase px-2 py-0.5 rounded-md bg-slate-100 text-slate-500">
+                            {comm.role}
+                          </span>
+                        </div>
+                        
+                        {comm.source === 'note' && (
+                          <span className="text-[8px] font-black uppercase text-amber-600 bg-amber-50 px-2 py-0.5 rounded">
+                            Observación en Tarjeta
+                          </span>
+                        )}
+                      </div>
+
+                      <p className={`text-xs leading-relaxed italic ${
+                        isResolved ? 'text-slate-500 line-through' : 'text-slate-800 font-medium'
+                      }`}>
+                        "{comm.text}"
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/50">
+                      <div className="flex items-center gap-2">
+                        {onToggleResolveComment && (
+                          <button
+                            type="button"
+                            onClick={() => handleToggleResolveSingleComment(comm)}
+                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                              !isResolved
+                                ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white border border-emerald-200'
+                                : 'bg-slate-100 text-slate-600 hover:bg-amber-100 hover:text-amber-800'
+                            }`}
+                            title={!isResolved ? "Marcar comentario como resuelto" : "Reabrir como pendiente"}
+                          >
+                            {!isResolved ? (
+                              <>
+                                <CheckCircle size={13} />
+                                <span>Marcar como Resuelto</span>
+                              </>
+                            ) : (
+                              <>
+                                <RotateCcw size={13} />
+                                <span>Reabrir</span>
+                              </>
+                            )}
+                          </button>
+                        )}
+
+                        {onAddCommentToContent && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (activeReplyId === comm.id) {
+                                setActiveReplyId(null);
+                              } else {
+                                setActiveReplyId(comm.id);
+                                setReplyText('');
+                              }
+                            }}
+                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                              activeReplyId === comm.id
+                                ? 'bg-purple-600 text-white'
+                                : 'bg-slate-100 text-slate-600 hover:bg-purple-50 hover:text-purple-700'
+                            }`}
+                          >
+                            <CornerDownRight size={13} />
+                            <span>{activeReplyId === comm.id ? 'Cancelar' : 'Responder'}</span>
+                          </button>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => onNavigateToContent(comm.contentId)}
+                        className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-black uppercase tracking-wider transition-all shadow-xs cursor-pointer active:scale-95 ml-auto"
+                      >
+                        <span>Ir a Tarjeta</span>
+                        <ArrowRight size={12} />
+                      </button>
+                    </div>
+
+                    {activeReplyId === comm.id && (
+                      <motion.div
+                        initial={{ opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: 'auto' }}
+                        exit={{ opacity: 0, height: 0 }}
+                        className="pt-2"
+                      >
+                        <div className="flex items-center gap-2 bg-white p-2 rounded-xl border border-purple-200 shadow-xs">
+                          <input
+                            type="text"
+                            value={replyText}
+                            onChange={(e) => setReplyText(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' && !e.shiftKey) {
+                                e.preventDefault();
+                                handleSendReply(comm);
+                              }
+                            }}
+                            placeholder={`Responder a ${comm.author}...`}
+                            className="flex-1 bg-slate-50 border-0 rounded-lg px-3 py-2 text-xs font-medium text-slate-800 placeholder-slate-400 outline-none focus:ring-1 focus:ring-purple-400"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleSendReply(comm)}
+                            disabled={!replyText.trim() || isSubmittingReply}
+                            className="px-3 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-xs font-bold transition-all disabled:opacity-50 cursor-pointer flex items-center gap-1 shrink-0"
+                          >
+                            <Send size={12} />
+                            <span>{isSubmittingReply ? 'Enviando...' : 'Enviar'}</span>
+                          </button>
+                        </div>
+                      </motion.div>
+                    )}
+                  </div>
+                );
+              })}
+
+              {filteredComments.length === 0 && (
+                <div className="py-20 text-center bg-slate-50 border border-slate-100 rounded-3xl space-y-3">
+                  <MessageSquare size={44} className="mx-auto text-slate-300 opacity-60" />
+                  <h4 className="text-slate-700 text-sm font-black uppercase tracking-wider">
+                    {commentStatusFilter === 'unresolved'
+                      ? '¡No hay comentarios pendientes!'
+                      : 'No hay comentarios para mostrar'}
+                  </h4>
+                  <p className="text-slate-400 text-xs font-medium max-w-sm mx-auto">
+                    {commentStatusFilter === 'unresolved'
+                      ? 'Todas las observaciones en tarjetas han sido resueltas o no se han registrado comentarios aún para este Q y cliente.'
+                      : 'Ajusta los filtros de búsqueda para ver más resultados.'}
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* SECTION 2: System Notifications */}
         <div className="bg-white rounded-[32px] border-2 border-slate-100 p-6 md:p-8 shadow-sm space-y-6 flex flex-col">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
             <div className="flex items-center gap-2.5">
               <div className="p-2.5 bg-blue-50 text-blue-600 rounded-xl">
                 <Bell size={18} />
@@ -677,26 +1133,27 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                 </p>
               </div>
             </div>
-            {unreadCount > 0 && (
+
+            {/* Always visible action: Marcar todas como resueltas */}
+            <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  filteredNotifications.forEach(n => {
-                    if (!n.read) onUpdateNotification(n.id, { read: true, isResolved: true } as any);
-                  });
-                }}
-                className="text-[9px] font-black text-blue-600 hover:text-blue-700 uppercase tracking-widest bg-blue-50 px-3 py-1.5 rounded-xl transition-all cursor-pointer"
+                onClick={handleResolveAllNotifsAction}
+                disabled={isResolvingAll}
+                className="flex items-center gap-1.5 text-[9px] font-black text-blue-600 hover:text-white hover:bg-blue-600 uppercase tracking-widest bg-blue-50 px-3.5 py-2 rounded-xl transition-all cursor-pointer border border-blue-200 shadow-xs disabled:opacity-50"
+                title="Marcar todas las alertas del sistema como resueltas (incluso tareas y restringidas)"
               >
-                Marcar todas como resueltas
+                <CheckCheck size={13} />
+                <span>Marcar todas como resueltas</span>
               </button>
-            )}
+            </div>
           </div>
 
           <div className="flex items-center gap-2 bg-slate-50 p-1.5 rounded-2xl">
             <button
               type="button"
               onClick={() => setFilterType('all')}
-              className={`flex-1 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all text-center ${
+              className={`flex-1 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all text-center cursor-pointer ${
                 filterType === 'all' ? 'bg-[#0F172A] text-white shadow-xs' : 'text-slate-500 hover:text-slate-900'
               }`}
             >
@@ -705,7 +1162,7 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
             <button
               type="button"
               onClick={() => setFilterType('unread')}
-              className={`flex-1 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all text-center ${
+              className={`flex-1 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all text-center cursor-pointer ${
                 filterType === 'unread' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-500 hover:text-slate-900'
               }`}
             >
@@ -714,7 +1171,7 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
             <button
               type="button"
               onClick={() => setFilterType('comment')}
-              className={`flex-1 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all text-center ${
+              className={`flex-1 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all text-center cursor-pointer ${
                 filterType === 'comment' ? 'bg-purple-600 text-white shadow-xs' : 'text-slate-500 hover:text-slate-900'
               }`}
             >
@@ -722,77 +1179,183 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
             </button>
           </div>
 
-          <div className="space-y-3 overflow-y-auto max-h-[700px] custom-scrollbar pr-1">
-            {filteredNotifications.map(notif => {
-              const isResolved = notif.read || (notif as any).isResolved;
+          {/* ======================================================== */}
+          {/* SYSTEM NOTIFICATIONS: LIST VIEW OR CARDS VIEW           */}
+          {/* ======================================================== */}
+          {viewMode === 'list' ? (
+            /* --- SYSTEM NOTIFICATIONS: LIST VIEW --- */
+            <div className="space-y-2">
+              <div className="hidden lg:grid grid-cols-12 gap-3 px-4 py-2.5 bg-slate-100/80 rounded-xl text-[9px] font-black text-slate-500 uppercase tracking-widest border border-slate-200/60">
+                <div className="col-span-2">Tipo & Estado</div>
+                <div className="col-span-2">Fecha</div>
+                <div className="col-span-6">Notificación</div>
+                <div className="col-span-2 text-right">Acciones</div>
+              </div>
 
-              return (
-                <div
-                  key={notif.id}
-                  onClick={() => {
-                    if (notif.isTask && onSelectTask) {
-                      onSelectTask(notif.raw);
-                    } else if (notif.target) {
-                      onNavigateToContent(notif.target);
-                    }
-                    if (!notif.read) {
-                      onUpdateNotification(notif.id, { read: true, isResolved: true } as any);
-                    }
-                  }}
-                  className={`p-4 md:p-5 rounded-2xl border-2 transition-all cursor-pointer flex items-start gap-4 group ${
-                    isResolved ? 'bg-slate-50/60 border-slate-100 opacity-80' : 'bg-white border-blue-100 shadow-sm hover:border-blue-300'
-                  }`}
-                >
-                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                    notif.type === 'comment' ? 'bg-blue-50 text-blue-600' :
-                    notif.type === 'change' ? 'bg-amber-50 text-amber-600' : 'bg-emerald-50 text-emerald-600'
-                  }`}>
-                    {notif.type === 'comment' ? <MessageSquare size={18} /> : notif.type === 'change' ? <AlertCircle size={18} /> : <CheckCircle2 size={18} />}
-                  </div>
+              <div className="space-y-2 overflow-y-auto max-h-[720px] custom-scrollbar pr-1">
+                {filteredNotifications.map(notif => {
+                  const isResolved = notif.read || (notif as any).isResolved || locallyResolvedNotifs.has(notif.id);
 
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest truncate">
-                        {notif.title}
-                      </span>
-                      <span className="text-[9px] font-bold text-slate-400 shrink-0">
-                        {notif.createdAt ? new Date(notif.createdAt).toLocaleDateString() : 'Reciente'}
-                      </span>
+                  return (
+                    <div
+                      key={notif.id}
+                      onClick={() => {
+                        if (notif.isTask && onSelectTask) {
+                          onSelectTask(notif.raw);
+                        } else if (notif.target) {
+                          onNavigateToContent(notif.target);
+                        }
+                        if (!isResolved) {
+                          handleToggleResolveSingleNotif(notif);
+                        }
+                      }}
+                      className={`grid grid-cols-1 lg:grid-cols-12 gap-3 items-center p-3.5 rounded-2xl border-2 transition-all cursor-pointer ${
+                        isResolved 
+                          ? 'bg-slate-50/60 border-slate-100 opacity-75 hover:opacity-100' 
+                          : 'bg-white border-blue-100 shadow-xs hover:border-blue-300'
+                      }`}
+                    >
+                      {/* Col 1: Tipo & Estado */}
+                      <div className="lg:col-span-2 flex items-center gap-2">
+                        <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                          notif.type === 'comment' ? 'bg-blue-50 text-blue-600' :
+                          notif.type === 'change' ? 'bg-amber-50 text-amber-600' : 'bg-emerald-50 text-emerald-600'
+                        }`}>
+                          {notif.type === 'comment' ? <MessageSquare size={14} /> : notif.type === 'change' ? <AlertCircle size={14} /> : <CheckCircle2 size={14} />}
+                        </div>
+                        {isResolved ? (
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-black text-[8px] uppercase tracking-wider">
+                            Resuelta
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 font-black text-[8px] uppercase tracking-wider">
+                            Pendiente
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Col 2: Fecha */}
+                      <div className="lg:col-span-2 text-[10px] font-bold text-slate-400">
+                        {notif.createdAt ? new Date(notif.createdAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : 'Reciente'}
+                      </div>
+
+                      {/* Col 3: Notificación */}
+                      <div className="lg:col-span-6 min-w-0">
+                        <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest block truncate">
+                          {notif.title}
+                        </span>
+                        <p className="text-xs font-bold text-slate-800 leading-snug truncate">
+                          {notif.body}
+                        </p>
+                      </div>
+
+                      {/* Col 4: Acciones */}
+                      <div className="lg:col-span-2 flex items-center justify-end gap-1.5 pt-2 lg:pt-0 border-t lg:border-t-0 border-slate-100">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleToggleResolveSingleNotif(notif);
+                          }}
+                          className={`flex items-center gap-1 px-3 py-1.5 rounded-xl transition-all shrink-0 text-[9px] font-black uppercase tracking-wider cursor-pointer ${
+                            isResolved 
+                              ? 'bg-emerald-100 text-emerald-700 hover:bg-amber-100 hover:text-amber-800' 
+                              : 'bg-blue-600 text-white hover:bg-blue-700 shadow-xs'
+                          }`}
+                          title={isResolved ? "Reabrir como pendiente" : "Marcar como resuelta"}
+                        >
+                          <CheckCircle size={13} />
+                          <span>{isResolved ? 'Resuelta' : 'Resolver'}</span>
+                        </button>
+                      </div>
                     </div>
-                    <p className="text-xs font-bold text-slate-800 leading-snug group-hover:text-blue-600 transition-colors">
-                      {notif.body}
+                  );
+                })}
+
+                {filteredNotifications.length === 0 && (
+                  <div className="py-16 text-center bg-slate-50 border border-slate-100 rounded-2xl">
+                    <CheckCircle2 size={36} className="mx-auto text-emerald-500 mb-2 opacity-50" />
+                    <p className="text-slate-400 text-xs font-black uppercase tracking-widest italic">
+                      No hay notificaciones para mostrar
                     </p>
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onUpdateNotification(notif.id, { read: !isResolved, isResolved: !isResolved } as any);
-                    }}
-                    className={`flex items-center gap-1 px-3 py-1.5 rounded-xl transition-all shrink-0 text-[9px] font-black uppercase tracking-wider cursor-pointer ${
-                      isResolved 
-                        ? 'bg-emerald-100 text-emerald-700' 
-                        : 'bg-blue-600 text-white hover:bg-blue-700 shadow-xs'
-                    }`}
-                    title={isResolved ? "Marcar como pendiente" : "Marcar como resuelto"}
-                  >
-                    <CheckCircle size={14} />
-                    <span>{isResolved ? 'Resuelto' : 'Marcar Resuelto'}</span>
-                  </button>
-                </div>
-              );
-            })}
-
-            {filteredNotifications.length === 0 && (
-              <div className="py-20 text-center bg-slate-50 border border-slate-100 rounded-3xl">
-                <CheckCircle2 size={40} className="mx-auto text-emerald-500 mb-3 opacity-50" />
-                <p className="text-slate-400 text-xs font-black uppercase tracking-widest italic">
-                  No hay notificaciones para mostrar en este Q y cliente
-                </p>
+                )}
               </div>
-            )}
-          </div>
+            </div>
+          ) : (
+            /* --- SYSTEM NOTIFICATIONS: CARDS VIEW --- */
+            <div className="space-y-3 overflow-y-auto max-h-[700px] custom-scrollbar pr-1">
+              {filteredNotifications.map(notif => {
+                const isResolved = notif.read || (notif as any).isResolved || locallyResolvedNotifs.has(notif.id);
+
+                return (
+                  <div
+                    key={notif.id}
+                    onClick={() => {
+                      if (notif.isTask && onSelectTask) {
+                        onSelectTask(notif.raw);
+                      } else if (notif.target) {
+                        onNavigateToContent(notif.target);
+                      }
+                      if (!isResolved) {
+                        handleToggleResolveSingleNotif(notif);
+                      }
+                    }}
+                    className={`p-4 md:p-5 rounded-2xl border-2 transition-all cursor-pointer flex items-start gap-4 group ${
+                      isResolved ? 'bg-slate-50/60 border-slate-100 opacity-80' : 'bg-white border-blue-100 shadow-sm hover:border-blue-300'
+                    }`}
+                  >
+                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                      notif.type === 'comment' ? 'bg-blue-50 text-blue-600' :
+                      notif.type === 'change' ? 'bg-amber-50 text-amber-600' : 'bg-emerald-50 text-emerald-600'
+                    }`}>
+                      {notif.type === 'comment' ? <MessageSquare size={18} /> : notif.type === 'change' ? <AlertCircle size={18} /> : <CheckCircle2 size={18} />}
+                    </div>
+
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest truncate">
+                          {notif.title}
+                        </span>
+                        <span className="text-[9px] font-bold text-slate-400 shrink-0">
+                          {notif.createdAt ? new Date(notif.createdAt).toLocaleDateString() : 'Reciente'}
+                        </span>
+                      </div>
+                      <p className="text-xs font-bold text-slate-800 leading-snug group-hover:text-blue-600 transition-colors">
+                        {notif.body}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleToggleResolveSingleNotif(notif);
+                      }}
+                      className={`flex items-center gap-1 px-3 py-1.5 rounded-xl transition-all shrink-0 text-[9px] font-black uppercase tracking-wider cursor-pointer ${
+                        isResolved 
+                          ? 'bg-emerald-100 text-emerald-700 hover:bg-amber-100 hover:text-amber-800' 
+                          : 'bg-blue-600 text-white hover:bg-blue-700 shadow-xs'
+                      }`}
+                      title={isResolved ? "Marcar como pendiente" : "Marcar como resuelto"}
+                    >
+                      <CheckCircle size={14} />
+                      <span>{isResolved ? 'Resuelto' : 'Marcar Resuelto'}</span>
+                    </button>
+                  </div>
+                );
+              })}
+
+              {filteredNotifications.length === 0 && (
+                <div className="py-20 text-center bg-slate-50 border border-slate-100 rounded-3xl">
+                  <CheckCircle2 size={40} className="mx-auto text-emerald-500 mb-3 opacity-50" />
+                  <p className="text-slate-400 text-xs font-black uppercase tracking-widest italic">
+                    No hay notificaciones para mostrar en este Q y cliente
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
       </div>

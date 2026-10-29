@@ -3559,6 +3559,112 @@ export default function App() {
     }
   };
 
+  const handleResolveAllComments = async (campaignIds?: string[]) => {
+    try {
+      const targetList = allCampaigns.length > 0 ? allCampaigns : campaigns;
+      const filtered = targetList.filter(camp => {
+        if (campaignIds && campaignIds.length > 0) {
+          return campaignIds.includes(camp.id);
+        }
+        if (activeClientId && activeClientId !== 'all') {
+          const matches = camp.clientId === activeClientId ||
+                          (selectedClientObj?.name && camp.clientId?.toLowerCase() === selectedClientObj.name.toLowerCase()) ||
+                          (selectedClientObj?.fantasyName && camp.clientId?.toLowerCase() === selectedClientObj.fantasyName.toLowerCase());
+          if (!matches) return false;
+        }
+        if (activeQuarter && camp.quarter && camp.quarter !== activeQuarter) return false;
+        return true;
+      });
+
+      const updatedCampaignsMap = new Map<string, any>();
+
+      for (const campaign of filtered) {
+        let hasChanges = false;
+        const updatedSprints = (campaign.sprints || []).map(sprint => ({
+          ...sprint,
+          weeks: (sprint.weeks || []).map(week => ({
+            ...week,
+            contents: (week.contents || []).map(content => {
+              let contentChanged = false;
+              const updatedComments = (content.comments || []).map(c => {
+                if (!c.isResolved) { contentChanged = true; return { ...c, isResolved: true }; }
+                return c;
+              });
+              const updatedFeedback = (content.feedbackHistory || []).map(c => {
+                if (!c.isResolved) { contentChanged = true; return { ...c, isResolved: true }; }
+                return c;
+              });
+              let feedbackResolved = content.feedbackResolved;
+              if (content.feedbackNotes && !feedbackResolved) {
+                feedbackResolved = true;
+                contentChanged = true;
+              }
+              if (contentChanged) {
+                hasChanges = true;
+                return {
+                  ...content,
+                  comments: updatedComments,
+                  feedbackHistory: updatedFeedback,
+                  feedbackResolved: true
+                };
+              }
+              return content;
+            })
+          }))
+        }));
+
+        if (hasChanges) {
+          updatedCampaignsMap.set(campaign.id, updatedSprints);
+          try {
+            await updateDoc(doc(db, 'campaigns', campaign.id), {
+              sprints: updatedSprints
+            });
+          } catch (e) {
+            console.warn(`Could not save campaign ${campaign.id}:`, e);
+          }
+        }
+      }
+
+      if (updatedCampaignsMap.size > 0) {
+        setAllCampaigns(prev => prev.map(c => {
+          const sprints = updatedCampaignsMap.get(c.id);
+          return sprints ? { ...c, sprints } : c;
+        }));
+        setCampaigns(prev => prev.map(c => {
+          const sprints = updatedCampaignsMap.get(c.id);
+          return sprints ? { ...c, sprints } : c;
+        }));
+        const activeCamp = updatedCampaignsMap.get(activeClientId);
+        if (activeCamp) {
+          setSprints(activeCamp);
+        }
+      }
+
+      toast.success("Todos los comentarios han sido marcados como resueltos");
+    } catch (err) {
+      console.error("Error al resolver todos los comentarios:", err);
+      toast.error("Error al marcar los comentarios como resueltos");
+    }
+  };
+
+  const handleResolveAllNotifications = async () => {
+    try {
+      const targetNotifs = appNotifications.filter(n => isMatchCurrentClient(n.clientId));
+      setAppNotifications(prev => prev.map(n => isMatchCurrentClient(n.clientId) ? { ...n, read: true, isResolved: true } : n));
+      
+      await Promise.allSettled(
+        targetNotifs.map(n => 
+          updateDoc(doc(db, 'notifications', n.id), { read: true, isResolved: true })
+            .catch(err => console.warn(`Could not update notif ${n.id}:`, err))
+        )
+      );
+      toast.success("Todas las notificaciones han sido marcadas como resueltas");
+    } catch (err) {
+      console.error("Error al resolver todas las notificaciones:", err);
+      toast.error("Error al resolver notificaciones");
+    }
+  };
+
   const handleAddCommentToCard = async (campaignId: string, contentId: string, text: string, authorName?: string) => {
     try {
       const campaign = allCampaigns.find(c => c.id === campaignId) || campaigns.find(c => c.id === campaignId);
@@ -5088,12 +5194,10 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
 
             <button 
               onClick={() => {
-                // Here we can open a slide-out or a modal for notifications. 
-                // For now just toggle a modal (we can reuse the one from DashboardModule or build a new one)
-                // Let's assume we create a modal state or just console.log for now, user requested UI bell
-                // The task description says: "Revisa el componente App.tsx o el Header (donde está el ícono de la campana Bell). Conecta ese ícono a un onSnapshot... Muestra un indicador visual (un puntito rojo) si hay notificaciones con read === false."
+                setActiveTab('notifications');
               }}
-              className="relative p-2 text-slate-400 hover:text-blue-600 transition-colors ml-4"
+              title="Ver notificaciones y comentarios"
+              className="relative p-2 text-slate-400 hover:text-blue-600 transition-colors ml-4 cursor-pointer"
             >
               <Bell size={24} />
               {appNotifications.some(n => {
@@ -9096,6 +9200,8 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                 }}
                 onToggleResolveComment={handleToggleResolveComment}
                 onAddCommentToContent={handleAddCommentToCard}
+                onResolveAllComments={handleResolveAllComments}
+                onResolveAllNotifications={handleResolveAllNotifications}
                 onSelectTask={(task) => {
                   setSelectedTask(task);
                   setActiveTab('tasks');

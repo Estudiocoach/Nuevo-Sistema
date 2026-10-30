@@ -11,7 +11,7 @@ import { Toaster, toast } from 'sonner';
 import { getMessaging, onMessage } from 'firebase/messaging';
 
 // Add to your existing imports
-import { app, auth, db, messaging, requestNotificationPermission } from './services/firebase';
+import { app, auth, db, messaging, requestNotificationPermission, isDevEnvironment, getColName } from './services/firebase';
 import { getDaysInQuarter, standardizeDate } from './lib/dateUtils';
 
 import { 
@@ -2353,7 +2353,7 @@ export default function App() {
             id: Math.random().toString(36).substr(2, 9),
             author: currentUser.name,
             text: `📍 Tarjeta movida de la Semana ${sourceWeekNum} a la Semana ${targetWeekNum}`,
-            timestamp: new Date().toLocaleString(),
+            timestamp: new Date().toISOString(),
             role: currentUser.role
           };
           const updatedContent = { 
@@ -3315,7 +3315,7 @@ export default function App() {
           author: 'Sistema',
           role: 'admin',
           text: `📅 Tarjeta creada el ${new Date().toLocaleDateString()} a las ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
-          timestamp: new Date().toLocaleString(),
+          timestamp: new Date().toISOString(),
           isResolved: true
         }
       ]
@@ -3385,7 +3385,7 @@ export default function App() {
           author: 'Sistema',
           role: 'admin',
           text: `📅 Tarjeta creada el ${new Date().toLocaleDateString()} a las ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
-          timestamp: new Date().toLocaleString(),
+          timestamp: new Date().toISOString(),
           isResolved: true
         }
       ]
@@ -5043,6 +5043,12 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
 
       {/* Main Content Area */}
       <main className="flex-1 flex flex-col overflow-hidden w-full">
+        {isDevEnvironment && (
+          <div className="bg-amber-400 text-slate-950 px-4 py-1.5 text-[10px] font-black uppercase tracking-widest text-center flex items-center justify-center gap-2 shadow-xs shrink-0">
+            <span className="bg-slate-950 text-amber-400 px-2 py-0.5 rounded-md font-extrabold">DESARROLLO</span>
+            <span>Entorno de AI Studio con Base de Datos Aislada (No modifica Producción)</span>
+          </div>
+        )}
         {firestoreQuotaError && (
           <div className="bg-amber-50 border-b border-amber-200 px-6 py-4 flex items-center justify-between gap-4 flex-shrink-0 animate-fade-in shadow-sm">
             <div className="flex items-center gap-3">
@@ -7030,7 +7036,7 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                           value={newContentData.title}
                           onChange={(e) => setNewContentData({ ...newContentData, title: e.target.value })}
                           placeholder="Ej: Tour Propiedad X"
-                          className="w-full bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg px-3 py-2 text-sm outline-none focus:border-[#2563EB]"
+                          className="w-full bg-white border border-slate-300 rounded-xl px-4 py-3 text-sm font-bold text-[#0F172A] placeholder:text-slate-400 outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-blue-100 shadow-xs"
                         />
                       </div>
                       <div>
@@ -7410,6 +7416,7 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
               <UserManagement 
                 users={users}
                 clients={clients}
+                calendarContents={allCampaigns.flatMap(camp => (camp?.sprints || []).flatMap(s => (s?.weeks || []).flatMap(w => w?.contents || [])))}
                 rolePermissions={rolePermissions}
                 quarterSettings={quarterSettings}
                 onUpdateQuarterSettings={async (settings) => {

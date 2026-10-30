@@ -20,6 +20,20 @@ export const db = databaseId ? getFirestore(app, databaseId) : getFirestore(app)
 export const auth = getAuth(app);
 export const storage = getStorage(app);
 
+export const isDevEnvironment = typeof window !== "undefined" && (
+  window.location.hostname.includes("ais-dev") ||
+  window.location.hostname.includes("localhost") ||
+  window.location.hostname.includes("127.0.0.1") ||
+  import.meta.env.DEV
+);
+
+export function getColName(colName: string): string {
+  if (isDevEnvironment && !colName.startsWith("dev_")) {
+    return `dev_${colName}`;
+  }
+  return colName;
+}
+
 // Safe messaging initialization (avoiding errors in browser environments without SW/Push)
 let messagingInstance: any = null;
 if (typeof window !== "undefined") {

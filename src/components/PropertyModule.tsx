@@ -578,7 +578,7 @@ const NewPropertyModal: React.FC<{
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Ej: Mansión Los Incas"
-                  className="w-full bg-[#F8FAFC] border-2 border-[#F1F5F9] rounded-2xl px-5 py-4 outline-none focus:border-blue-200 transition-all font-bold" 
+                  className="w-full bg-white border-2 border-slate-200 rounded-2xl px-5 py-4 outline-none focus:border-blue-500 transition-all font-bold text-[#0F172A] placeholder:text-slate-400 shadow-xs" 
                 />
               </div>
               <div className="space-y-3 px-2">
@@ -589,7 +589,7 @@ const NewPropertyModal: React.FC<{
                   value={startDate}
                   onChange={(e) => setStartDate(e.target.value)}
                   onClick={(e) => (e.target as any).showPicker?.()}
-                  className="w-full bg-[#F8FAFC] border-2 border-[#F1F5F9] rounded-2xl px-5 py-4 outline-none focus:border-blue-200 transition-all font-bold cursor-pointer" 
+                  className="w-full bg-white border-2 border-slate-200 rounded-2xl px-5 py-4 outline-none focus:border-blue-500 transition-all font-bold text-[#0F172A] cursor-pointer shadow-xs" 
                 />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 px-2">
@@ -2629,7 +2629,7 @@ const PropertyDetailSheet: React.FC<{
                   value={newContentData.title}
                   onChange={(e) => setNewContentData({ ...newContentData, title: e.target.value })}
                   placeholder="Ej: Tour Propiedad X"
-                  className="w-full bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg px-3 py-2 text-sm outline-none focus:border-[#2563EB]"
+                  className="w-full bg-white border border-slate-300 rounded-xl px-4 py-3 text-sm font-bold text-[#0F172A] placeholder:text-slate-400 outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-blue-100 shadow-xs"
                 />
               </div>
               <div>

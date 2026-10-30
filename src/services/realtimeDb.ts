@@ -8,10 +8,10 @@ import {
   onSnapshot as fbOnSnapshot, 
   getDocs as fbGetDocs 
 } from "firebase/firestore";
-import { db } from "./firebase";
+import { db, getColName } from "./firebase";
 
 export function onSnapshot(collectionName: string, callback: (docs: any[]) => void) {
-  const colRef = collection(db, collectionName);
+  const colRef = collection(db, getColName(collectionName));
   return fbOnSnapshot(
     colRef, 
     (snapshot) => {
@@ -25,45 +25,45 @@ export function onSnapshot(collectionName: string, callback: (docs: any[]) => vo
 }
 
 export async function addDoc(collectionName: string, data: any) {
-  const colRef = collection(db, collectionName);
+  const colRef = collection(db, getColName(collectionName));
   const docRef = await fbAddDoc(colRef, data);
   return { id: docRef.id };
 }
 
 export async function setDoc(docRefOrCol: any, idOrData: any, maybeData?: any) {
   if (typeof docRefOrCol === 'string') {
-    const dRef = doc(db, docRefOrCol, idOrData);
+    const dRef = doc(db, getColName(docRefOrCol), idOrData);
     return await fbSetDoc(dRef, maybeData || {});
   }
   if (docRefOrCol?.col && docRefOrCol?.id) {
-    const dRef = doc(db, docRefOrCol.col, docRefOrCol.id);
+    const dRef = doc(db, getColName(docRefOrCol.col), docRefOrCol.id);
     return await fbSetDoc(dRef, idOrData || {});
   }
 }
 
 export async function updateDoc(collectionOrRef: any, idOrData: any, maybeData?: any) {
   if (typeof collectionOrRef === 'string') {
-    const dRef = doc(db, collectionOrRef, idOrData);
+    const dRef = doc(db, getColName(collectionOrRef), idOrData);
     return await fbUpdateDoc(dRef, maybeData || {});
   }
   if (collectionOrRef?.col && collectionOrRef?.id) {
-    const dRef = doc(db, collectionOrRef.col, collectionOrRef.id);
+    const dRef = doc(db, getColName(collectionOrRef.col), collectionOrRef.id);
     return await fbUpdateDoc(dRef, idOrData || {});
   }
 }
 
 export async function deleteDoc(docRefOrCol: any, maybeId?: string) {
   if (typeof docRefOrCol === 'string' && maybeId) {
-    return await fbDeleteDoc(doc(db, docRefOrCol, maybeId));
+    return await fbDeleteDoc(doc(db, getColName(docRefOrCol), maybeId));
   }
   if (docRefOrCol?.col && docRefOrCol?.id) {
-    return await fbDeleteDoc(doc(db, docRefOrCol.col, docRefOrCol.id));
+    return await fbDeleteDoc(doc(db, getColName(docRefOrCol.col), docRefOrCol.id));
   }
 }
 
 export async function getDocs(collectionNameOrRef: any) {
   const colName = typeof collectionNameOrRef === 'string' ? collectionNameOrRef : collectionNameOrRef?.name;
-  const snap = await fbGetDocs(collection(db, colName));
+  const snap = await fbGetDocs(collection(db, getColName(colName)));
   return {
     docs: snap.docs.map(d => ({ id: d.id, data: () => d.data() }))
   };

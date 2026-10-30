@@ -2,12 +2,13 @@ import { toast } from 'sonner';
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { User as UserIcon, Users, Settings, Plus, X, Camera, Mail, Shield, CheckCircle2, ChevronRight, Edit2, Trash2, Key, Lock, Eye, EyeOff, Loader2, Calendar as CalendarIcon } from 'lucide-react';
-import { User, Client, UserRole, AppModule, QuarterSettings, CustomRole } from '../types';
+import { User, Client, UserRole, AppModule, QuarterSettings, CustomRole, CalendarContent } from '../types';
 import { uploadFile } from '../lib/storage';
 
 interface UserManagementProps {
   users: User[];
   clients: Client[];
+  calendarContents?: CalendarContent[];
   rolePermissions: Record<UserRole, AppModule[]>;
   quarterSettings: QuarterSettings;
   onUpdateQuarterSettings: (settings: QuarterSettings) => void;
@@ -25,6 +26,7 @@ interface UserManagementProps {
 export const UserManagement: React.FC<UserManagementProps> = ({ 
   users, 
   clients, 
+  calendarContents = [],
   rolePermissions,
   quarterSettings,
   onUpdateQuarterSettings,
@@ -36,7 +38,6 @@ export const UserManagement: React.FC<UserManagementProps> = ({
   onUpdateRolePermissions,
   customRoles,
   onAddCustomRole,
-  onDeleteCustomRole
 }) => {
   const [editingClient, setEditingClient] = useState<Client | null>(null);
   const [editingUser, setEditingUser] = useState<User | null>(null);
@@ -410,6 +411,60 @@ export const UserManagement: React.FC<UserManagementProps> = ({
           >
             <Plus size={18} /> Crear nuevo miembro
           </button>
+        </div>
+
+        {/* Workload Dashboard per Team Member */}
+        <div className="mb-10 bg-white p-8 rounded-[40px] border border-[#E2E8F0] shadow-sm">
+          <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4 border-b border-slate-100 pb-4">
+            <div>
+              <h3 className="text-xl font-black text-[#0F172A] italic uppercase tracking-tighter">Carga de Contenido Asignado por Miembro</h3>
+              <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-1">Control de volumen y estado de producción por integrante de la empresa</p>
+            </div>
+            <span className="px-5 py-2.5 bg-blue-50 text-blue-600 rounded-2xl text-[10px] font-black uppercase tracking-widest italic border border-blue-100 self-start md:self-auto">
+              {calendarContents.length} Piezas Totales Registradas
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {users.map(user => {
+              const userContents = calendarContents.filter(c => c.memberId === user.id);
+              const approvedCount = userContents.filter(c => ['Aprobado', 'Publicado', 'Hecho'].includes(c.status)).length;
+              const editingCount = userContents.filter(c => ['En Edición', 'Review', 'Revisar', 'Modificando'].includes(c.status)).length;
+              const pendingCount = userContents.filter(c => ['Pendiente', 'Crudo'].includes(c.status)).length;
+
+              return (
+                <div key={user.id} className="p-5 bg-[#F8FAFC] border border-[#F1F5F9] rounded-[28px] space-y-3 hover:border-blue-200 transition-all">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 shadow-xs flex items-center justify-center font-black text-slate-700 text-xs overflow-hidden uppercase">
+                      {user.avatar ? <img src={user.avatar} className="w-full h-full object-cover" /> : user.name[0]}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <h4 className="text-xs font-black text-[#0F172A] uppercase italic truncate">{user.name}</h4>
+                      <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">{user.role}</p>
+                    </div>
+                    <span className="text-xs font-black text-blue-600 bg-white px-3 py-1.5 rounded-xl border border-blue-100 shadow-2xs">
+                      {userContents.length} {userContents.length === 1 ? 'pieza' : 'piezas'}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-200/50 text-center">
+                    <div className="bg-emerald-50 p-2 rounded-xl border border-emerald-100">
+                      <p className="text-[8px] font-black text-emerald-600 uppercase italic">Aprobados</p>
+                      <p className="text-xs font-black text-emerald-700">{approvedCount}</p>
+                    </div>
+                    <div className="bg-amber-50 p-2 rounded-xl border border-amber-100">
+                      <p className="text-[8px] font-black text-amber-600 uppercase italic">En Proceso</p>
+                      <p className="text-xs font-black text-amber-700">{editingCount}</p>
+                    </div>
+                    <div className="bg-slate-100 p-2 rounded-xl border border-slate-200">
+                      <p className="text-[8px] font-black text-slate-500 uppercase italic">Pendientes</p>
+                      <p className="text-xs font-black text-slate-700">{pendingCount}</p>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
 
         {/* Filters */}

@@ -73,7 +73,7 @@ export function ContentModal({
   currentUser,
   activeClientId
 }: ContentModalProps) {
-  // Local state for debounced/blur-based updates
+  // Local state for ALL editable fields (buffered until the modal is closed)
   const [localTitle, setLocalTitle] = React.useState(selectedContent.title);
   const [localScript, setLocalScript] = React.useState(selectedContent.script || '');
   const [localCoverCopy, setLocalCoverCopy] = React.useState(selectedContent.coverCopy || '');
@@ -82,56 +82,75 @@ export function ContentModal({
   const [localRawUrl, setLocalRawUrl] = React.useState(selectedContent.rawContentUrl || selectedContent.photosProcessUrl || '');
   const [localFinalUrl, setLocalFinalUrl] = React.useState(selectedContent.driveFinalUrl || '');
   const [localCoverUrl, setLocalCoverUrl] = React.useState(selectedContent.coverDriveUrl || '');
-  const [newCommentText, setNewCommentText] = useState('');
-  
-  const typingTimeoutRef = React.useRef<{[key: string]: NodeJS.Timeout}>({});
+  const [localStatus, setLocalStatus] = React.useState(selectedContent.status);
+  const [localFormat, setLocalFormat] = React.useState(selectedContent.format);
+  const [localPropertyId, setLocalPropertyId] = React.useState(selectedContent.propertyId || '');
+  const [localMemberId, setLocalMemberId] = React.useState(selectedContent.memberId || '');
+  const [localCreatedAt, setLocalCreatedAt] = React.useState(selectedContent.createdAt ? selectedContent.createdAt.slice(0, 10) : '');
+  const [localSampleDate, setLocalSampleDate] = React.useState(selectedContent.sampleDate || '');
+  const [localDeliveryDate, setLocalDeliveryDate] = React.useState(selectedContent.deliveryDate || '');
+  const [localPublishDate, setLocalPublishDate] = React.useState(selectedContent.publishDate || '');
   const [localMetrics, setLocalMetrics] = React.useState(selectedContent.metrics || { views: 0, likes: 0, interactions: 0, shares: 0, clicks: 0 });
+  const [newCommentText, setNewCommentText] = useState('');
 
+  // Synchronize local state whenever selectedContent ID changes
   React.useEffect(() => {
-    if (localTitle !== selectedContent.title) setLocalTitle(selectedContent.title);
-    if (localScript !== (selectedContent.script || '')) setLocalScript(selectedContent.script || '');
-    if (localCoverCopy !== (selectedContent.coverCopy || '')) setLocalCoverCopy(selectedContent.coverCopy || '');
-    if (localDescCopy !== (selectedContent.descriptionCopy || '')) setLocalDescCopy(selectedContent.descriptionCopy || '');
-    if (localDesignCopy !== (selectedContent.designCopy || '')) setLocalDesignCopy(selectedContent.designCopy || '');
-    if (localRawUrl !== (selectedContent.rawContentUrl || selectedContent.photosProcessUrl || '')) setLocalRawUrl(selectedContent.rawContentUrl || selectedContent.photosProcessUrl || '');
-    if (localFinalUrl !== (selectedContent.driveFinalUrl || '')) setLocalFinalUrl(selectedContent.driveFinalUrl || '');
-    if (localCoverUrl !== (selectedContent.coverDriveUrl || '')) setLocalCoverUrl(selectedContent.coverDriveUrl || '');
+    setLocalTitle(selectedContent.title);
+    setLocalScript(selectedContent.script || '');
+    setLocalCoverCopy(selectedContent.coverCopy || '');
+    setLocalDescCopy(selectedContent.descriptionCopy || '');
+    setLocalDesignCopy(selectedContent.designCopy || '');
+    setLocalRawUrl(selectedContent.rawContentUrl || selectedContent.photosProcessUrl || '');
+    setLocalFinalUrl(selectedContent.driveFinalUrl || '');
+    setLocalCoverUrl(selectedContent.coverDriveUrl || '');
+    setLocalStatus(selectedContent.status);
+    setLocalFormat(selectedContent.format);
+    setLocalPropertyId(selectedContent.propertyId || '');
+    setLocalMemberId(selectedContent.memberId || '');
+    setLocalCreatedAt(selectedContent.createdAt ? selectedContent.createdAt.slice(0, 10) : '');
+    setLocalSampleDate(selectedContent.sampleDate || '');
+    setLocalDeliveryDate(selectedContent.deliveryDate || '');
+    setLocalPublishDate(selectedContent.publishDate || '');
     setLocalMetrics(selectedContent.metrics || { views: 0, likes: 0, interactions: 0, shares: 0, clicks: 0 });
-  }, [
-    selectedContent.title, 
-    selectedContent.script, 
-    selectedContent.coverCopy, 
-    selectedContent.descriptionCopy, 
-    selectedContent.designCopy, 
-    selectedContent.rawContentUrl, 
-    selectedContent.photosProcessUrl, 
-    selectedContent.driveFinalUrl, 
-    selectedContent.coverDriveUrl, 
-    selectedContent.metrics,
-    selectedContent.id
-  ]);
+  }, [selectedContent.id]);
 
-  const handleLiveChange = (field: keyof CalendarContent, value: string, setter: (val: string) => void) => {
-    setter(value);
-    if (typingTimeoutRef.current[field]) clearTimeout(typingTimeoutRef.current[field]);
-    typingTimeoutRef.current[field] = setTimeout(() => {
-      updateContentField(selectedContent.id, field, value);
-    }, 500);
-  };
+  // SINGLE UNIFIED SAVE FUNCTION: Called ONLY when closing or finalizing the card modal
+  const handleSaveAndClose = async () => {
+    const updates: Partial<CalendarContent> = {};
 
-  const handleBlur = (field: keyof CalendarContent, value: any) => {
-    if (selectedContent[field] !== value) {
-      updateContentField(selectedContent.id, field, value);
+    if (localTitle.trim() && localTitle.trim() !== selectedContent.title) updates.title = localTitle.trim();
+    if (localScript !== (selectedContent.script || '')) updates.script = localScript;
+    if (localCoverCopy !== (selectedContent.coverCopy || '')) updates.coverCopy = localCoverCopy;
+    if (localDescCopy !== (selectedContent.descriptionCopy || '')) updates.descriptionCopy = localDescCopy;
+    if (localDesignCopy !== (selectedContent.designCopy || '')) updates.designCopy = localDesignCopy;
+    if (localRawUrl !== (selectedContent.rawContentUrl || selectedContent.photosProcessUrl || '')) {
+      updates.rawContentUrl = localRawUrl;
+      updates.photosProcessUrl = localRawUrl;
     }
-  };
+    if (localFinalUrl !== (selectedContent.driveFinalUrl || '')) updates.driveFinalUrl = localFinalUrl;
+    if (localCoverUrl !== (selectedContent.coverDriveUrl || '')) updates.coverDriveUrl = localCoverUrl;
+    if (localStatus !== selectedContent.status) updates.status = localStatus as any;
+    if (localFormat !== selectedContent.format) updates.format = localFormat as any;
+    if (localPropertyId !== (selectedContent.propertyId || '')) updates.propertyId = localPropertyId;
+    if (localMemberId !== (selectedContent.memberId || '')) updates.memberId = localMemberId;
+    if (localCreatedAt && localCreatedAt !== (selectedContent.createdAt ? selectedContent.createdAt.slice(0, 10) : '')) {
+      updates.createdAt = new Date(localCreatedAt).toISOString();
+    }
+    if (localSampleDate !== (selectedContent.sampleDate || '')) updates.sampleDate = localSampleDate;
+    if (localDeliveryDate !== (selectedContent.deliveryDate || '')) updates.deliveryDate = localDeliveryDate;
+    if (localPublishDate !== (selectedContent.publishDate || '')) updates.publishDate = localPublishDate;
+    if (JSON.stringify(localMetrics) !== JSON.stringify(selectedContent.metrics || {})) {
+      updates.metrics = localMetrics;
+    }
 
-  const handlePhotosUrlBlur = async (value: string) => {
-    handleBlur('driveFinalUrl', value);
-    if (!value) return;
+    if (Object.keys(updates).length > 0) {
+      updateContentFields(selectedContent.id, updates);
+    }
 
-    if (value.includes('photos.app.goo.gl') || value.includes('photos.google.com')) {
+    // Google Photos automated thumbnail extraction
+    if (localFinalUrl && (localFinalUrl.includes('photos.app.goo.gl') || localFinalUrl.includes('photos.google.com'))) {
       try {
-        const response = await fetch(`/api/google-photos/info?url=${encodeURIComponent(value)}`);
+        const response = await fetch(`/api/google-photos/info?url=${encodeURIComponent(localFinalUrl)}`);
         if (response.ok) {
           const data = await response.json();
           if (data.coverUrl) {
@@ -142,10 +161,8 @@ export function ContentModal({
         console.error("Error fetching google photos info:", err);
       }
     }
-  };
 
-  const handleMetricsBlur = () => {
-    updateContentMetrics(selectedContent.id, localMetrics);
+    setSelectedContent(null);
   };
 
   const handleAddComment = async () => {
@@ -175,7 +192,7 @@ export function ContentModal({
 
     try {
       await addDoc('notifications', {
-        title: `Nuevo comentario en ${selectedContent.title}`,
+        title: `Nuevo comentario en ${localTitle || selectedContent.title}`,
         body: `${author}: "${newCommentText}"`,
         type: 'comment',
         clientId: activeClientId,
@@ -196,7 +213,7 @@ export function ContentModal({
   };
 
   // Role permissions
-  const isAprobado = selectedContent.status === 'Aprobado' || selectedContent.status === 'Publicado';
+  const isAprobado = localStatus === 'Aprobado' || localStatus === 'Publicado';
   const effectiveCanEditParams = isAdmin || canEditParameters;
   const canEditCopy = (effectiveCanEditParams || isClient || isPublisher || isEditor || isDesigner) && !isAprobado;
   const canEditScript = (effectiveCanEditParams || isClient || isPublisher) && !isAprobado;
@@ -206,8 +223,8 @@ export function ContentModal({
   const displayShootingLocation = selectedContent.shootingLocation || parentShooting?.location;
   const displayShootingObservations = selectedContent.shootingObservations || parentShooting?.observations;
 
-  const countdownDelivery = getCountdown(selectedContent.deliveryDate, selectedContent.status);
-  const countdownPublish = getCountdown(selectedContent.publishDate, selectedContent.status);
+  const countdownDelivery = getCountdown(localDeliveryDate, localStatus);
+  const countdownPublish = getCountdown(localPublishDate, localStatus);
 
   return (
     <motion.div 
@@ -222,8 +239,8 @@ export function ContentModal({
       <div className="flex items-center justify-between p-6 md:p-8 border-b border-slate-200 bg-white sticky top-0 z-[30] shrink-0">
         <div className="flex items-center gap-4 md:gap-6 flex-1 min-w-0">
            <div className={`w-12 h-12 md:w-14 md:h-14 rounded-[20px] flex items-center justify-center text-white shadow-xl shrink-0 ${
-              selectedContent.format === 'Reel' ? 'bg-purple-600' :
-              selectedContent.format === 'Carrusel' ? 'bg-blue-600' : 'bg-[#0F172A]'
+              localFormat === 'Reel' ? 'bg-purple-600' :
+              localFormat === 'Carrusel' ? 'bg-blue-600' : 'bg-[#0F172A]'
            }`}>
              <Layers size={24} />
            </div>
@@ -232,15 +249,15 @@ export function ContentModal({
                 <input 
                   type="text"
                   value={localTitle}
-                  onChange={(e) => handleLiveChange('title', e.target.value, setLocalTitle)}
-                  onBlur={() => handleBlur('title', localTitle)}
-                  className="w-full text-lg md:text-2xl font-black text-[#0F172A] bg-transparent border-none outline-none focus:ring-4 focus:ring-blue-100 rounded-xl px-2 -ml-2 uppercase italic tracking-tighter truncate"
+                  onChange={(e) => setLocalTitle(e.target.value)}
+                  placeholder="Escribe el título de la tarjeta..."
+                  className="w-full text-lg md:text-2xl font-black text-[#0F172A] bg-white border border-slate-300 focus:border-blue-500 rounded-xl px-3 py-1 outline-none shadow-xs uppercase italic tracking-tighter truncate placeholder:text-slate-400"
                 />
               ) : (
-                <h4 className="text-lg md:text-2xl font-black text-[#0F172A] px-2 -ml-2 uppercase italic tracking-tighter truncate">{selectedContent.title}</h4>
+                <h4 className="text-lg md:text-2xl font-black text-[#0F172A] px-2 -ml-2 uppercase italic tracking-tighter truncate">{localTitle || selectedContent.title}</h4>
               )}
-              <div className="flex items-center gap-3 mt-0.5 px-2 -ml-2">
-                 <span className="text-[10px] font-black text-blue-600 uppercase tracking-widest italic">{selectedContent.format}</span>
+              <div className="flex items-center gap-3 mt-1 px-2 -ml-2">
+                 <span className="text-[10px] font-black text-blue-600 uppercase tracking-widest italic">{localFormat}</span>
                  <div className="w-1 h-1 rounded-full bg-slate-200" />
                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">ID: {selectedContent.id.slice(0, 6)}</span>
               </div>
@@ -248,9 +265,9 @@ export function ContentModal({
         </div>
         <div className="flex items-center gap-3">
           <button 
-            onClick={() => setSelectedContent(null)} 
-            className="p-3 bg-slate-100 text-[#0F172A] hover:bg-slate-200 rounded-full transition-all"
-            title="Cerrar"
+            onClick={handleSaveAndClose} 
+            className="p-3 bg-slate-100 text-[#0F172A] hover:bg-slate-200 rounded-full transition-all cursor-pointer"
+            title="Guardar y Cerrar"
           >
             <X size={20} />
           </button>
@@ -294,9 +311,8 @@ export function ContentModal({
                             [metricKey]: parseInt(e.target.value) || 0
                           }));
                         }}
-                        onBlur={handleMetricsBlur}
                         placeholder="0"
-                        className="w-full bg-slate-50 border-2 border-transparent focus:border-purple-600 rounded-[20px] px-8 py-5 text-lg font-black text-[#0F172A] outline-none transition-all shadow-inner"
+                        className="w-full bg-slate-50 border-2 border-slate-200 focus:border-purple-600 rounded-[20px] px-8 py-5 text-lg font-black text-[#0F172A] outline-none transition-all shadow-inner"
                       />
                     </div>
                   ))}
@@ -313,17 +329,17 @@ export function ContentModal({
                   <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest italic">Estado de la Pieza</label>
                   {effectiveCanEditParams ? (
                     <select
-                      value={selectedContent.status === 'Review' ? 'Revisar' : selectedContent.status}
-                      onChange={(e) => updateContentField(selectedContent.id, 'status', e.target.value)}
-                      className={`py-2 px-4 rounded-xl text-xs font-black uppercase tracking-wider italic shadow-sm border-none appearance-none cursor-pointer ${getStatusColor(selectedContent.status)}`}
+                      value={localStatus === 'Review' ? 'Revisar' : localStatus}
+                      onChange={(e) => setLocalStatus(e.target.value as any)}
+                      className={`py-2 px-4 rounded-xl text-xs font-black uppercase tracking-wider italic shadow-sm border-none appearance-none cursor-pointer ${getStatusColor(localStatus)}`}
                     >
                       {['Pendiente', 'Crudo', 'En Edición', 'Revisar', 'Modificando', 'Aprobado', 'Publicado'].map(s => (
                         <option key={s} value={s}>{s}</option>
                       ))}
                     </select>
                   ) : (
-                    <div className={`py-2 px-4 rounded-xl text-xs font-black uppercase tracking-wider italic shadow-sm text-center ${getStatusColor(selectedContent.status)}`}>
-                      {selectedContent.status === 'Review' ? 'Revisar' : selectedContent.status}
+                    <div className={`py-2 px-4 rounded-xl text-xs font-black uppercase tracking-wider italic shadow-sm text-center ${getStatusColor(localStatus)}`}>
+                      {localStatus === 'Review' ? 'Revisar' : localStatus}
                     </div>
                   )}
                 </div>
@@ -334,8 +350,8 @@ export function ContentModal({
                   <input 
                     type="date"
                     disabled={!effectiveCanEditParams}
-                    value={selectedContent.createdAt ? selectedContent.createdAt.slice(0, 10) : ''}
-                    onChange={(e) => updateContentField(selectedContent.id, 'createdAt', e.target.value)}
+                    value={localCreatedAt}
+                    onChange={(e) => setLocalCreatedAt(e.target.value)}
                     className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-[10px] font-bold text-[#0F172A] outline-none"
                     onClick={(e) => (e.target as any).showPicker?.()}
                   />
@@ -347,8 +363,8 @@ export function ContentModal({
                   <input 
                     type="date"
                     disabled={!effectiveCanEditParams}
-                    value={selectedContent.sampleDate || ''}
-                    onChange={(e) => updateContentField(selectedContent.id, 'sampleDate', e.target.value)}
+                    value={localSampleDate}
+                    onChange={(e) => setLocalSampleDate(e.target.value)}
                     className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-[10px] font-bold text-[#0F172A] outline-none"
                     onClick={(e) => (e.target as any).showPicker?.()}
                   />
@@ -362,8 +378,8 @@ export function ContentModal({
                   <input 
                     type="date"
                     disabled={!effectiveCanEditParams}
-                    value={selectedContent.deliveryDate || ''}
-                    onChange={(e) => updateContentField(selectedContent.id, 'deliveryDate', e.target.value)}
+                    value={localDeliveryDate}
+                    onChange={(e) => setLocalDeliveryDate(e.target.value)}
                     className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-[10px] font-bold text-[#0F172A] outline-none"
                     onClick={(e) => (e.target as any).showPicker?.()}
                   />
@@ -377,15 +393,15 @@ export function ContentModal({
                   <input 
                     type="date"
                     disabled={!effectiveCanEditParams}
-                    value={selectedContent.publishDate || ''}
-                    onChange={(e) => updateContentField(selectedContent.id, 'publishDate', e.target.value)}
+                    value={localPublishDate}
+                    onChange={(e) => setLocalPublishDate(e.target.value)}
                     className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-[10px] font-bold text-[#0F172A] outline-none"
                     onClick={(e) => (e.target as any).showPicker?.()}
                   />
                 </div>
               </div>
 
-              {/* 3. COMENTARIOS DIRECTOS (Lectura y escritura en esta vista) */}
+              {/* 3. COMENTARIOS DIRECTOS */}
               <section className="bg-white p-6 md:p-8 rounded-[32px] border border-slate-200 shadow-sm space-y-6">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-3">
@@ -439,35 +455,34 @@ export function ContentModal({
                     onChange={(e) => setNewCommentText(e.target.value)}
                     onKeyDown={(e) => { if (e.key === 'Enter') handleAddComment(); }}
                     placeholder="Escribe un comentario u observación..."
-                    className="flex-1 bg-slate-50 border border-slate-200 rounded-2xl px-5 py-3 text-xs font-medium text-[#0F172A] outline-none focus:border-blue-500"
+                    className="flex-1 bg-slate-50 border border-slate-200 rounded-2xl px-5 py-3 text-xs font-bold text-[#0F172A] placeholder:text-slate-400 outline-none focus:border-blue-500"
                   />
                   <button 
                     onClick={handleAddComment}
-                    className="px-6 py-3 bg-blue-600 text-white rounded-2xl text-xs font-black uppercase tracking-wider hover:bg-blue-700 transition-all flex items-center gap-2 shadow-lg shadow-blue-200"
+                    className="px-6 py-3 bg-blue-600 text-white rounded-2xl text-xs font-black uppercase tracking-wider hover:bg-blue-700 transition-all flex items-center gap-2 shadow-lg shadow-blue-200 cursor-pointer"
                   >
                     <Send size={14} /> Enviar
                   </button>
                 </div>
               </section>
 
-              {/* 4. BRIEFING ESTRATÉGICO (Cada espacio de texto DEBAJO DEL OTRO) */}
+              {/* 4. BRIEFING ESTRATÉGICO */}
               <section className="space-y-6 pt-4">
                 <div className="flex items-center gap-3">
                   <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-black text-xs">02</div>
                   <h3 className="text-sm font-black text-[#0F172A] uppercase tracking-tighter">Briefing Estratégico</h3>
                 </div>
                 
-                {selectedContent.format === 'Reel' || selectedContent.format === 'YouTube' || selectedContent.format === 'TikTok' ? (
+                {localFormat === 'Reel' || localFormat === 'YouTube' || localFormat === 'TikTok' ? (
                   <div className="space-y-6">
                     <div className="bg-white p-6 md:p-8 rounded-[32px] shadow-sm border border-slate-200">
                       <label className="text-[10px] font-black text-blue-600 uppercase mb-3 block tracking-[0.2em] italic">Guion de Producción (Script)</label>
                       <textarea 
                         disabled={!canEditScript}
                         value={localScript}
-                        onChange={(e) => handleLiveChange('script', e.target.value, setLocalScript)}
-                        onBlur={(e) => handleBlur('script', e.target.value)}
+                        onChange={(e) => setLocalScript(e.target.value)}
                         placeholder="Describe los ganchos, el cuerpo y el CTA del video..."
-                        className="w-full bg-slate-50/50 border border-slate-200 rounded-2xl p-5 outline-none resize-none min-h-[140px] text-xs font-medium text-[#0F172A] leading-relaxed custom-scrollbar"
+                        className="w-full bg-white border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-2xl p-5 outline-none resize-none min-h-[160px] text-xs font-bold text-[#0F172A] placeholder:text-slate-400 leading-relaxed custom-scrollbar shadow-xs"
                       ></textarea>
                     </div>
 
@@ -476,10 +491,9 @@ export function ContentModal({
                       <textarea 
                         disabled={!canEditCopy}
                         value={localCoverCopy}
-                        onChange={(e) => handleLiveChange('coverCopy', e.target.value, setLocalCoverCopy)}
-                        onBlur={(e) => handleBlur('coverCopy', e.target.value)}
+                        onChange={(e) => setLocalCoverCopy(e.target.value)}
                         placeholder="Texto de alto impacto para el diseño..."
-                        className="w-full bg-slate-50/50 border border-slate-200 rounded-2xl p-5 outline-none resize-none min-h-[100px] text-xs font-bold text-[#0F172A] leading-relaxed"
+                        className="w-full bg-white border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-2xl p-5 outline-none resize-none min-h-[100px] text-xs font-bold text-[#0F172A] placeholder:text-slate-400 leading-relaxed shadow-xs"
                       ></textarea>
                     </div>
 
@@ -488,10 +502,9 @@ export function ContentModal({
                       <textarea 
                         disabled={!canEditCopy}
                         value={localDescCopy}
-                        onChange={(e) => handleLiveChange('descriptionCopy', e.target.value, setLocalDescCopy)}
-                        onBlur={(e) => handleBlur('descriptionCopy', e.target.value)}
+                        onChange={(e) => setLocalDescCopy(e.target.value)}
                         placeholder="El pie de foto que invita a la acción..."
-                        className="w-full bg-slate-50/50 border border-slate-200 rounded-2xl p-5 outline-none resize-none min-h-[100px] text-xs font-bold text-[#0F172A] leading-relaxed"
+                        className="w-full bg-white border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-2xl p-5 outline-none resize-none min-h-[100px] text-xs font-bold text-[#0F172A] placeholder:text-slate-400 leading-relaxed shadow-xs"
                       ></textarea>
                     </div>
                   </div>
@@ -502,10 +515,9 @@ export function ContentModal({
                       <textarea 
                         disabled={!canEditCopy}
                         value={localCoverCopy}
-                        onChange={(e) => handleLiveChange('coverCopy', e.target.value, setLocalCoverCopy)}
-                        onBlur={(e) => handleBlur('coverCopy', e.target.value)}
+                        onChange={(e) => setLocalCoverCopy(e.target.value)}
                         placeholder="Texto de alto impacto para la portada..."
-                        className="w-full bg-slate-50/50 border border-slate-200 rounded-2xl p-5 outline-none resize-none min-h-[100px] text-xs font-bold text-[#0F172A] leading-relaxed"
+                        className="w-full bg-white border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-2xl p-5 outline-none resize-none min-h-[100px] text-xs font-bold text-[#0F172A] placeholder:text-slate-400 leading-relaxed shadow-xs"
                       ></textarea>
                     </div>
 
@@ -514,10 +526,9 @@ export function ContentModal({
                       <textarea 
                         disabled={!canEditCopy}
                         value={localDesignCopy}
-                        onChange={(e) => handleLiveChange('designCopy', e.target.value, setLocalDesignCopy)}
-                        onBlur={(e) => handleBlur('designCopy', e.target.value)}
+                        onChange={(e) => setLocalDesignCopy(e.target.value)}
                         placeholder="Define el texto que debe ir incrustado en el diseño..."
-                        className="w-full bg-slate-50/50 border border-slate-200 rounded-2xl p-5 outline-none resize-none min-h-[120px] text-xs font-bold text-[#0F172A] leading-relaxed"
+                        className="w-full bg-white border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-2xl p-5 outline-none resize-none min-h-[120px] text-xs font-bold text-[#0F172A] placeholder:text-slate-400 leading-relaxed shadow-xs"
                       ></textarea>
                     </div>
 
@@ -526,27 +537,36 @@ export function ContentModal({
                       <textarea 
                         disabled={!canEditCopy}
                         value={localDescCopy}
-                        onChange={(e) => handleLiveChange('descriptionCopy', e.target.value, setLocalDescCopy)}
-                        onBlur={(e) => handleBlur('descriptionCopy', e.target.value)}
+                        onChange={(e) => setLocalDescCopy(e.target.value)}
                         placeholder="Redacta el texto que acompañará a la pieza visual..."
-                        className="w-full bg-slate-50/50 border border-slate-200 rounded-2xl p-5 outline-none resize-none min-h-[120px] text-xs font-bold text-[#0F172A] leading-relaxed"
+                        className="w-full bg-white border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-2xl p-5 outline-none resize-none min-h-[120px] text-xs font-bold text-[#0F172A] placeholder:text-slate-400 leading-relaxed shadow-xs"
                       ></textarea>
                     </div>
                   </div>
                 )}
               </section>
 
-              {/* 5. ASIGNACIÓN DE CUENTA, INMUEBLE Y FORMATO (Al final) */}
+              {/* 5. ASIGNACIÓN DE CUENTA / RESPONSABLE, INMUEBLE Y FORMATO */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4">
                 <div className="p-5 bg-white rounded-[24px] border border-slate-200 shadow-sm">
-                   <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1.5 block italic">Asignación de Cuenta</label>
-                   <div className="text-[10px] font-black text-blue-600 uppercase italic tracking-tight">Liquidación por Cuenta</div>
+                   <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1.5 block italic">Responsable de Contenido</label>
+                   <select 
+                     value={localMemberId} 
+                     onChange={(e) => setLocalMemberId(e.target.value)}
+                     disabled={!effectiveCanEditParams && !isEditor && !isDesigner && !isAdmin}
+                     className="w-full text-[10px] font-black text-[#0F172A] bg-transparent outline-none cursor-pointer uppercase italic"
+                   >
+                     <option value="">Sin Asignar (Genérico)</option>
+                     {users.map(u => (
+                       <option key={u.id} value={u.id}>{u.name || u.email} ({u.role})</option>
+                     ))}
+                   </select>
                 </div>
                 <div className="p-5 bg-white rounded-[24px] border border-slate-200 shadow-sm">
                    <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1.5 block italic">Inmueble</label>
                    <select 
-                     value={selectedContent.propertyId || ''} 
-                     onChange={(e) => updateContentField(selectedContent.id, 'propertyId', e.target.value)}
+                     value={localPropertyId} 
+                     onChange={(e) => setLocalPropertyId(e.target.value)}
                      disabled={!effectiveCanEditParams && !isEditor && !isDesigner}
                      className="w-full text-[10px] font-black text-[#0F172A] bg-transparent outline-none cursor-pointer uppercase italic"
                    >
@@ -558,14 +578,14 @@ export function ContentModal({
                    <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1.5 block italic">Formato</label>
                    {effectiveCanEditParams ? (
                      <select 
-                       value={selectedContent.format} 
-                       onChange={(e) => updateContentField(selectedContent.id, 'format', e.target.value)}
+                       value={localFormat} 
+                       onChange={(e) => setLocalFormat(e.target.value as any)}
                        className="w-full text-[10px] font-black text-[#0F172A] bg-transparent outline-none cursor-pointer uppercase italic"
                      >
                        {['Reel', 'Carrusel', 'Foto', 'YouTube', 'TikTok', 'Doc', 'Historia', 'Catálogo WhatsApp', 'Video Horizontal'].map(fmt => <option key={fmt} value={fmt}>{fmt}</option>)}
                      </select>
                    ) : (
-                     <div className="text-[10px] font-black text-[#0F172A] uppercase italic">{selectedContent.format}</div>
+                     <div className="text-[10px] font-black text-[#0F172A] uppercase italic">{localFormat}</div>
                    )}
                 </div>
               </div>
@@ -574,16 +594,16 @@ export function ContentModal({
           )}
         </div>
 
-        {/* RIGHT COLUMN (Sidebar): 3 Links + Recording Details */}
+        {/* RIGHT COLUMN: 3 Links */}
         <div className="w-full lg:w-[420px] bg-[#F1F5F9] md:bg-transparent shrink-0 p-6 md:p-10 space-y-8">
           
-          {/* 6. LOS 3 LINKS DE LOS CONTENIDOS */}
+          {/* LOS 3 LINKS */}
           <div className="bg-white p-6 md:p-8 rounded-[32px] shadow-sm border border-slate-200 space-y-6">
             <h4 className="text-xs font-black text-[#0F172A] uppercase italic tracking-wider">Links de los Contenidos</h4>
             
             <div className="space-y-4">
               {/* Link 1: Crudos */}
-              {selectedContent.format !== 'Historia' && selectedContent.format !== 'Catálogo WhatsApp' && (
+              {localFormat !== 'Historia' && localFormat !== 'Catálogo WhatsApp' && (
                 <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 flex items-center gap-4">
                   <div className="w-10 h-10 rounded-xl bg-slate-200 text-slate-700 flex items-center justify-center shrink-0">
                     <Folder size={18} />
@@ -595,13 +615,12 @@ export function ContentModal({
                       disabled={!isAdmin && !isEditor && !isDesigner}
                       value={localRawUrl}
                       onChange={(e) => setLocalRawUrl(e.target.value)}
-                      onBlur={(e) => handleBlur('rawContentUrl', e.target.value)}
                       placeholder="Link de crudos..."
-                      className="w-full bg-transparent text-xs font-bold text-[#0F172A] outline-none truncate"
+                      className="w-full bg-transparent text-xs font-bold text-[#0F172A] placeholder:text-slate-400 outline-none truncate"
                     />
                   </div>
-                  {selectedContent.rawContentUrl && (
-                    <a href={selectedContent.rawContentUrl} target="_blank" rel="noopener noreferrer" className="p-2 bg-black text-white rounded-xl">
+                  {localRawUrl && (
+                    <a href={localRawUrl} target="_blank" rel="noopener noreferrer" className="p-2 bg-black text-white rounded-xl">
                       <ExternalLink size={14}/>
                     </a>
                   )}
@@ -615,27 +634,26 @@ export function ContentModal({
                 </div>
                 <div className="flex-1 min-w-0">
                   <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest block">
-                    {selectedContent.format === 'Historia' ? 'Google Photos' : selectedContent.format === 'Catálogo WhatsApp' ? 'Drive Catálogo' : 'Video Final / Arte'}
+                    {localFormat === 'Historia' ? 'Google Photos' : localFormat === 'Catálogo WhatsApp' ? 'Drive Catálogo' : 'Video Final / Arte'}
                   </label>
                   <input 
                     type="text"
                     disabled={!isAdmin && !isEditor && !isDesigner}
                     value={localFinalUrl}
                     onChange={(e) => setLocalFinalUrl(e.target.value)}
-                    onBlur={(e) => selectedContent.format === 'Historia' ? handlePhotosUrlBlur(e.target.value) : handleBlur('driveFinalUrl', e.target.value)}
                     placeholder="Link final..."
-                    className="w-full bg-transparent text-xs font-bold text-[#0F172A] outline-none truncate"
+                    className="w-full bg-transparent text-xs font-bold text-[#0F172A] placeholder:text-slate-400 outline-none truncate"
                   />
                 </div>
-                {selectedContent.driveFinalUrl && (
-                  <a href={selectedContent.driveFinalUrl} target="_blank" rel="noopener noreferrer" className="p-2 bg-black text-white rounded-xl">
+                {localFinalUrl && (
+                  <a href={localFinalUrl} target="_blank" rel="noopener noreferrer" className="p-2 bg-black text-white rounded-xl">
                     <ExternalLink size={14}/>
                   </a>
                 )}
               </div>
 
               {/* Link 3: Portada */}
-              {selectedContent.format !== 'Historia' && selectedContent.format !== 'Catálogo WhatsApp' && (
+              {localFormat !== 'Historia' && localFormat !== 'Catálogo WhatsApp' && (
                 <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 flex items-center gap-4">
                   <div className="w-10 h-10 rounded-xl bg-slate-200 text-slate-700 flex items-center justify-center shrink-0">
                     <Layers size={18} />
@@ -647,13 +665,12 @@ export function ContentModal({
                       disabled={!isAdmin && !isEditor && !isDesigner}
                       value={localCoverUrl}
                       onChange={(e) => setLocalCoverUrl(e.target.value)}
-                      onBlur={(e) => handleBlur('coverDriveUrl', e.target.value)}
                       placeholder="Link de portada..."
-                      className="w-full bg-transparent text-xs font-bold text-[#0F172A] outline-none truncate"
+                      className="w-full bg-transparent text-xs font-bold text-[#0F172A] placeholder:text-slate-400 outline-none truncate"
                     />
                   </div>
-                  {selectedContent.coverDriveUrl && (
-                    <a href={selectedContent.coverDriveUrl} target="_blank" rel="noopener noreferrer" className="p-2 bg-black text-white rounded-xl">
+                  {localCoverUrl && (
+                    <a href={localCoverUrl} target="_blank" rel="noopener noreferrer" className="p-2 bg-black text-white rounded-xl">
                       <ExternalLink size={14}/>
                     </a>
                   )}
@@ -662,8 +679,8 @@ export function ContentModal({
             </div>
           </div>
 
-          {/* 7. DETALLES DE GRABACIÓN */}
-          {(selectedContent.format === 'Reel' || selectedContent.format === 'TikTok' || selectedContent.format === 'YouTube') && (
+          {/* DETALLES DE GRABACIÓN */}
+          {(localFormat === 'Reel' || localFormat === 'TikTok' || localFormat === 'YouTube') && (
             <div className="bg-white p-6 md:p-8 rounded-[32px] shadow-sm border border-slate-200 space-y-4">
               <div className="flex items-center gap-3">
                 <Clock size={18} className="text-amber-600" />
@@ -689,48 +706,58 @@ export function ContentModal({
             </div>
           )}
 
-          {/* (Modifications section removed entirely per user request) */}
-
         </div>
       </div>
 
       {/* FOOTER ACTIONS */}
       <div className="p-6 bg-white border-t border-slate-200 sticky bottom-0 z-[40] shrink-0">
-         <div className="max-w-md mx-auto w-full">
+         <div className="max-w-md mx-auto w-full flex flex-col gap-3">
             {!isStats && !isPublisher && (
-              <div>
-                {isClient && (selectedContent.status === 'Review' || selectedContent.status === 'Revisar') ? (
+              <>
+                {isClient && (localStatus === 'Review' || localStatus === 'Revisar') ? (
                   <button 
-                    onClick={() => approveContent(selectedContent.id)}
-                    className="w-full flex items-center justify-center gap-3 py-4 bg-emerald-600 rounded-2xl text-sm font-black text-white hover:bg-emerald-700 transition-all shadow-lg"
+                    onClick={async () => {
+                      await handleSaveAndClose();
+                      approveContent(selectedContent.id);
+                    }}
+                    className="w-full flex items-center justify-center gap-3 py-4 bg-emerald-600 rounded-2xl text-sm font-black text-white hover:bg-emerald-700 transition-all shadow-lg cursor-pointer"
                   >
                     <CheckCircle2 size={20} /> CONSOLIDAR Y APROBAR PIEZA
                   </button>
-                ) : (isDesigner || isEditor) && selectedContent.status !== 'Revisar' && selectedContent.status !== 'Review' ? (
+                ) : (isDesigner || isEditor) && localStatus !== 'Revisar' && localStatus !== 'Review' ? (
                   <button 
-                    onClick={() => updateContentFields(selectedContent.id, { status: 'Revisar', feedbackResolved: true })}
-                    className="w-full flex items-center justify-center gap-3 py-4 bg-blue-600 rounded-2xl text-sm font-black text-white hover:bg-blue-700 transition-all shadow-lg"
+                    onClick={async () => {
+                      setLocalStatus('Revisar' as any);
+                      const updates: Partial<CalendarContent> = {
+                        status: 'Revisar',
+                        feedbackResolved: true,
+                        title: localTitle,
+                        script: localScript,
+                        coverCopy: localCoverCopy,
+                        descriptionCopy: localDescCopy,
+                        designCopy: localDesignCopy,
+                        rawContentUrl: localRawUrl,
+                        photosProcessUrl: localRawUrl,
+                        driveFinalUrl: localFinalUrl,
+                        coverDriveUrl: localCoverUrl
+                      };
+                      updateContentFields(selectedContent.id, updates);
+                      setSelectedContent(null);
+                    }}
+                    className="w-full flex items-center justify-center gap-3 py-4 bg-blue-600 rounded-2xl text-sm font-black text-white hover:bg-blue-700 transition-all shadow-lg cursor-pointer"
                   >
                     🚀 SOLICITAR REVISIÓN TÉCNICA
                   </button>
-                ) : (
-                   <button 
-                    onClick={() => setSelectedContent(null)}
-                    className="w-full py-4 bg-[#0F172A] rounded-2xl text-xs font-black text-white uppercase tracking-widest italic"
-                  >
-                    Cerrar Vista
-                  </button>
-                )}
-              </div>
+                ) : null}
+              </>
             )}
-            {isStats && (
-               <button 
-                onClick={() => setSelectedContent(null)}
-                className="w-full py-4 bg-[#0F172A] rounded-2xl text-xs font-black text-white uppercase tracking-widest italic"
-              >
-                Finalizar Análisis
-              </button>
-            )}
+            
+            <button 
+              onClick={handleSaveAndClose}
+              className="w-full py-4 bg-[#0F172A] hover:bg-slate-800 rounded-2xl text-xs font-black text-white uppercase tracking-widest italic cursor-pointer shadow-md transition-all flex items-center justify-center gap-2"
+            >
+              <span>{isStats ? 'Finalizar Análisis y Guardar' : 'Guardar Cambios y Cerrar'}</span>
+            </button>
          </div>
       </div>
     </motion.div>

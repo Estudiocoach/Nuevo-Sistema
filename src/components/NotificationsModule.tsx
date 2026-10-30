@@ -62,14 +62,61 @@ interface NotificationsModuleProps {
   onResolveAllNotifications?: () => Promise<void> | void;
 }
 
-// Universal timestamp parser to guarantee exact chronological descending order (newest first)
-export const parseTimestamp = (val?: string): number => {
-  if (!val) return 0;
-  const parsed = Date.parse(val);
-  if (!isNaN(parsed)) return parsed;
-  const d = new Date(val);
-  if (!isNaN(d.getTime())) return d.getTime();
-  return 0;
+// Universal timestamp and date parser to prevent Invalid Date and ensure chronological descending order
+export const parseSafeDate = (val?: any): Date | null => {
+  if (!val) return null;
+  if (val instanceof Date) return isNaN(val.getTime()) ? null : val;
+  if (typeof val === 'number') {
+    const d = new Date(val);
+    return isNaN(d.getTime()) ? null : d;
+  }
+  if (typeof val === 'string') {
+    const trimmed = val.trim();
+    if (!trimmed) return null;
+
+    // Check for DD/MM/YYYY or DD-MM-YYYY format (with optional time like 18:11:00 or 18:11)
+    const ddmmyyyyRegex = /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})(?:[,\s]+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/;
+    const match = trimmed.match(ddmmyyyyRegex);
+    if (match) {
+      const day = parseInt(match[1], 10);
+      const month = parseInt(match[2], 10) - 1;
+      let year = parseInt(match[3], 10);
+      if (year < 100) year += 2000;
+      const hours = match[4] ? parseInt(match[4], 10) : 0;
+      const minutes = match[5] ? parseInt(match[5], 10) : 0;
+      const seconds = match[6] ? parseInt(match[6], 10) : 0;
+      const d = new Date(year, month, day, hours, minutes, seconds);
+      if (!isNaN(d.getTime())) return d;
+    }
+
+    const d = new Date(trimmed);
+    if (!isNaN(d.getTime())) return d;
+  }
+  return null;
+};
+
+export const parseTimestamp = (val?: any): number => {
+  const d = parseSafeDate(val);
+  return d ? d.getTime() : 0;
+};
+
+export const formatDisplayDate = (val?: any): string => {
+  const d = parseSafeDate(val);
+  if (!d) return 'Reciente';
+  return d.toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
+};
+
+// Identifies automated system alerts (card movements, card creations, automated logs) vs team comments
+export const isSystemAlertComment = (item: { text?: string; author?: string }): boolean => {
+  const text = (item.text || '').trim();
+  const author = (item.author || '').trim().toLowerCase();
+
+  if (author === 'sistema' || author === 'system') return true;
+  if (text.startsWith('📍') || text.includes('Tarjeta movida')) return true;
+  if (text.startsWith('📅') || text.includes('Tarjeta creada')) return true;
+  if (text.includes('movida de la Semana') || text.includes('movida a la Semana')) return true;
+  if (text.includes('creada el ') && text.includes('a las ')) return true;
+  return false;
 };
 
 // Generates a deterministic, vibrant avatar color based on any author name
@@ -109,7 +156,9 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
   onResolveAllNotifications
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
-  const [filterType, setFilterType] = useState<'all' | 'comment' | 'system' | 'unread'>('all');
+  
+  // System alerts filter: defaults to 'unread' so ONLY pending alerts are shown first!
+  const [systemFilterType, setSystemFilterType] = useState<'unread' | 'all'>('unread');
   
   // Status filter for comments: default to 'unresolved' so user immediately sees pending comments!
   const [commentStatusFilter, setCommentStatusFilter] = useState<'unresolved' | 'all' | 'resolved'>('unresolved');
@@ -155,9 +204,10 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
     });
   }, [campaigns, client, activeQuarter]);
 
-  // Extract ALL comments from campaigns for selected Client & Quarter
-  const allCardComments = useMemo(() => {
-    const items: CardCommentItem[] = [];
+  // Extract comments created strictly by team/users, and separate automated system alerts (movements, creations)
+  const { allCardComments, cardSystemAlerts } = useMemo(() => {
+    const commentsList: CardCommentItem[] = [];
+    const alertsList: any[] = [];
 
     filteredCampaigns.forEach(camp => {
       const campClient = clients.find(c => c.id === camp.clientId);
@@ -168,30 +218,32 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
           (week.contents || []).forEach(content => {
             // 1. Check content.comments
             (content.comments || []).forEach((comm, idx) => {
-              items.push({
-                id: comm.id || `${content.id}-c-${idx}-${comm.timestamp}`,
-                campaignId: camp.id,
-                contentId: content.id,
-                contentTitle: content.title || 'Pieza de Contenido',
-                clientName,
-                clientId: camp.clientId,
-                author: comm.author || 'Usuario',
-                role: comm.role || 'miembro',
-                text: comm.text || '',
-                timestamp: comm.timestamp || new Date().toISOString(),
-                format: content.format,
-                status: content.status,
-                isResolved: comm.isResolved === true,
-                source: 'comment'
-              });
-            });
+              const isSys = isSystemAlertComment(comm);
+              const itemId = comm.id || `${content.id}-c-${idx}-${comm.timestamp}`;
 
-            // 2. Check content.feedbackHistory
-            (content.feedbackHistory || []).forEach((comm, idx) => {
-              const isDupe = items.some(it => it.contentId === content.id && (it.id === comm.id || it.text === comm.text));
-              if (!isDupe) {
-                items.push({
-                  id: comm.id || `${content.id}-fb-${idx}-${comm.timestamp}`,
+              if (isSys) {
+                alertsList.push({
+                  id: itemId,
+                  campaignId: camp.id,
+                  contentId: content.id,
+                  contentTitle: content.title || 'Pieza de Contenido',
+                  clientName,
+                  clientId: camp.clientId,
+                  title: `${clientName} • ${content.title || 'Tarjeta'}`,
+                  body: comm.text || '',
+                  type: 'sistema',
+                  read: comm.isResolved === true,
+                  isResolved: comm.isResolved === true,
+                  createdAt: comm.timestamp || new Date().toISOString(),
+                  author: comm.author || 'Sistema',
+                  target: content.id,
+                  format: content.format,
+                  status: content.status,
+                  isCardSystemAlert: true
+                });
+              } else {
+                commentsList.push({
+                  id: itemId,
                   campaignId: camp.id,
                   contentId: content.id,
                   contentTitle: content.title || 'Pieza de Contenido',
@@ -204,16 +256,67 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                   format: content.format,
                   status: content.status,
                   isResolved: comm.isResolved === true,
-                  source: 'feedback'
+                  source: 'comment'
                 });
               }
             });
 
-            // 3. Check content.feedbackNotes
+            // 2. Check content.feedbackHistory
+            (content.feedbackHistory || []).forEach((comm, idx) => {
+              const isSys = isSystemAlertComment(comm);
+              const itemId = comm.id || `${content.id}-fb-${idx}-${comm.timestamp}`;
+
+              if (isSys) {
+                const isDupe = alertsList.some(it => it.contentId === content.id && (it.id === itemId || it.body === comm.text));
+                if (!isDupe) {
+                  alertsList.push({
+                    id: itemId,
+                    campaignId: camp.id,
+                    contentId: content.id,
+                    contentTitle: content.title || 'Pieza de Contenido',
+                    clientName,
+                    clientId: camp.clientId,
+                    title: `${clientName} • ${content.title || 'Tarjeta'}`,
+                    body: comm.text || '',
+                    type: 'sistema',
+                    read: comm.isResolved === true,
+                    isResolved: comm.isResolved === true,
+                    createdAt: comm.timestamp || new Date().toISOString(),
+                    author: comm.author || 'Sistema',
+                    target: content.id,
+                    format: content.format,
+                    status: content.status,
+                    isCardSystemAlert: true
+                  });
+                }
+              } else {
+                const isDupe = commentsList.some(it => it.contentId === content.id && (it.id === comm.id || it.text === comm.text));
+                if (!isDupe) {
+                  commentsList.push({
+                    id: itemId,
+                    campaignId: camp.id,
+                    contentId: content.id,
+                    contentTitle: content.title || 'Pieza de Contenido',
+                    clientName,
+                    clientId: camp.clientId,
+                    author: comm.author || 'Usuario',
+                    role: comm.role || 'miembro',
+                    text: comm.text || '',
+                    timestamp: comm.timestamp || new Date().toISOString(),
+                    format: content.format,
+                    status: content.status,
+                    isResolved: comm.isResolved === true,
+                    source: 'feedback'
+                  });
+                }
+              }
+            });
+
+            // 3. Check content.feedbackNotes (always client observations on cards)
             if (content.feedbackNotes && content.feedbackNotes.trim() !== '') {
-              const isDupe = items.some(it => it.contentId === content.id && it.text === content.feedbackNotes);
+              const isDupe = commentsList.some(it => it.contentId === content.id && it.text === content.feedbackNotes);
               if (!isDupe) {
-                items.push({
+                commentsList.push({
                   id: `${content.id}-note`,
                   campaignId: camp.id,
                   contentId: content.id,
@@ -237,10 +340,13 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
     });
 
     // ALWAYS SORT: Newest first (highest timestamp), oldest last
-    return items.sort((a, b) => parseTimestamp(b.timestamp) - parseTimestamp(a.timestamp));
+    commentsList.sort((a, b) => parseTimestamp(b.timestamp) - parseTimestamp(a.timestamp));
+    alertsList.sort((a, b) => parseTimestamp(b.createdAt) - parseTimestamp(a.createdAt));
+
+    return { allCardComments: commentsList, cardSystemAlerts: alertsList };
   }, [filteredCampaigns, clients]);
 
-  // Unique list of authors for quick filtering from real system contacts
+  // Unique list of team authors for quick filtering
   const authorOptions = useMemo(() => {
     const map = new Map<string, number>();
     allCardComments.forEach(comm => {
@@ -252,7 +358,7 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
     return Array.from(map.entries()).map(([name, count]) => ({ name, count }));
   }, [allCardComments]);
 
-  // Counts of comments considering optimistic resolution
+  // Counts of team comments considering optimistic resolution
   const unresolvedCommentsCount = useMemo(() => {
     return allCardComments.filter(c => !(c.isResolved || locallyResolvedComments.has(c.id))).length;
   }, [allCardComments, locallyResolvedComments]);
@@ -261,38 +367,7 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
     return allCardComments.filter(c => c.isResolved || locallyResolvedComments.has(c.id)).length;
   }, [allCardComments, locallyResolvedComments]);
 
-  // Filtered notifications strictly by selected Client & Quarter
-  const filteredNotifications = useMemo(() => {
-    return notifications
-      .filter(notif => {
-        if (client) {
-          const matchClient = notif.clientId === client.id || 
-                              (client.name && notif.clientId?.toLowerCase() === client.name.toLowerCase()) ||
-                              (client.fantasyName && notif.clientId?.toLowerCase() === client.fantasyName.toLowerCase());
-          if (!matchClient) return false;
-        }
-        if (activeQuarter && (notif as any).quarter && (notif as any).quarter !== activeQuarter) {
-          return false;
-        }
-        const isResolved = notif.read || (notif as any).isResolved || locallyResolvedNotifs.has(notif.id);
-
-        if (filterType === 'comment' && notif.type !== 'comment') return false;
-        if (filterType === 'system' && notif.type !== 'sistema' && notif.type !== 'change') return false;
-        if (filterType === 'unread' && isResolved) return false;
-
-        if (searchTerm.trim() !== '') {
-          const query = searchTerm.toLowerCase();
-          return (
-            (notif.title && notif.title.toLowerCase().includes(query)) ||
-            (notif.body && notif.body.toLowerCase().includes(query))
-          );
-        }
-        return true;
-      })
-      .sort((a, b) => parseTimestamp(b.createdAt) - parseTimestamp(a.createdAt));
-  }, [notifications, client, activeQuarter, filterType, searchTerm, locallyResolvedNotifs]);
-
-  // Filtered comments: strictly newest first
+  // Filtered comments (team comments only): strictly newest first
   const filteredComments = useMemo(() => {
     return allCardComments
       .filter(comm => {
@@ -318,11 +393,81 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
       .sort((a, b) => parseTimestamp(b.timestamp) - parseTimestamp(a.timestamp));
   }, [allCardComments, commentStatusFilter, selectedAuthor, searchTerm, locallyResolvedComments]);
 
-  const unreadCount = useMemo(() => {
-    return filteredNotifications.filter(n => !(n.read || (n as any).isResolved || locallyResolvedNotifs.has(n.id))).length;
-  }, [filteredNotifications, locallyResolvedNotifs]);
+  // Combine general system notifications (strictly excluding comment-type notifications) + card system alerts (movements, creations)
+  const allSystemAlerts = useMemo(() => {
+    // 1. General notifications, filtering out any comment types (as comments belong in 'Comentarios en Tarjetas')
+    const nonCommentNotifs = (notifications || [])
+      .filter(n => n.type !== 'comentario' && (n as any).type !== 'comment')
+      .map(n => ({
+        ...n,
+        isCardSystemAlert: false
+      }));
 
-  const totalPendingAll = unresolvedCommentsCount + unreadCount;
+    // 2. Merge with cardSystemAlerts
+    const combined = [...nonCommentNotifs];
+    cardSystemAlerts.forEach(cAlert => {
+      const exists = combined.some(existing => existing.id === cAlert.id || (existing.target === cAlert.target && existing.body === cAlert.body));
+      if (!exists) {
+        combined.push(cAlert);
+      }
+    });
+
+    return combined.sort((a, b) => parseTimestamp(b.createdAt) - parseTimestamp(a.createdAt));
+  }, [notifications, cardSystemAlerts]);
+
+  // Filtered system notifications: Defaults to 'unread' (only pending alerts shown first)
+  const filteredNotifications = useMemo(() => {
+    return allSystemAlerts
+      .filter(notif => {
+        if (client) {
+          const matchClient = notif.clientId === client.id || 
+                              (client.name && notif.clientId?.toLowerCase() === client.name.toLowerCase()) ||
+                              (client.fantasyName && notif.clientId?.toLowerCase() === client.fantasyName.toLowerCase());
+          if (!matchClient) return false;
+        }
+        if (activeQuarter && (notif as any).quarter && (notif as any).quarter !== activeQuarter) {
+          return false;
+        }
+        const isResolved = notif.read || (notif as any).isResolved || locallyResolvedNotifs.has(notif.id);
+
+        if (systemFilterType === 'unread' && isResolved) return false;
+
+        if (searchTerm.trim() !== '') {
+          const query = searchTerm.toLowerCase();
+          return (
+            (notif.title && notif.title.toLowerCase().includes(query)) ||
+            (notif.body && notif.body.toLowerCase().includes(query)) ||
+            (notif.author && notif.author.toLowerCase().includes(query))
+          );
+        }
+        return true;
+      })
+      .sort((a, b) => parseTimestamp(b.createdAt) - parseTimestamp(a.createdAt));
+  }, [allSystemAlerts, client, activeQuarter, systemFilterType, searchTerm, locallyResolvedNotifs]);
+
+  const unreadCount = useMemo(() => {
+    return allSystemAlerts.filter(notif => {
+      if (client) {
+        const matchClient = notif.clientId === client.id || 
+                            (client.name && notif.clientId?.toLowerCase() === client.name.toLowerCase()) ||
+                            (client.fantasyName && notif.clientId?.toLowerCase() === client.fantasyName.toLowerCase());
+        if (!matchClient) return false;
+      }
+      return !(notif.read || (notif as any).isResolved || locallyResolvedNotifs.has(notif.id));
+    }).length;
+  }, [allSystemAlerts, client, locallyResolvedNotifs]);
+
+  const allSystemCount = useMemo(() => {
+    return allSystemAlerts.filter(notif => {
+      if (client) {
+        const matchClient = notif.clientId === client.id || 
+                            (client.name && notif.clientId?.toLowerCase() === client.name.toLowerCase()) ||
+                            (client.fantasyName && notif.clientId?.toLowerCase() === client.fantasyName.toLowerCase());
+        if (!matchClient) return false;
+      }
+      return true;
+    }).length;
+  }, [allSystemAlerts, client]);
 
   // Single Comment resolution handler
   const handleToggleResolveSingleComment = async (comm: CardCommentItem) => {
@@ -345,8 +490,8 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
     }
   };
 
-  // Single Notification resolution handler
-  const handleToggleResolveSingleNotif = (notif: AppNotification) => {
+  // Single Notification resolution handler (handles both system alerts and card-origin alerts)
+  const handleToggleResolveSingleNotif = async (notif: any) => {
     const currentResolved = notif.read || (notif as any).isResolved || locallyResolvedNotifs.has(notif.id);
     const nextResolved = !currentResolved;
 
@@ -357,20 +502,38 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
       return next;
     });
 
-    try {
-      onUpdateNotification(notif.id, { read: nextResolved, isResolved: nextResolved } as any);
-    } catch (err) {
-      console.warn("Could not update notif on server:", err);
+    if (notif.isCardSystemAlert) {
+      setLocallyResolvedComments(prev => {
+        const next = new Set(prev);
+        if (nextResolved) next.add(notif.id);
+        else next.delete(notif.id);
+        return next;
+      });
+
+      if (onToggleResolveComment && notif.campaignId && notif.contentId) {
+        try {
+          await onToggleResolveComment(notif.campaignId, notif.contentId, notif.id, nextResolved);
+        } catch (err) {
+          console.warn("Could not toggle card system alert resolution:", err);
+        }
+      }
+    } else {
+      try {
+        onUpdateNotification(notif.id, { read: nextResolved, isResolved: nextResolved } as any);
+      } catch (err) {
+        console.warn("Could not update notif on server:", err);
+      }
     }
   };
 
-  // Bulk Resolve ALL Notifications (even if some cannot be resolved normally)
+  // Bulk Resolve ALL System Alerts (both system notifications & card system alerts)
   const handleResolveAllNotifsAction = async () => {
     setIsResolvingAll(true);
     try {
-      const allIds = notifications.map(n => n.id);
+      const allIds = allSystemAlerts.map(n => n.id);
       setLocallyResolvedNotifs(prev => new Set([...prev, ...allIds]));
 
+      // 1. Resolve standard notifications
       if (onResolveAllNotifications) {
         await onResolveAllNotifications();
       } else {
@@ -381,11 +544,25 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
             console.warn("Could not update notif on server:", n.id, e);
           }
         });
-        toast.success("Todas las alertas han sido marcadas como resueltas");
       }
+
+      // 2. Resolve card system alerts
+      if (onToggleResolveComment) {
+        for (const item of cardSystemAlerts) {
+          if (!item.isResolved) {
+            try {
+              await onToggleResolveComment(item.campaignId, item.contentId, item.id, true);
+            } catch (e) {
+              console.warn("Could not resolve card alert:", item.id, e);
+            }
+          }
+        }
+      }
+
+      toast.success("Todas las alertas del sistema han sido marcadas como resueltas");
     } catch (err) {
       console.warn("Error resolving all notifications:", err);
-      toast.success("Todas las alertas han sido marcadas como resueltas");
+      toast.success("Todas las alertas del sistema han sido marcadas como resueltas");
     } finally {
       setIsResolvingAll(false);
     }
@@ -423,11 +600,11 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
     }
   };
 
-  // Master Bulk Resolve: EVERYTHING (comments + notifications)
+  // Master Bulk Resolve: EVERYTHING (comments + system notifications + card system alerts)
   const handleResolveEverythingAction = async () => {
     setIsResolvingAll(true);
     try {
-      const notifIds = notifications.map(n => n.id);
+      const notifIds = allSystemAlerts.map(n => n.id);
       const commentIds = allCardComments.map(c => c.id);
       setLocallyResolvedNotifs(prev => new Set([...prev, ...notifIds]));
       setLocallyResolvedComments(prev => new Set([...prev, ...commentIds]));
@@ -458,6 +635,14 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
             );
           }
         }
+        for (const item of cardSystemAlerts) {
+          if (!item.isResolved) {
+            promises.push(
+              Promise.resolve(onToggleResolveComment(item.campaignId, item.contentId, item.id, true))
+                .catch(e => console.warn("Could not resolve card alert:", item.id, e))
+            );
+          }
+        }
       }
 
       await Promise.allSettled(promises);
@@ -469,6 +654,7 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
       setIsResolvingAll(false);
     }
   };
+
 
   const handleSendReply = async (comm: CardCommentItem) => {
     if (!replyText.trim() || !onAddCommentToContent) return;
@@ -743,7 +929,7 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                             </span>
                           )}
                           <span className="text-[10px] font-bold text-slate-400">
-                            {comm.timestamp ? new Date(comm.timestamp).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : 'Reciente'}
+                            {formatDisplayDate(comm.timestamp)}
                           </span>
                         </div>
 
@@ -954,7 +1140,7 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                           </span>
                         )}
                         <span className="text-[9px] font-bold text-slate-400">
-                          {comm.timestamp ? new Date(comm.timestamp).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : ''}
+                          {formatDisplayDate(comm.timestamp)}
                         </span>
                       </div>
                     </div>
@@ -1149,33 +1335,26 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
             </div>
           </div>
 
+          {/* Status Tabs for System Alerts: Default to 'unread' (Pendientes), NO 'comentarios' tab! */}
           <div className="flex items-center gap-2 bg-slate-50 p-1.5 rounded-2xl">
             <button
               type="button"
-              onClick={() => setFilterType('all')}
-              className={`flex-1 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all text-center cursor-pointer ${
-                filterType === 'all' ? 'bg-[#0F172A] text-white shadow-xs' : 'text-slate-500 hover:text-slate-900'
+              onClick={() => setSystemFilterType('unread')}
+              className={`flex-1 py-2 px-3 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all text-center cursor-pointer flex items-center justify-center gap-1.5 ${
+                systemFilterType === 'unread' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-500 hover:text-slate-900'
               }`}
             >
-              Todas ({filteredNotifications.length})
+              <AlertCircle size={13} />
+              <span>Pendientes ({unreadCount})</span>
             </button>
             <button
               type="button"
-              onClick={() => setFilterType('unread')}
-              className={`flex-1 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all text-center cursor-pointer ${
-                filterType === 'unread' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-500 hover:text-slate-900'
+              onClick={() => setSystemFilterType('all')}
+              className={`flex-1 py-2 px-3 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all text-center cursor-pointer ${
+                systemFilterType === 'all' ? 'bg-[#0F172A] text-white shadow-xs' : 'text-slate-500 hover:text-slate-900'
               }`}
             >
-              Pendientes ({unreadCount})
-            </button>
-            <button
-              type="button"
-              onClick={() => setFilterType('comment')}
-              className={`flex-1 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all text-center cursor-pointer ${
-                filterType === 'comment' ? 'bg-purple-600 text-white shadow-xs' : 'text-slate-500 hover:text-slate-900'
-              }`}
-            >
-              Comentarios
+              Todas ({allSystemCount})
             </button>
           </div>
 
@@ -1218,10 +1397,19 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                       {/* Col 1: Tipo & Estado */}
                       <div className="lg:col-span-2 flex items-center gap-2">
                         <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
-                          notif.type === 'comment' ? 'bg-blue-50 text-blue-600' :
+                          notif.body?.includes('movida') || notif.body?.includes('📍') ? 'bg-amber-50 text-amber-600' :
+                          notif.body?.includes('creada') || notif.body?.includes('📅') ? 'bg-blue-50 text-blue-600' :
                           notif.type === 'change' ? 'bg-amber-50 text-amber-600' : 'bg-emerald-50 text-emerald-600'
                         }`}>
-                          {notif.type === 'comment' ? <MessageSquare size={14} /> : notif.type === 'change' ? <AlertCircle size={14} /> : <CheckCircle2 size={14} />}
+                          {notif.body?.includes('movida') || notif.body?.includes('📍') ? (
+                            <ArrowRight size={14} />
+                          ) : notif.body?.includes('creada') || notif.body?.includes('📅') ? (
+                            <Calendar size={14} />
+                          ) : notif.type === 'change' ? (
+                            <AlertCircle size={14} />
+                          ) : (
+                            <CheckCircle2 size={14} />
+                          )}
                         </div>
                         {isResolved ? (
                           <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-black text-[8px] uppercase tracking-wider">
@@ -1236,7 +1424,7 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
 
                       {/* Col 2: Fecha */}
                       <div className="lg:col-span-2 text-[10px] font-bold text-slate-400">
-                        {notif.createdAt ? new Date(notif.createdAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : 'Reciente'}
+                        {formatDisplayDate(notif.createdAt)}
                       </div>
 
                       {/* Col 3: Notificación */}
@@ -1306,10 +1494,19 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                     }`}
                   >
                     <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                      notif.type === 'comment' ? 'bg-blue-50 text-blue-600' :
+                      notif.body?.includes('movida') || notif.body?.includes('📍') ? 'bg-amber-50 text-amber-600' :
+                      notif.body?.includes('creada') || notif.body?.includes('📅') ? 'bg-blue-50 text-blue-600' :
                       notif.type === 'change' ? 'bg-amber-50 text-amber-600' : 'bg-emerald-50 text-emerald-600'
                     }`}>
-                      {notif.type === 'comment' ? <MessageSquare size={18} /> : notif.type === 'change' ? <AlertCircle size={18} /> : <CheckCircle2 size={18} />}
+                      {notif.body?.includes('movida') || notif.body?.includes('📍') ? (
+                        <ArrowRight size={18} />
+                      ) : notif.body?.includes('creada') || notif.body?.includes('📅') ? (
+                        <Calendar size={18} />
+                      ) : notif.type === 'change' ? (
+                        <AlertCircle size={18} />
+                      ) : (
+                        <CheckCircle2 size={18} />
+                      )}
                     </div>
 
                     <div className="flex-1 min-w-0">
@@ -1318,7 +1515,7 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                           {notif.title}
                         </span>
                         <span className="text-[9px] font-bold text-slate-400 shrink-0">
-                          {notif.createdAt ? new Date(notif.createdAt).toLocaleDateString() : 'Reciente'}
+                          {formatDisplayDate(notif.createdAt)}
                         </span>
                       </div>
                       <p className="text-xs font-bold text-slate-800 leading-snug group-hover:text-blue-600 transition-colors">

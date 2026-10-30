@@ -337,6 +337,10 @@ const FinanceModule: React.FC<FinanceModuleProps> = ({
                 return false;
               })
               .filter(c => {
+                // Strict status filter: only show content in allowed payable statuses
+                const allowedLiquidationStatuses = ['Aprobado', 'Revisar', 'Review', 'Publicado', 'Modificando', 'Hecho'];
+                if (!allowedLiquidationStatuses.includes(c.status)) return false;
+
                 // EXCLUSION: If it was paid in a DIFFERENT month, hide it
                 const existingPaidOutput = outputs.find(o => o.contentId === c.id && o.status === 'Pagado');
                 if (existingPaidOutput && existingPaidOutput.month !== selectedMonth) return false;
@@ -1455,6 +1459,10 @@ const FinanceModule: React.FC<FinanceModuleProps> = ({
                     return false;
                   })
                   .filter(c => {
+                    // Strict status filter: only show content in allowed payable statuses ('Aprobado', 'Revisar', 'Review', 'Publicado', 'Modificando', 'Hecho')
+                    const allowedLiquidationStatuses = ['Aprobado', 'Revisar', 'Review', 'Publicado', 'Modificando', 'Hecho'];
+                    if (!allowedLiquidationStatuses.includes(c.status)) return false;
+
                     // EXCLUSION: If it was paid in a DIFFERENT month, hide it
                     const existingPaidOutput = outputs.find(o => o.contentId === c.id && o.status === 'Pagado');
                     if (existingPaidOutput && existingPaidOutput.month !== selectedMonth) return false;

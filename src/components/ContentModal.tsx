@@ -151,7 +151,8 @@ export function ContentModal({
     if (localFinalUrl && (localFinalUrl.includes('photos.app.goo.gl') || localFinalUrl.includes('photos.google.com'))) {
       try {
         const response = await fetch(`/api/google-photos/info?url=${encodeURIComponent(localFinalUrl)}`);
-        if (response.ok) {
+        const contentType = response.headers.get('content-type');
+        if (response.ok && contentType && contentType.includes('application/json')) {
           const data = await response.json();
           if (data.coverUrl) {
             updateContentField(selectedContent.id, 'coverImageUrl', data.coverUrl);

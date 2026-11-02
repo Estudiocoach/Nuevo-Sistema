@@ -1509,18 +1509,19 @@ export default function App() {
       });
       setSprints(combinedSprints);
     } else {
-      const activeCamp = campaigns.find(c => c.clientId === activeClientId && c.quarter === activeQuarter);
+      const clientCamps = campaigns.filter(c => c.clientId === activeClientId && c.quarter === activeQuarter);
+      const allMatchingSprints = clientCamps.flatMap(c => c.sprints || []);
       
       // Log for debugging (will show in developer console)
-      if (activeCamp) {
-        console.log(`Loading ${activeCamp.sprints.length} sprints for client ${activeClientId} (${activeQuarter})`);
+      if (clientCamps.length > 0) {
+        console.log(`Loading ${allMatchingSprints.length} sprints across ${clientCamps.length} campaign docs for client ${activeClientId} (${activeQuarter})`);
       } else if (campaigns.length > 0) {
         console.warn(`No campaign found for client ${activeClientId} in ${activeQuarter}, total campaigns in memory: ${campaigns.length}`);
       }
       
       // Deduplicate sprints and contents by ID
       const seenSprintIds = new Set<string>();
-      const dedupedSprints = (activeCamp?.sprints || []).filter(s => {
+      const dedupedSprints = allMatchingSprints.filter(s => {
         if (seenSprintIds.has(s.id)) return false;
         seenSprintIds.add(s.id);
         return true;

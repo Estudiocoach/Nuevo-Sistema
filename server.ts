@@ -3,16 +3,154 @@ import { createServer as createViteServer } from "vite";
 import path from "path";
 import dotenv from "dotenv";
 
+import mysql from "mysql2/promise";
+
 dotenv.config();
+
+let mysqlPool: mysql.Pool | null = null;
+
+function getMySQLPool() {
+  if (!mysqlPool) {
+    mysqlPool = mysql.createPool({
+      host: process.env.DB_HOST || "127.0.0.1",
+      user: process.env.DB_USER || "u700946720_estudiocoach",
+      password: process.env.DB_PASSWORD || "7Dzr3AHrn",
+      database: process.env.DB_NAME || "u700946720_ESTUDIOCOACH",
+      port: Number(process.env.DB_PORT) || 3306,
+      waitForConnections: true,
+      connectionLimit: 10,
+      queueLimit: 0,
+    });
+  }
+  return mysqlPool;
+}
+
+async function initMySQLTable() {
+  try {
+    const pool = getMySQLPool();
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS app_documents (
+        collection_name VARCHAR(255),
+        doc_id VARCHAR(255),
+        data JSON,
+        PRIMARY KEY (collection_name, doc_id)
+      )
+    `);
+    console.log("✅ MySQL table 'app_documents' verified.");
+  } catch (err: any) {
+    console.warn("⚠️ MySQL Table init warning (server will retry on demand):", err.message);
+  }
+}
 
 async function startServer() {
   const app = express();
   const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
-  app.use(express.json());
+  app.use(express.json({ limit: "50mb" }));
+
+  // Initialize MySQL Table in background
+  initMySQLTable().catch(() => {});
 
   // Health check
   app.get("/api/health", (req, res) => res.json({ status: "ok", timestamp: new Date().toISOString() }));
+
+  // MySQL Health Check
+  app.get("/api/mysql/health", async (req, res) => {
+    try {
+      const pool = getMySQLPool();
+      const [rows] = await pool.query("SELECT 1 AS ok");
+      return res.json({ status: "connected", db: process.env.DB_NAME || "u700946720_ESTUDIOCOACH", result: rows });
+    } catch (err: any) {
+      return res.status(500).json({ status: "disconnected", error: err.message });
+    }
+  });
+
+  // MySQL REST Endpoints
+  app.get("/api/mysql/:collection", async (req, res) => {
+    try {
+      const pool = getMySQLPool();
+      const { collection } = req.params;
+      const [rows]: any = await pool.query(
+        "SELECT doc_id, data FROM app_documents WHERE collection_name = ?",
+        [collection]
+      );
+      const docs = rows.map((r: any) => ({
+        id: r.doc_id,
+        ...(typeof r.data === 'string' ? JSON.parse(r.data) : r.data)
+      }));
+      return res.json({ documents: docs });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.post("/api/mysql/:collection/:id", async (req, res) => {
+    try {
+      const pool = getMySQLPool();
+      const { collection, id } = req.params;
+      const data = req.body;
+      await pool.query(
+        "INSERT INTO app_documents (collection_name, doc_id, data) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE data = VALUES(data)",
+        [collection, id, JSON.stringify(data)]
+      );
+      return res.json({ success: true, id });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.delete("/api/mysql/:collection/:id", async (req, res) => {
+    try {
+      const pool = getMySQLPool();
+      const { collection, id } = req.params;
+      await pool.query(
+        "DELETE FROM app_documents WHERE collection_name = ? AND doc_id = ?",
+        [collection, id]
+      );
+      return res.json({ success: true, id });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message });
+    }
+  });
+
+  // Google Photos info / cover image extractor
+  app.get("/api/google-photos/info", async (req, res) => {
+    try {
+      const rawUrl = req.query.url as string;
+      if (!rawUrl) {
+        return res.status(400).json({ error: "URL is required" });
+      }
+
+      const response = await fetch(rawUrl, {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        },
+        redirect: "follow",
+      });
+
+      if (!response.ok) {
+        return res.status(500).json({ error: "Failed to fetch Google Photos page" });
+      }
+
+      const html = await response.text();
+      const ogMatch = html.match(/<meta\s+property=["']og:image["']\s+content=["']([^"']+)["']/i) ||
+                      html.match(/<meta\s+content=["']([^"']+)["']\s+property=["']og:image["']/i);
+
+      if (ogMatch && ogMatch[1]) {
+        return res.json({ coverUrl: ogMatch[1] });
+      }
+
+      const imgMatch = html.match(/https:\/\/lh3\.googleusercontent\.com\/[a-zA-Z0-9_\-]+/);
+      if (imgMatch) {
+        return res.json({ coverUrl: imgMatch[0] });
+      }
+
+      return res.json({ coverUrl: null });
+    } catch (err: any) {
+      console.error("Error in /api/google-photos/info:", err);
+      return res.status(500).json({ error: err.message || "Internal server error" });
+    }
+  });
 
   // Vite middleware
   const isProduction = process.env.NODE_ENV === "production" || (typeof __filename !== 'undefined' && __filename.includes('dist'));

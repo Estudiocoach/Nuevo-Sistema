@@ -1,16 +1,17 @@
 import React, { useState, useMemo } from 'react';
 import { 
-  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer
+  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer 
 } from 'recharts';
 import { 
   Eye, Activity, Heart, Share2, MessageCircle, 
   TrendingUp, Upload, Target, MousePointer2, Navigation2, 
-  User, ChevronRight
+  User 
 } from 'lucide-react';
-import { DailyPerformance } from '../types';
+import { DailyPerformance, CalendarContent } from '../types';
 
 interface StoriesPerformanceSectionProps {
   data: DailyPerformance[];
+  stories?: CalendarContent[];
   onOpenImport: () => void;
 }
 
@@ -26,7 +27,7 @@ const METRICS = {
   follows: { color: '#22C55E', label: 'Follows', icon: <TrendingUp size={14} /> },
 };
 
-export const StoriesPerformanceSection: React.FC<StoriesPerformanceSectionProps> = ({ data, onOpenImport }) => {
+export const StoriesPerformanceSection: React.FC<StoriesPerformanceSectionProps> = ({ data, stories = [], onOpenImport }) => {
   const [activeMetric, setActiveMetric] = useState<keyof typeof METRICS>('views');
 
   const totals = useMemo(() => {
@@ -46,23 +47,55 @@ export const StoriesPerformanceSection: React.FC<StoriesPerformanceSectionProps>
   }, [data]);
 
   const chartData = useMemo(() => {
-    return data.map(d => {
+    const sourceStories = stories.filter(s => !!s.metrics);
+    
+    if (sourceStories.length === 0) {
+      const activeDays = data.filter(d => {
+        let value = 0;
+        switch(activeMetric) {
+          case 'views': value = d.storiesViews || 0; break;
+          case 'reach': value = d.storiesReach || 0; break;
+          case 'likes': value = d.storiesLikes || 0; break;
+          case 'shares': value = d.storiesShares || 0; break;
+          case 'replies': value = d.storiesReplies || 0; break;
+          case 'profileVisits': value = d.profileVisits || 0; break;
+          case 'navigation': value = d.navigation || 0; break;
+          case 'stickerTaps': value = d.stickerTaps || 0; break;
+          case 'follows': value = d.storiesFollows || 0; break;
+          default: value = (d as any)[activeMetric] || 0;
+        }
+        return value > 0;
+      });
+      const source = activeDays.length > 0 ? activeDays : data;
+      return source.map(d => ({ name: d.name, value: (d as any)[activeMetric] || 0 }));
+    }
+
+    return sourceStories.map((s, idx) => {
+      const m = s.metrics || {};
       let value = 0;
       switch(activeMetric) {
-        case 'views': value = d.storiesViews || 0; break;
-        case 'reach': value = d.storiesReach || 0; break;
-        case 'likes': value = d.storiesLikes || 0; break;
-        case 'shares': value = d.storiesShares || 0; break;
-        case 'replies': value = d.storiesReplies || 0; break;
-        case 'profileVisits': value = d.profileVisits || 0; break;
-        case 'navigation': value = d.navigation || 0; break;
-        case 'stickerTaps': value = d.stickerTaps || 0; break;
-        case 'follows': value = d.storiesFollows || 0; break;
-        default: value = (d as any)[activeMetric] || 0;
+        case 'views': value = m.views || 0; break;
+        case 'reach': value = m.reach || 0; break;
+        case 'likes': value = m.likes || 0; break;
+        case 'shares': value = m.shares || 0; break;
+        case 'replies': value = m.comments || 0; break;
+        case 'profileVisits': value = m.profileVisits || 0; break;
+        case 'navigation': value = m.navigation || 0; break;
+        case 'stickerTaps': value = m.stickerTaps || 0; break;
+        case 'follows': value = m.follows || 0; break;
+        default: value = (m as any)[activeMetric] || 0;
       }
-      return { name: d.name, value };
+      const shortName = s.title 
+        ? (s.title.length > 12 ? s.title.substring(0, 12) + '...' : s.title) 
+        : `Story ${idx + 1}`;
+      return { 
+        name: shortName, 
+        fullName: s.title || `Story ${idx + 1}`,
+        date: s.publishDate || '',
+        value 
+      };
     });
-  }, [data, activeMetric]);
+  }, [stories, data, activeMetric]);
 
   const avgValue = useMemo(() => {
     const sum = chartData.reduce((acc, curr) => acc + curr.value, 0);
@@ -83,9 +116,9 @@ export const StoriesPerformanceSection: React.FC<StoriesPerformanceSectionProps>
               <div className="w-10 h-10 rounded-2xl bg-sky-100 flex items-center justify-center text-sky-600">
                 <Target size={20} />
               </div>
-              <h3 className="text-xl font-black text-slate-900 uppercase italic tracking-tighter">Performance Historias</h3>
+              <h3 className="text-xl font-black text-slate-900 uppercase italic tracking-tighter">Performance Historias (Por Story)</h3>
             </div>
-            <p className="text-sm text-slate-500 font-medium">Métricas de impacto y navegación en Instagram Stories.</p>
+            <p className="text-sm text-slate-500 font-medium">Métricas individuales por cada historia publicada.</p>
           </div>
           
           <div className="flex items-center gap-3">
@@ -157,6 +190,10 @@ export const StoriesPerformanceSection: React.FC<StoriesPerformanceSectionProps>
                     tickLine={false} 
                     tick={{ fontSize: 10, fontWeight: 700, fill: '#64748B' }}
                     dy={10}
+                    interval={0}
+                    angle={-25}
+                    textAnchor="end"
+                    height={50}
                   />
                   <YAxis 
                     axisLine={false} 
@@ -166,6 +203,11 @@ export const StoriesPerformanceSection: React.FC<StoriesPerformanceSectionProps>
                   <Tooltip 
                     contentStyle={{ borderRadius: '20px', border: 'none', boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)' }}
                     labelStyle={{ fontWeight: 800, color: '#1E293B', marginBottom: '4px' }}
+                    formatter={(val: any) => [val.toLocaleString(), METRICS[activeMetric].label]}
+                    labelFormatter={(label, payload) => {
+                      const item = payload?.[0]?.payload;
+                      return item ? `${item.fullName} (${item.date || 'Sin fecha'})` : label;
+                    }}
                   />
                   <Area 
                     type="monotone" 
@@ -184,7 +226,7 @@ export const StoriesPerformanceSection: React.FC<StoriesPerformanceSectionProps>
           {/* Quick Stats Sidebar */}
           <div className="flex flex-col gap-6">
             <div className="bg-sky-50 rounded-3xl p-6 border border-sky-100">
-              <h4 className="text-[10px] font-black text-sky-400 uppercase tracking-widest mb-4">Alcance Único</h4>
+              <h4 className="text-[10px] font-black text-sky-400 uppercase tracking-widest mb-4">Promedio por Story</h4>
               <div className="flex items-baseline gap-2">
                 <span className="text-3xl font-black text-sky-600 italic">{avgValue}</span>
                 <span className="text-[10px] font-black text-sky-400 uppercase">Avg</span>
@@ -192,7 +234,7 @@ export const StoriesPerformanceSection: React.FC<StoriesPerformanceSectionProps>
             </div>
             
             <div className="bg-slate-900 rounded-3xl p-6 text-white">
-              <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">Mejor Momento</h4>
+              <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">Pico Máximo</h4>
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-full bg-slate-800 flex items-center justify-center">
                   <TrendingUp size={20} className="text-sky-400" />
@@ -206,11 +248,11 @@ export const StoriesPerformanceSection: React.FC<StoriesPerformanceSectionProps>
 
             <div className="mt-auto p-6 bg-slate-50 rounded-3xl border border-slate-100">
               <div className="flex items-center justify-between mb-2">
-                <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Navegación</span>
-                <span className="text-[10px] font-bold text-slate-900">{totals.navigation.toLocaleString()}</span>
+                <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Historias Analizadas</span>
+                <span className="text-[10px] font-bold text-slate-900">{chartData.length}</span>
               </div>
               <div className="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
-                <div className="bg-slate-400 h-full rounded-full" style={{ width: '65%' }} />
+                <div className="bg-sky-500 h-full rounded-full" style={{ width: '100%' }} />
               </div>
             </div>
           </div>

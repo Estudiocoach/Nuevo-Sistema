@@ -4,24 +4,89 @@ import {
   BarChart2, Users, FileText, Check, ArrowRight, Download, Search, 
   Filter, Award, Sparkles, User, HelpCircle, MessageCircle, Phone, 
   MessageSquare, Star, HelpCircle as QuestionIcon, Plus, Eye, Compass,
-  CheckSquare, Square
+  CheckSquare, Square, Calendar
 } from 'lucide-react';
-import { Follower, InteractionType } from '../types';
+import { Follower, InteractionType, Quarter } from '../types';
 import { db } from '../services/firebase';
 import { collection, onSnapshot, doc, setDoc } from 'firebase/firestore';
 import { toast } from 'sonner';
 
 interface OrganicStatsModuleProps {
   followers: Follower[];
+  activeQuarter?: Quarter;
 }
 
 type TabType = 'paso1' | 'paso2' | 'paso3' | 'paso4';
 
-export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({ followers }) => {
+export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({ 
+  followers,
+  activeQuarter = 'Q2'
+}) => {
   const [activeTab, setActiveTab] = useState<TabType>('paso1');
   const [searchQuery, setSearchQuery] = useState('');
-  const [audienciaTotal, setAudienciaTotal] = useState<number>(followers.length || 890); // default to followers.length (fallback 890)
   const [activeActionTab, setActiveActionTab] = useState<string>('dm');
+
+  // Quarter months definition
+  const quarterMonths: Record<Quarter, { key: string; label: string; num: string }[]> = {
+    'Q1': [
+      { key: '2026-01', label: 'Enero 2026', num: '01' },
+      { key: '2026-02', label: 'Febrero 2026', num: '02' },
+      { key: '2026-03', label: 'Marzo 2026', num: '03' }
+    ],
+    'Q2': [
+      { key: '2026-04', label: 'Abril 2026', num: '04' },
+      { key: '2026-05', label: 'Mayo 2026', num: '05' },
+      { key: '2026-06', label: 'Junio 2026', num: '06' }
+    ],
+    'Q3': [
+      { key: '2026-07', label: 'Julio 2026', num: '07' },
+      { key: '2026-08', label: 'Agosto 2026', num: '08' },
+      { key: '2026-09', label: 'Septiembre 2026', num: '09' }
+    ],
+    'Q4': [
+      { key: '2026-10', label: 'Octubre 2026', num: '10' },
+      { key: '2026-11', label: 'Noviembre 2026', num: '11' },
+      { key: '2026-12', label: 'Diciembre 2026', num: '12' }
+    ]
+  };
+
+  const monthsInQuarter = quarterMonths[activeQuarter] || quarterMonths['Q2'];
+  
+  // Selected month within the quarter ('all' represents the entire quarter)
+  const [selectedMonth, setSelectedMonth] = useState<string>('all');
+
+  // Filter followers and their interaction history strictly by the active quarter or selected month
+  const scopedFollowers = useMemo(() => {
+    const validMonthKeys = selectedMonth === 'all' 
+      ? monthsInQuarter.map(m => m.key) 
+      : [selectedMonth];
+
+    return followers.map(f => {
+      // Filter interactions strictly within the quarter / month
+      const scopedHistory = (f.history || []).filter(h => {
+        if (!h.timestamp) return false;
+        const prefix = h.timestamp.substring(0, 7);
+        return validMonthKeys.includes(prefix);
+      });
+
+      const scopedScore = scopedHistory.reduce((acc, h) => acc + (h.score || 0), 0);
+
+      return {
+        ...f,
+        history: scopedHistory,
+        totalScore: scopedScore,
+      };
+    }).filter(f => f.history.length > 0);
+  }, [followers, selectedMonth, monthsInQuarter]);
+
+  const [audienciaTotal, setAudienciaTotal] = useState<number>(scopedFollowers.length || 890);
+
+  // Sync audienciaTotal dynamically when scopedFollowers change
+  useEffect(() => {
+    if (scopedFollowers && scopedFollowers.length > 0) {
+      setAudienciaTotal(scopedFollowers.length);
+    }
+  }, [scopedFollowers]);
   
   // Paso 2 Filters
   const [onlyMultipleActions, setOnlyMultipleActions] = useState<boolean>(false);
@@ -151,7 +216,7 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({ follower
     return f.history?.some(i => i.type === type) || false;
   };
 
-  // STEP 1 DATA: Group followers by the 7 defined actions
+  // STEP 1 DATA: Group scoped followers by the 7 defined actions
   const actionDataGroups = useMemo(() => {
     const groups: Record<string, Follower[]> = {
       dm: [],
@@ -163,7 +228,7 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({ follower
       engagement: [],
     };
 
-    followers.forEach(f => {
+    scopedFollowers.forEach(f => {
       Object.keys(groups).forEach(type => {
         if (hasAction(f, type)) {
           groups[type].push(f);
@@ -172,17 +237,17 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({ follower
     });
 
     return groups;
-  }, [followers]);
+  }, [scopedFollowers]);
 
-  // STEP 2 DATA: Unified list of all unique users who performed at least one of these actions
+  // STEP 2 DATA: Unified list of all unique users who performed at least one of these actions in the selected period
   const consolidatedUsers = useMemo(() => {
-    const activeFollowers = followers.filter(f => 
+    const activeFollowers = scopedFollowers.filter(f => 
       ['dm', 'responded_welcome', 'service_inquiry', 'phoneShare', 'storyReaction', 'comment', 'engagement', 'no_follow'].some(type => hasAction(f, type))
     );
 
     // Sort descending by totalScore
     return [...activeFollowers].sort((a, b) => b.totalScore - a.totalScore);
-  }, [followers]);
+  }, [scopedFollowers]);
 
   // Search & Filtered consolidated users
   const filteredConsolidatedUsers = useMemo(() => {
@@ -219,20 +284,20 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({ follower
     const totalAudience = audienciaTotal <= 0 ? 1 : audienciaTotal;
 
     // 2. Interacciones Totales: Unique users in storyReaction, comment, or engagement
-    const interaccionesUnicas = followers.filter(f => 
+    const interaccionesUnicas = scopedFollowers.filter(f => 
       ['storyReaction', 'comment', 'engagement'].some(type => hasAction(f, type))
     ).length;
 
     // 3. Conversaciones Totales: Unique users in dm or responded_welcome
-    const conversacionesUnicas = followers.filter(f => 
+    const conversacionesUnicas = scopedFollowers.filter(f => 
       ['dm', 'responded_welcome'].some(type => hasAction(f, type))
     ).length;
 
     // 4. Consultaron por Servicio: Unique users in service_inquiry
-    const consultasServicio = followers.filter(f => hasAction(f, 'service_inquiry')).length;
+    const consultasServicio = scopedFollowers.filter(f => hasAction(f, 'service_inquiry')).length;
 
     // 5. Dejaron su celular: Unique users in phoneShare
-    const dejaronCelular = followers.filter(f => hasAction(f, 'phoneShare')).length;
+    const dejaronCelular = scopedFollowers.filter(f => hasAction(f, 'phoneShare')).length;
 
     return [
       { 
@@ -336,13 +401,21 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({ follower
             </p>
           </div>
 
-          <div className="flex items-center gap-4 bg-slate-800/40 border border-slate-700/50 p-4 rounded-3xl backdrop-blur-md">
-            <Users className="text-indigo-400" size={32} />
-            <div>
-              <span className="block text-[9px] font-black uppercase tracking-widest text-slate-500">Audiencia Analizada</span>
-              <span className="text-2xl font-black italic text-white leading-none">
-                {followers.length} <span className="text-xs font-normal text-slate-400 uppercase tracking-widest not-italic">Followers</span>
-              </span>
+          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 bg-slate-800/40 border border-slate-700/50 p-4 rounded-3xl backdrop-blur-md">
+            <div className="flex items-center gap-3">
+              <Users className="text-indigo-400 shrink-0" size={32} />
+              <div>
+                <span className="block text-[9px] font-black uppercase tracking-widest text-slate-500">
+                  {selectedMonth === 'all' ? `Trimestre ${activeQuarter}` : monthsInQuarter.find(m => m.key === selectedMonth)?.label}
+                </span>
+                <span className="text-2xl font-black italic text-white leading-none">
+                  {scopedFollowers.length} <span className="text-xs font-normal text-slate-400 uppercase tracking-widest not-italic">Activos</span>
+                </span>
+              </div>
+            </div>
+            <div className="border-t sm:border-t-0 sm:border-l border-slate-700/60 pt-2 sm:pt-0 sm:pl-4">
+              <span className="block text-[8px] font-black uppercase tracking-widest text-slate-400 mb-0.5">Base Global</span>
+              <span className="text-xs font-bold text-slate-300">{followers.length} contactos</span>
             </div>
           </div>
         </div>
@@ -351,6 +424,49 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({ follower
       {/* Main Container */}
       <div className="max-w-7xl mx-auto px-6 sm:px-12 mt-[-40px] relative z-10">
         
+        {/* SELECTOR DE PERÍODO: GENERAL DEL TRIMESTRE vs MES A MES */}
+        <div className="bg-white p-4 rounded-[32px] shadow-xl border border-slate-150 mb-6 flex flex-col md:flex-row items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2.5 bg-indigo-50 text-indigo-600 rounded-xl">
+              <Calendar size={18} />
+            </div>
+            <div>
+              <span className="text-[10px] font-black uppercase text-indigo-600 tracking-wider">Período de Análisis</span>
+              <h3 className="text-sm font-black text-slate-900 uppercase italic">
+                {selectedMonth === 'all' 
+                  ? `General de todo el Trimestre ${activeQuarter}` 
+                  : `Mes: ${monthsInQuarter.find(m => m.key === selectedMonth)?.label}`}
+              </h3>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 p-1.5 bg-slate-100 rounded-2xl w-full md:w-auto overflow-x-auto">
+            <button
+              onClick={() => setSelectedMonth('all')}
+              className={`px-5 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all whitespace-nowrap cursor-pointer ${
+                selectedMonth === 'all' 
+                  ? 'bg-[#0F172A] text-white shadow-md' 
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
+              }`}
+            >
+              General Trimestre {activeQuarter} ✨
+            </button>
+            {monthsInQuarter.map(m => (
+              <button
+                key={m.key}
+                onClick={() => setSelectedMonth(m.key)}
+                className={`px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all whitespace-nowrap cursor-pointer ${
+                  selectedMonth === m.key 
+                    ? 'bg-indigo-600 text-white shadow-md' 
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
+                }`}
+              >
+                {m.label.split(' ')[0]}
+              </button>
+            ))}
+          </div>
+        </div>
+
         {/* Step Tabs */}
         <div className="bg-white p-3.5 rounded-[32px] shadow-xl border border-slate-100 flex flex-wrap gap-2 mb-8">
           <button 
@@ -469,7 +585,7 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({ follower
                               </thead>
                               <tbody className="divide-y divide-slate-100">
                                 {list.map((u, i) => (
-                                  <tr key={u.id} className="hover:bg-slate-50/50 transition-colors">
+                                  <tr key={`${u.id}_${i}`} className="hover:bg-slate-50/50 transition-colors">
                                     <td className="py-4 px-8 font-black text-slate-900 text-sm italic">
                                       @{u.username.replace(/^@/, '')}
                                     </td>
@@ -615,7 +731,7 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({ follower
                       </thead>
                       <tbody className="divide-y divide-slate-100">
                         {filteredConsolidatedUsers.map((u, i) => (
-                          <tr key={u.id} className="hover:bg-slate-50/40 transition-colors">
+                          <tr key={`${u.id}_${i}`} className="hover:bg-slate-50/40 transition-colors">
                             <td className="py-4 px-6 font-black text-slate-900 text-sm italic">
                               @{u.username.replace(/^@/, '')}
                             </td>
@@ -815,7 +931,7 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({ follower
                         </thead>
                         <tbody className="divide-y divide-slate-100">
                           {demographyMetrics.categories[selectedDemoTab]?.list.map((u, i) => (
-                            <tr key={u.username} className="hover:bg-slate-50/50 transition-colors">
+                            <tr key={`${u.username}_${i}`} className="hover:bg-slate-50/50 transition-colors">
                               <td className="py-4 px-8 font-black text-slate-900 text-sm italic">
                                 @{u.username.replace(/^@/, '')}
                               </td>

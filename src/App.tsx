@@ -12,6 +12,8 @@ import { getMessaging, onMessage } from 'firebase/messaging';
 
 // Add to your existing imports
 import { app, auth, db, messaging, requestNotificationPermission, isDevEnvironment, getColName } from './services/firebase';
+import { saveDocToMySQL, fetchCollectionFromMySQL } from './services/mysqlData';
+import { ClientChatModule } from './components/ClientChatModule';
 import { getDaysInQuarter, standardizeDate } from './lib/dateUtils';
 
 import { 
@@ -888,7 +890,9 @@ export default function App() {
   useEffect(() => {
     const handleQuotaExceeded = (e: Event) => {
       const detail = (e as CustomEvent).detail;
-      setFirestoreQuotaError(detail?.message || 'Límite de cuotas superado');
+      if (sessionStorage.getItem('dismissed_quota_banner') !== 'true') {
+        setFirestoreQuotaError(detail?.message || 'Límite de cuotas superado');
+      }
     };
     window.addEventListener('firestore-quota-exceeded', handleQuotaExceeded);
     return () => window.removeEventListener('firestore-quota-exceeded', handleQuotaExceeded);
@@ -4689,6 +4693,7 @@ export default function App() {
       case 'crm': return { label: 'CRM de Relaciones', icon: <Handshake size={20} /> };
       case 'appointments': return { label: 'Citas y Agenda', icon: <CalendarDays size={20} /> };
       case 'cliente': return { label: 'Plan de MKT', icon: <Rocket size={18} /> };
+      case 'chat_cliente': return { label: 'Chat del Cliente', icon: <MessageSquare size={18} /> };
       case 'brand': return { label: 'ADN de Marca', icon: <Fingerprint size={18} /> };
       case 'properties': return { label: 'Cartera Activa', icon: <Presentation size={18} /> };
       case 'objectivos': return { label: 'Objetivos', icon: <Target size={18} /> };
@@ -4861,10 +4866,11 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
       </div>
       )}
 
-      {(isModuleAllowed('cliente') || isModuleAllowed('brand') || isModuleAllowed('properties')) && (
+      {(isModuleAllowed('cliente') || isModuleAllowed('brand') || isModuleAllowed('properties') || isModuleAllowed('chat_cliente')) && (
       <div className="mb-10 pt-2">
-          <label className="text-[9px] font-black text-slate-400 uppercase mb-4 block tracking-[0.3em] italic pl-3 opacity-50">Estrategia MKT</label>
+          <label className="text-[9px] font-black text-slate-400 uppercase mb-4 block tracking-[0.3em] italic pl-3 opacity-50">Estrategia MKT y Comunicación</label>
           <div className="space-y-1">
+              {isModuleAllowed('chat_cliente') && <NavItem icon={<MessageSquare size={18} />} label="Chat del Cliente" active={activeTab === 'chat_cliente'} onClick={() => { setActiveTab('chat_cliente'); setIsMobileMenuOpen(false); }} />}
               {isModuleAllowed('cliente') && <NavItem icon={<Rocket size={18} />} label="Plan de MKT" active={activeTab === 'cliente'} onClick={() => { setActiveTab('cliente'); setIsMobileMenuOpen(false); }} />}
               {isModuleAllowed('brand') && <NavItem icon={<Fingerprint size={18} />} label="ADN de Marca" active={activeTab === 'brand'} onClick={() => { setActiveTab('brand'); setIsMobileMenuOpen(false); }} />}
               {isModuleAllowed('properties') && <NavItem icon={<Presentation size={18} />} label="Cartera Activa" active={activeTab === 'properties'} onClick={() => { setActiveTab('properties'); setIsMobileMenuOpen(false); }} />}
@@ -5075,8 +5081,12 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                 <ExternalLink size={12} />
               </a>
               <button 
-                onClick={() => setFirestoreQuotaError(null)} 
+                onClick={() => {
+                  sessionStorage.setItem('dismissed_quota_banner', 'true');
+                  setFirestoreQuotaError(null);
+                }} 
                 className="p-2 text-amber-500 hover:text-amber-800 hover:bg-amber-100 rounded-xl transition-colors"
+                title="Cerrar aviso"
               >
                 <X size={16} />
               </button>
@@ -5230,7 +5240,7 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
             onDragStart={handleDragStart}
             onDragEnd={handleDragEnd}
           >
-            <div className="max-w-7xl mx-auto space-y-8">
+            <div className={activeTab === 'chat_cliente' ? "w-full max-w-full space-y-8" : "max-w-7xl mx-auto space-y-8"}>
             {activeTab === 'overview' && (
               <DashboardModule 
                 client={selectedClientObj || undefined}
@@ -5287,6 +5297,17 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                     setIsFeedbackModalOpen(true);
                   }
                 }}
+              />
+            )}
+
+            {activeTab === 'chat_cliente' && (
+              <ClientChatModule 
+                activeClientId={activeClientId}
+                selectedClientObj={selectedClientObj}
+                activeQuarter={activeQuarter}
+                currentUser={currentUser}
+                allUsers={users}
+                allClients={allClients}
               />
             )}
 
@@ -7358,12 +7379,15 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                 onAddInteraction={handleFollowerInteraction}
                 onDeleteFollower={handleDeleteFollower}
                 isAdmin={isAdmin}
+                activeQuarter={activeQuarter}
+                activeClientId={activeClientId}
               />
             )}
 
             {activeTab === 'estadisticas_organico' && (
               <OrganicStatsModule 
                 followers={allFollowers.filter(f => isMatchCurrentClient(f.clientId))}
+                activeQuarter={activeQuarter}
               />
             )}
 
@@ -9336,12 +9360,14 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                 {/* Performance Feed Section */}
                 <FeedPerformanceSection 
                   data={dailyPerformanceData}
+                  posts={(allClientSprints || []).flatMap(s => (s?.weeks || []).flatMap(w => w?.contents || [])).filter(c => c.status === 'Publicado' || !!c.metrics)}
                   onOpenImport={() => setIsImportModalOpen(true)}
                 />
 
                 {/* Performance Stories Section */}
                 <StoriesPerformanceSection 
                   data={dailyPerformanceData}
+                  stories={(allClientSprints || []).flatMap(s => (s?.weeks || []).flatMap(w => w?.storyProposals || [])).filter(s => !!s.metrics)}
                   onOpenImport={() => setIsStoriesImportModalOpen(true)}
                 />
 
@@ -9724,12 +9750,24 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                         }
                       }
                       
-                      const updatePromises = Object.entries(updatesByCampaign).map(([campaignId, data]) => 
-                        updateDoc(doc(db, 'campaigns', campaignId), { 
-                          sprints: data.sprints, 
-                          dailyMetrics: data.dailyMetrics 
-                        })
-                      );
+                      const updatePromises = Object.entries(updatesByCampaign).map(([campaignId, data]) => {
+                        const campObj = allCampaigns.find(c => c.id === campaignId) || campaigns.find(c => c.id === campaignId);
+                        const clientId = campObj?.clientId || activeClientId || '';
+                        const quarter = campObj?.quarter || activeQuarter;
+
+                        return Promise.all([
+                          updateDoc(doc(db, 'campaigns', campaignId), { 
+                            sprints: data.sprints, 
+                            dailyMetrics: data.dailyMetrics 
+                          }).catch(err => console.warn("Firestore update skipped:", err)),
+                          saveDocToMySQL('campaigns', campaignId, {
+                            clientId,
+                            quarter,
+                            sprints: data.sprints,
+                            dailyMetrics: data.dailyMetrics
+                          })
+                        ]);
+                      });
                       await Promise.all(updatePromises);
                       toast.success('Métricas de historias sincronizadas por semana');
                       setIsStoriesImportModalOpen(false);
@@ -9845,12 +9883,24 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                       }
 
                       // Execute updates
-                      const updatePromises = Object.entries(updatesByCampaign).map(([campaignId, data]) => 
-                        updateDoc(doc(db, 'campaigns', campaignId), { 
-                          sprints: data.sprints,
-                          dailyMetrics: data.dailyMetrics
-                        })
-                      );
+                      const updatePromises = Object.entries(updatesByCampaign).map(([campaignId, data]) => {
+                        const campObj = allCampaigns.find(c => c.id === campaignId) || campaigns.find(c => c.id === campaignId);
+                        const clientId = campObj?.clientId || activeClientId || '';
+                        const quarter = campObj?.quarter || activeQuarter;
+
+                        return Promise.all([
+                          updateDoc(doc(db, 'campaigns', campaignId), { 
+                            sprints: data.sprints,
+                            dailyMetrics: data.dailyMetrics
+                          }).catch(err => console.warn("Firestore update skipped:", err)),
+                          saveDocToMySQL('campaigns', campaignId, {
+                            clientId,
+                            quarter,
+                            sprints: data.sprints,
+                            dailyMetrics: data.dailyMetrics
+                          })
+                        ]);
+                      });
 
                       await Promise.all(updatePromises);
                       

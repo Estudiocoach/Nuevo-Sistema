@@ -1,5 +1,5 @@
 import { toast } from 'sonner';
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   Users, Star, Plus, Award, Upload, FileText, Check, 
@@ -18,6 +18,8 @@ interface CommunityManagerModuleProps {
   onAddInteraction: (username: string, type: InteractionType) => void;
   onDeleteFollower?: (id: string) => void;
   isAdmin?: boolean;
+  activeQuarter?: Quarter;
+  activeClientId?: string;
 }
 
 const DEFAULT_INTERACTIONS = [
@@ -37,7 +39,9 @@ export const CommunityManagerModule: React.FC<CommunityManagerModuleProps> = ({
   followers, 
   onAddInteraction,
   onDeleteFollower,
-  isAdmin = false
+  isAdmin = false,
+  activeQuarter = 'Q2',
+  activeClientId
 }) => {
   // Navigation/View States
   const [showMassUpload, setShowMassUpload] = useState(false);
@@ -69,7 +73,127 @@ export const CommunityManagerModule: React.FC<CommunityManagerModuleProps> = ({
   const [searchForUsername, setSearchForUsername] = useState('');
   const [filterScoreRange, setFilterScoreRange] = useState<'all' | 'high' | 'medium' | 'low'>('all');
   const [filterByActionType, setFilterByActionType] = useState<'all' | InteractionType>('all');
-  const [sortBy, setSortBy] = useState<'score_desc' | 'score_asc' | 'date' | 'alphabetical'>('score_desc');
+  const [sortBy, setSortBy] = useState<'score_desc' | 'score_asc' | 'date' | 'date_asc' | 'alphabetical'>('score_desc');
+  const [selectedRankingMonth, setSelectedRankingMonth] = useState<string>('all');
+  
+  // Quarter months definition (e.g., Q3 has Julio, Agosto, Septiembre)
+  const quarterMonthsMap: Record<Quarter, { key: string; label: string; num: string }[]> = {
+    'Q1': [
+      { key: '01', label: 'Enero', num: '01' },
+      { key: '02', label: 'Febrero', num: '02' },
+      { key: '03', label: 'Marzo', num: '03' }
+    ],
+    'Q2': [
+      { key: '04', label: 'Abril', num: '04' },
+      { key: '05', label: 'Mayo', num: '05' },
+      { key: '06', label: 'Junio', num: '06' }
+    ],
+    'Q3': [
+      { key: '07', label: 'Julio', num: '07' },
+      { key: '08', label: 'Agosto', num: '08' },
+      { key: '09', label: 'Septiembre', num: '09' }
+    ],
+    'Q4': [
+      { key: '10', label: 'Octubre', num: '10' },
+      { key: '11', label: 'Noviembre', num: '11' },
+      { key: '12', label: 'Diciembre', num: '12' }
+    ]
+  };
+
+  const currentQuarterMonths = quarterMonthsMap[activeQuarter] || quarterMonthsMap['Q2'];
+
+  // Month filter for "Toda la Audiencia" within the current active quarter ('all' = todo el trimestre)
+  const [audienceMonthFilter, setAudienceMonthFilter] = useState<string>('all');
+
+  // Reset month filter if quarter changes
+  useEffect(() => {
+    setAudienceMonthFilter('all');
+    setSelectedRankingMonth('all');
+  }, [activeQuarter]);
+
+  const getMonthNumFromDate = (dateStr?: string): string | null => {
+    if (!dateStr) return null;
+    const match = dateStr.match(/^\d{4}-(\d{2})/);
+    if (match) return match[1];
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return null;
+    return (d.getMonth() + 1).toString().padStart(2, '0');
+  };
+
+  const formatRankingPeriodLabel = (val: string) => {
+    if (val === 'all') {
+      return `Sumatoria Trimestre ${activeQuarter} (${currentQuarterMonths.map(m => m.label).join(', ')})`;
+    }
+    const found = currentQuarterMonths.find(m => m.num === val);
+    return found ? `${found.label} (${activeQuarter})` : val;
+  };
+
+  const rankedFollowersForMonth = useMemo(() => {
+    const currentQuarterMonthNums = currentQuarterMonths.map(m => m.num);
+
+    const scored = followers.map(f => {
+      let monthScore = 0;
+      let monthInteractionsCount = 0;
+
+      if (selectedRankingMonth === 'all') {
+        // Sumatoria del Q activo seleccionado
+        f.history?.forEach(h => {
+          const mNum = getMonthNumFromDate(h.timestamp);
+          if (mNum && currentQuarterMonthNums.includes(mNum)) {
+            monthScore += (h.score || 0);
+            monthInteractionsCount += 1;
+          }
+        });
+        if (monthInteractionsCount === 0 && f.totalScore > 0 && f.lastInteractionDate) {
+          const mNum = getMonthNumFromDate(f.lastInteractionDate);
+          if (mNum && currentQuarterMonthNums.includes(mNum)) {
+            monthScore = f.totalScore;
+            monthInteractionsCount = 1;
+          }
+        }
+      } else {
+        // Mes concreto del trimestre seleccionado (e.g. '07' para Julio)
+        f.history?.forEach(h => {
+          const mNum = getMonthNumFromDate(h.timestamp);
+          if (mNum === selectedRankingMonth) {
+            monthScore += (h.score || 0);
+            monthInteractionsCount += 1;
+          }
+        });
+        if (monthInteractionsCount === 0 && f.totalScore > 0 && f.lastInteractionDate) {
+          const mNum = getMonthNumFromDate(f.lastInteractionDate);
+          if (mNum === selectedRankingMonth) {
+            monthScore = f.totalScore;
+            monthInteractionsCount = 1;
+          }
+        }
+      }
+
+      return {
+        ...f,
+        monthScore,
+        monthInteractionsCount
+      };
+    });
+
+    const activeList = scored.filter(f => f.monthScore > 0 || f.monthInteractionsCount > 0);
+    
+    // Si aún no hay interacciones con fechas en este Q para los contactos, mostrar top según totalScore
+    if (activeList.length === 0 && selectedRankingMonth === 'all' && followers.length > 0) {
+      return followers
+        .map(f => ({
+          ...f,
+          monthScore: f.totalScore,
+          monthInteractionsCount: f.history?.length || 1
+        }))
+        .sort((a, b) => b.monthScore - a.monthScore)
+        .slice(0, 10);
+    }
+
+    return activeList
+      .sort((a, b) => b.monthScore - a.monthScore)
+      .slice(0, 10);
+  }, [followers, selectedRankingMonth, currentQuarterMonths, activeQuarter]);
 
   // Custom interactions states
   const [customInteractions, setCustomInteractions] = useState<{id: string; label: string; points: number, icon?: string, color?: string}[]>(() => {
@@ -157,23 +281,64 @@ export const CommunityManagerModule: React.FC<CommunityManagerModuleProps> = ({
       result = result.filter(f => f.history?.some(i => i.type === filterByActionType));
     }
 
-    // 4. Sorting logic
+    // 4. Month Filter within the current Quarter (e.g. Q3: Julio, Agosto, Septiembre o Todo el Trimestre)
+    if (audienceMonthFilter === 'all') {
+      // Must have interaction within any of the months of this quarter
+      const allowedMonthNums = currentQuarterMonths.map(m => m.num);
+      result = result.filter(f => {
+        const matchesDate = (dateStr?: string) => {
+          if (!dateStr) return false;
+          // check if format contains month number, e.g. YYYY-MM-...
+          const match = dateStr.match(/^\d{4}-(\d{2})/);
+          if (match) return allowedMonthNums.includes(match[1]);
+          const d = new Date(dateStr);
+          if (isNaN(d.getTime())) return false;
+          const mStr = (d.getMonth() + 1).toString().padStart(2, '0');
+          return allowedMonthNums.includes(mStr);
+        };
+
+        if (matchesDate(f.lastInteractionDate)) return true;
+        return f.history?.some(h => matchesDate(h.timestamp));
+      });
+    } else {
+      // Specific single month selected (e.g. '07' for Julio)
+      result = result.filter(f => {
+        const matchesSpecificMonth = (dateStr?: string) => {
+          if (!dateStr) return false;
+          const match = dateStr.match(/^\d{4}-(\d{2})/);
+          if (match) return match[1] === audienceMonthFilter;
+          const d = new Date(dateStr);
+          if (isNaN(d.getTime())) return false;
+          const mStr = (d.getMonth() + 1).toString().padStart(2, '0');
+          return mStr === audienceMonthFilter;
+        };
+
+        if (matchesSpecificMonth(f.lastInteractionDate)) return true;
+        return f.history?.some(h => matchesSpecificMonth(h.timestamp));
+      });
+    }
+
+    // 5. Sorting logic
+    const parseDateMs = (dateStr?: string) => {
+      if (!dateStr) return 0;
+      const d = new Date(dateStr.includes('T') ? dateStr : dateStr + 'T12:00:00');
+      return isNaN(d.getTime()) ? 0 : d.getTime();
+    };
+
     if (sortBy === 'score_desc') {
       result.sort((a, b) => b.totalScore - a.totalScore);
     } else if (sortBy === 'score_asc') {
       result.sort((a, b) => a.totalScore - b.totalScore);
     } else if (sortBy === 'date') {
-      result.sort((a, b) => {
-        const tA = a.lastInteractionDate ? new Date(a.lastInteractionDate + 'T12:00:00').getTime() : 0;
-        const tB = b.lastInteractionDate ? new Date(b.lastInteractionDate + 'T12:00:00').getTime() : 0;
-        return tB - tA;
-      });
+      result.sort((a, b) => parseDateMs(b.lastInteractionDate) - parseDateMs(a.lastInteractionDate));
+    } else if (sortBy === 'date_asc') {
+      result.sort((a, b) => parseDateMs(a.lastInteractionDate) - parseDateMs(b.lastInteractionDate));
     } else if (sortBy === 'alphabetical') {
       result.sort((a, b) => a.username.localeCompare(b.username));
     }
 
     return result;
-  }, [followers, searchForUsername, filterScoreRange, filterByActionType, sortBy]);
+  }, [followers, searchForUsername, filterScoreRange, filterByActionType, audienceMonthFilter, currentQuarterMonths, sortBy]);
 
   // Handle single manual registration immediately
   const handleSingleRegisterSubmit = () => {
@@ -879,26 +1044,71 @@ export const CommunityManagerModule: React.FC<CommunityManagerModuleProps> = ({
                 >
                   <option value="score_desc">Mayor Puntaje Primero 🔽</option>
                   <option value="score_asc">Menor Puntaje Primero 🔼</option>
-                  <option value="date">Última Actividad 🕒</option>
+                  <option value="date">Última Actividad (Más Reciente) 🕒</option>
+                  <option value="date_asc">Última Actividad (Menor a Mayor Fecha) 🗓️</option>
                   <option value="alphabetical">Alfabético A-Z 🔠</option>
                 </select>
+              </div>
+            </div>
+
+            {/* SELECTOR DE MESES DEL TRIMESTRE ACTIVO */}
+            <div className="pt-3 border-t border-slate-200/60 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+              <div className="flex items-center gap-2">
+                <Calendar size={15} className="text-blue-600 shrink-0" />
+                <div>
+                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-800">
+                    Meses de {activeQuarter}:
+                  </span>
+                  <span className="text-[10px] font-bold text-slate-400 ml-1.5">
+                    {audienceMonthFilter === 'all' 
+                      ? `Mostrando todo ${activeQuarter} (${currentQuarterMonths.map(m => m.label).join(', ')})` 
+                      : `Filtrando por ${currentQuarterMonths.find(m => m.num === audienceMonthFilter)?.label}`}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 p-1 bg-white border border-slate-200 rounded-2xl shadow-xs">
+                <button
+                  onClick={() => setAudienceMonthFilter('all')}
+                  className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                    audienceMonthFilter === 'all' 
+                      ? 'bg-[#0F172A] text-white shadow-xs' 
+                      : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
+                  }`}
+                >
+                  Todo {activeQuarter} ✨
+                </button>
+                {currentQuarterMonths.map(m => (
+                  <button
+                    key={m.num}
+                    onClick={() => setAudienceMonthFilter(m.num)}
+                    className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                      audienceMonthFilter === m.num 
+                        ? 'bg-blue-600 text-white shadow-xs' 
+                        : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
               </div>
             </div>
 
             <div className="flex justify-between items-center text-[10px] text-slate-400 font-bold uppercase tracking-wider">
               <span>Coincidencias encontradas: <span className="text-slate-700 font-black">{formattedAudience.length} de {followers.length} perfiles</span></span>
               
-              {(searchForUsername || filterScoreRange !== 'all' || filterByActionType !== 'all') && (
+              {(searchForUsername || filterScoreRange !== 'all' || filterByActionType !== 'all' || audienceMonthFilter !== 'all') && (
                 <button
                   onClick={() => {
                     setSearchForUsername('');
                     setFilterScoreRange('all');
                     setFilterByActionType('all');
                     setSortBy('score_desc');
+                    setAudienceMonthFilter('all');
                   }}
-                  className="text-blue-500 hover:text-blue-600 underline font-black uppercase tracking-wider"
+                  className="text-blue-500 hover:text-blue-600 underline font-black uppercase tracking-wider cursor-pointer"
                 >
-                  Reajustar filtros
+                  Reajustar todos los filtros
                 </button>
               )}
             </div>
@@ -907,85 +1117,117 @@ export const CommunityManagerModule: React.FC<CommunityManagerModuleProps> = ({
 
         {/* VIEW 2A: RENDER TOP 10 RANKING LIST */}
         {rankingMode === 'ranking' && (
-          <div className="space-y-3">
-            <div className="text-[10px] text-slate-400 font-bold uppercase tracking-widest flex items-center gap-1.5">
-              <Star size={10} className="text-amber-500 animate-pulse" /> Tabla de Clasificación de Líderes en Cercanía (Top 10)
+          <div className="space-y-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 bg-slate-50 border border-slate-100 rounded-2xl">
+              <div className="flex items-center gap-2 text-xs text-slate-700 font-extrabold">
+                <Star size={14} className="text-amber-500 animate-pulse shrink-0" />
+                <span>Periodo del Ranking ({activeQuarter}):</span>
+              </div>
+              
+              <div className="flex flex-wrap items-center gap-1.5 p-1 bg-white border border-slate-200 rounded-2xl shadow-xs">
+                <button
+                  type="button"
+                  onClick={() => setSelectedRankingMonth('all')}
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${
+                    selectedRankingMonth === 'all'
+                      ? 'bg-[#0F172A] text-white shadow-xs'
+                      : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
+                  }`}
+                >
+                  Sumatoria {activeQuarter} ✨
+                </button>
+                {currentQuarterMonths.map((m) => (
+                  <button
+                    key={m.num}
+                    type="button"
+                    onClick={() => setSelectedRankingMonth(m.num)}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${
+                      selectedRankingMonth === m.num
+                        ? 'bg-blue-600 text-white shadow-xs'
+                        : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="text-[10px] text-slate-400 font-bold uppercase tracking-widest flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+              <span>Tabla de Clasificación de Líderes en Cercanía (Top 10)</span>
+              <span>Mostrando para: <strong className="text-slate-800 font-black">{formatRankingPeriodLabel(selectedRankingMonth)}</strong></span>
             </div>
             
             <div className="space-y-2.5 max-h-[500px] overflow-y-auto pr-1">
-              {followers
-                .slice()
-                .sort((a,b) => b.totalScore - a.totalScore)
-                .slice(0, 10)
-                .map((f, idx) => {
-                  const hasEngagement = f.totalScore >= 10;
-                  const hasSuperEngagement = f.totalScore >= 30;
-                  
-                  return (
-                    <div 
-                      key={f.id} 
-                      onClick={() => setSelectedProfile(f)}
-                      className="flex items-center justify-between p-4 bg-slate-50 hover:bg-slate-100 rounded-2xl border border-slate-100/50 hover:border-blue-200 transition-all cursor-pointer group hover:scale-[1.01]"
-                    >
-                      <div className="flex items-center gap-4">
-                        {/* High fidelity rank status indicators */}
-                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-black italic shadow-sm transition-transform group-hover:scale-105 ${
-                          idx === 0 ? 'bg-amber-400 text-white shadow-amber-100 ring-2 ring-amber-300' : 
-                          idx === 1 ? 'bg-slate-400 text-white shadow-slate-100' : 
-                          idx === 2 ? 'bg-orange-700 text-white shadow-orange-100' : 
-                          'bg-slate-100 text-slate-500 border border-slate-200'
-                        }`}>
-                          {idx + 1}
-                        </div>
-                        
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <p className="font-extrabold text-slate-900 text-sm">@{f.username}</p>
-                            
-                            {hasSuperEngagement ? (
-                              <span className="flex items-center text-red-500" title="Perfil Platino Máximo"><Flame size={14} className="animate-pulse" /></span>
-                            ) : hasEngagement ? (
-                              <span className="flex items-center text-amber-500" title="Perfil Intermedio"><Flame size={12} /></span>
-                            ) : null}
-                          </div>
-                          
-                          {f.lastInteractionDate ? (
-                            <p className="text-[10px] text-slate-400 font-bold mt-0.5 uppercase tracking-wider">Última acción: {new Date(f.lastInteractionDate + 'T12:00:00').toLocaleDateString()} {new Date(f.lastInteractionDate + 'T12:00:00').toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>
-                          ) : (
-                            <p className="text-[10px] text-slate-300 font-bold">Sin interacciones de audior</p>
-                          )}
-                        </div>
+              {rankedFollowersForMonth.map((f, idx) => {
+                const hasEngagement = f.monthScore >= 10;
+                const hasSuperEngagement = f.monthScore >= 30;
+                
+                return (
+                  <div 
+                    key={f.id} 
+                    onClick={() => setSelectedProfile(f)}
+                    className="flex items-center justify-between p-4 bg-slate-50 hover:bg-slate-100 rounded-2xl border border-slate-100/50 hover:border-blue-200 transition-all cursor-pointer group hover:scale-[1.01]"
+                  >
+                    <div className="flex items-center gap-4">
+                      {/* High fidelity rank status indicators */}
+                      <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-black italic shadow-sm transition-transform group-hover:scale-105 ${
+                        idx === 0 ? 'bg-amber-400 text-white shadow-amber-100 ring-2 ring-amber-300' : 
+                        idx === 1 ? 'bg-slate-400 text-white shadow-slate-100' : 
+                        idx === 2 ? 'bg-orange-700 text-white shadow-orange-100' : 
+                        'bg-slate-100 text-slate-500 border border-slate-200'
+                      }`}>
+                        {idx + 1}
                       </div>
-
-                      <div className="flex items-center gap-4 animate-fade-in">
-                        <div className="text-right">
-                          <div className="font-black text-blue-600 text-base">{f.totalScore} pts</div>
-                          <p className="text-[9.5px] font-black text-slate-400 uppercase tracking-widest">{f.history ? f.history.length : 0} registradas</p>
+                      
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <p className="font-extrabold text-slate-900 text-sm">@{f.username}</p>
+                          
+                          {hasSuperEngagement ? (
+                            <span className="flex items-center text-red-500" title="Perfil Platino Máximo"><Flame size={14} className="animate-pulse" /></span>
+                          ) : hasEngagement ? (
+                            <span className="flex items-center text-amber-500" title="Perfil Intermedio"><Flame size={12} /></span>
+                          ) : null}
                         </div>
                         
-                        <div className="flex gap-2">
-                          <div className="p-2 bg-white rounded-lg border border-slate-100 text-slate-400 group-hover:text-blue-500 group-hover:border-blue-100 transition-all shadow-sm">
-                            <Eye size={14} />
-                          </div>
-                          {onDeleteFollower && (
-                            <button 
-                              onClick={(e) => { e.stopPropagation(); onDeleteFollower(f.id); }}
-                              className="p-2 bg-white rounded-lg border border-slate-100 text-slate-400 hover:text-red-500 hover:border-red-100 hover:bg-red-50 transition-all shadow-sm cursor-pointer"
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          )}
-                        </div>
+                        <p className="text-[10px] text-slate-400 font-bold mt-0.5 uppercase tracking-wider">
+                          Interacciones {selectedRankingMonth === 'all' ? `en ${activeQuarter}` : 'en el mes'}: <strong className="text-slate-700 font-black">{f.monthInteractionsCount}</strong>
+                        </p>
                       </div>
                     </div>
-                  );
-                })}
 
-              {followers.length === 0 && (
+                    <div className="flex items-center gap-4 animate-fade-in">
+                      <div className="text-right">
+                        <div className="font-black text-blue-600 text-base">{f.monthScore} pts</div>
+                        <p className="text-[9.5px] font-black text-slate-400 uppercase tracking-widest">
+                          {selectedRankingMonth === 'all' ? `Puntaje ${activeQuarter}` : 'Puntaje Mensual'}
+                        </p>
+                      </div>
+                      
+                      <div className="flex gap-2">
+                        <div className="p-2 bg-white rounded-lg border border-slate-100 text-slate-400 group-hover:text-blue-500 group-hover:border-blue-100 transition-all shadow-sm">
+                          <Eye size={14} />
+                        </div>
+                        {onDeleteFollower && (
+                          <button 
+                            onClick={(e) => { e.stopPropagation(); onDeleteFollower(f.id); }}
+                            className="p-2 bg-white rounded-lg border border-slate-100 text-slate-400 hover:text-red-500 hover:border-red-100 hover:bg-red-50 transition-all shadow-sm cursor-pointer"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+
+              {rankedFollowersForMonth.length === 0 && (
                 <div className="text-center p-12 border-2 border-dashed border-slate-100 rounded-3xl">
                   <Users className="mx-auto text-slate-200 mb-3" size={32} />
-                  <p className="text-sm font-bold text-slate-600">No se encontraron seguidores registrados</p>
-                  <p className="text-[10px] text-slate-400 mt-1">Registra o importa una captura en el panel izquierdo</p>
+                  <p className="text-sm font-bold text-slate-600">No se encontraron interacciones para el periodo seleccionado</p>
+                  <p className="text-[10px] text-slate-400 mt-1">Prueba seleccionando la sumatoria de {activeQuarter} u otro mes</p>
                 </div>
               )}
             </div>

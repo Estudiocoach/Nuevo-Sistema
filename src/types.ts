@@ -370,7 +370,50 @@ export interface CustomRole {
   createdAt: string;
 }
 
-export type AppModule = 'admin' | 'calendar' | 'users' | 'crm' | 'editor' | 'youtube' | 'diseno' | 'publicador' | 'cliente' | 'stats' | 'properties' | 'tasks' | 'filmmaker' | 'help' | 'overview' | 'finance' | 'landing' | 'leads' | 'farming' | 'brand' | 'community_manager' | 'seguimiento_organico' | 'cercania' | 'objectivos' | 'appointments' | 'anuncios' | 'planificacion' | 'estadisticas_organico' | 'notifications' | 'pixel_guide' | 'prioridades';
+export type AppModule = 'admin' | 'calendar' | 'users' | 'crm' | 'editor' | 'youtube' | 'diseno' | 'publicador' | 'cliente' | 'stats' | 'properties' | 'tasks' | 'filmmaker' | 'help' | 'overview' | 'finance' | 'landing' | 'leads' | 'farming' | 'brand' | 'community_manager' | 'seguimiento_organico' | 'cercania' | 'objectivos' | 'appointments' | 'anuncios' | 'planificacion' | 'estadisticas_organico' | 'notifications' | 'pixel_guide' | 'prioridades' | 'chat_cliente';
+
+export interface ClientChatMessage {
+  id: string;
+  roomId: string;
+  clientId: string;
+  quarter: Quarter;
+  senderId: string;
+  senderName: string;
+  senderAvatar?: string;
+  senderRole?: UserRole;
+  text: string;
+  attachments?: {
+    id: string;
+    url: string;
+    name: string;
+    type: 'image' | 'file' | 'link' | 'video';
+  }[];
+  reactions?: Record<string, string[]>; // emoji -> array of userIds
+  createdAt: string;
+  replyToId?: string;
+  replyToPreview?: {
+    senderName: string;
+    text: string;
+  };
+}
+
+export interface ClientChatRoom {
+  id: string;
+  clientId: string;
+  quarter: Quarter;
+  name: string;
+  description?: string;
+  category?: 'General' | 'Estrategia' | 'Diseño' | 'Producción' | 'Revisión' | 'Feedback' | string;
+  icon?: string;
+  createdBy: string;
+  createdAt: string;
+  isPinned?: boolean;
+  isArchived?: boolean;
+  lastMessageText?: string;
+  lastMessageAt?: string;
+  lastMessageSender?: string;
+  unreadCount?: number;
+}
 
 export interface AppNotification {
   id: string;

@@ -47,8 +47,8 @@ export const OrganicFollowUpModule: React.FC<OrganicFollowUpModuleProps> = ({
 
   const monthsList = quarterMonths[activeQuarter];
 
-  // Navigation & Month parameters
-  const [selectedMonth, setSelectedMonth] = useState<string>(monthsList[0]);
+  // Navigation & Month parameters ('all' represents the entire quarter)
+  const [selectedMonth, setSelectedMonth] = useState<string>('all');
   const [activeWeekFilter, setActiveWeekFilter] = useState<'all' | number>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'converted' | 'not_converted'>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -73,9 +73,9 @@ export const OrganicFollowUpModule: React.FC<OrganicFollowUpModuleProps> = ({
   const [modalInteractionType, setModalInteractionType] = useState<InteractionType>('dm');
   const [viewMode, setViewMode] = useState<'list' | 'trash'>('list');
 
-// Select first month of the quarter when quarter changes
+// Select first month of the quarter or 'all' when quarter changes
   React.useEffect(() => {
-    setSelectedMonth(monthsList[0]);
+    setSelectedMonth('all');
     setLoadMonth(monthsList[0]);
     setBulkMonth(monthsList[0]);
   }, [activeQuarter]);
@@ -85,8 +85,9 @@ export const OrganicFollowUpModule: React.FC<OrganicFollowUpModuleProps> = ({
     return organicFollows.filter(o => monthsList.includes(o.month));
   }, [organicFollows, monthsList]);
 
-  // Current Month dataset
+  // Current Month/Quarter dataset: if selectedMonth is 'all', show all items in the quarter
   const currentMonthData = useMemo(() => {
+    if (selectedMonth === 'all') return quarterData;
     return quarterData.filter(o => o.month === selectedMonth);
   }, [quarterData, selectedMonth]);
 
@@ -492,6 +493,15 @@ export const OrganicFollowUpModule: React.FC<OrganicFollowUpModuleProps> = ({
 
         <div className="flex items-center gap-4 flex-wrap">
           <div className="flex bg-slate-100 p-1.5 rounded-2xl shadow-inner">
+            <button
+              onClick={() => {
+                setSelectedMonth('all');
+                setSelectedIds([]);
+              }}
+              className={`px-5 py-3 rounded-xl text-[11px] font-black uppercase tracking-widest transition-all cursor-pointer ${selectedMonth === 'all' ? 'bg-[#0F172A] text-white shadow-sm' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-200/50'}`}
+            >
+              Todo {activeQuarter} ✨
+            </button>
             {monthsList.map(m => (
               <button
                 key={m}
@@ -499,7 +509,7 @@ export const OrganicFollowUpModule: React.FC<OrganicFollowUpModuleProps> = ({
                   setSelectedMonth(m);
                   setSelectedIds([]);
                 }}
-                className={`px-6 py-3 rounded-xl text-[11px] font-black uppercase tracking-widest transition-all cursor-pointer ${selectedMonth === m ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-200/50'}`}
+                className={`px-5 py-3 rounded-xl text-[11px] font-black uppercase tracking-widest transition-all cursor-pointer ${selectedMonth === m ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-200/50'}`}
               >
                 {m.split(' ')[0]}
               </button>

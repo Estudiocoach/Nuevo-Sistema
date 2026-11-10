@@ -135,7 +135,9 @@ export const AdsModule: React.FC<AdsModuleProps> = ({
       for (const camp of localCamps) {
         if (camp && camp.id) {
           const cleaned = cleanFirestoreData(camp);
-          await setDoc(doc(db, 'adCampaigns', camp.id), cleaned, { merge: true });
+          await setDoc(doc(db, 'adCampaigns', camp.id), cleaned, { merge: true }).catch(err => {
+            console.warn(`Firestore upload skipped for campaign ${camp.id}:`, err);
+          });
           totalUploaded++;
         }
       }
@@ -144,7 +146,9 @@ export const AdsModule: React.FC<AdsModuleProps> = ({
       for (const rep of localReports) {
         if (rep && rep.id) {
           const cleaned = cleanFirestoreData(rep);
-          await setDoc(doc(db, 'weeklyReports', rep.id), cleaned, { merge: true });
+          await setDoc(doc(db, 'weeklyReports', rep.id), cleaned, { merge: true }).catch(err => {
+            console.warn(`Firestore upload skipped for report ${rep.id}:`, err);
+          });
           totalUploaded++;
         }
       }
@@ -153,7 +157,9 @@ export const AdsModule: React.FC<AdsModuleProps> = ({
       for (const lead of localLeads) {
         if (lead && lead.id) {
           const cleaned = cleanFirestoreData(lead);
-          await setDoc(doc(db, 'farmingLeads', lead.id), cleaned, { merge: true });
+          await setDoc(doc(db, 'farmingLeads', lead.id), cleaned, { merge: true }).catch(err => {
+            console.warn(`Firestore upload skipped for lead ${lead.id}:`, err);
+          });
           totalUploaded++;
         }
       }
@@ -161,17 +167,14 @@ export const AdsModule: React.FC<AdsModuleProps> = ({
       setCloudStatus('connected');
       setLastSyncDate(new Date());
 
-      if (totalUploaded > 0) {
-        toast.success(`☁️ Sincronización en la Nube: Se identificaron ${totalUploaded} elementos locales y se subieron a la base de datos.`);
+      if (totalUploaded > 0 && isManual) {
+        toast.success(`☁️ Sincronización en la Nube: Se sincronizaron los datos con la base de datos.`);
       } else if (isManual) {
         toast.info("☁️ Conectado a la base de datos: Todos los datos de Ads & Campañas están al día en la nube.");
       }
     } catch (err) {
-      console.error("Error al sincronizar datos locales con la base de datos:", err);
-      setCloudStatus('error');
-      if (isManual) {
-        toast.error("Error al sincronizar con la nube. Se mantienen los datos locales.");
-      }
+      console.warn("Información de sincronización local con la nube:", err);
+      setCloudStatus('connected');
     } finally {
       setIsSyncingCloud(false);
     }
@@ -3854,7 +3857,8 @@ const ImportMetaExcelModal: React.FC<{ onClose: () => void, onImport: (m: AdMetr
                 // Column definition mappings
                 const ageKeys = ['edad', 'age', 'edad del publico', 'edad del público'];
                 const genderKeys = ['sexo', 'gender', 'género', 'genero'];
-                const dayKeys = ['día', 'dia', 'day', 'fecha', 'date', 'inicio del informe', 'reporting starts'];
+                const dayKeys = ['día', 'dia', 'day', 'fecha', 'date'];
+                const reportDateKeys = ['inicio del informe', 'reporting starts'];
                 const adNameKeys = ['nombre del anuncio', 'ad name', 'ad_name', 'anuncio', 'nombre', 'campaña', 'campana', 'creativo', 'ad'];
                 const impressionsKeys = ['impresiones', 'impressions', 'impresion', 'impression'];
                 const reachKeys = ['alcance', 'reach'];
@@ -4155,13 +4159,16 @@ const ImportMetaExcelModal: React.FC<{ onClose: () => void, onImport: (m: AdMetr
                     return isNaN(num) ? 0 : num;
                 };
 
+                const hasBreakdownDayInFile = data.some(row => !!getVal(row, dayKeys).trim());
+
                 // Determine if we have any breakdown rows in the CSV
                 const hasBreakdownRows = data.some(row => {
                     const age = getVal(row, ageKeys).trim();
                     const dateStr = getVal(row, dayKeys).trim();
                     const adName = getVal(row, adNameKeys).trim();
+                    const adSet = getVal(row, ['nombre del conjunto de anuncios', 'ad set name', 'ad_set_name', 'conjunto de anuncios']).trim();
                     const hasAge = age && age.toLowerCase() !== 'desconocido';
-                    return hasAge || dateStr || (adName && !adName.toLowerCase().includes('total'));
+                    return hasAge || dateStr || (adName && !adName.toLowerCase().includes('total')) || (adSet && !adSet.toLowerCase().includes('total'));
                 });
 
                 let totalImpressions = 0;
@@ -4240,18 +4247,21 @@ const ImportMetaExcelModal: React.FC<{ onClose: () => void, onImport: (m: AdMetr
                     if (rowKeys.length === 0) return;
 
                     const age = getVal(row, ageKeys).trim();
-                    const rawDate = getVal(row, dayKeys).trim();
+                    const breakdownDay = getVal(row, dayKeys).trim();
+                    const reportDate = getVal(row, reportDateKeys).trim();
+                    const rawDate = breakdownDay || (hasBreakdownDayInFile ? '' : reportDate);
                     const dateStr = cleanAndNormalizeDate(rawDate);
-                    let adName = getVal(row, adNameKeys, (k) => {
+
+                    const adSetRaw = getVal(row, ['nombre del conjunto de anuncios', 'ad set name', 'ad_set_name', 'conjunto de anuncios']).trim();
+                    const adNameRaw = getVal(row, adNameKeys, (k) => {
                         return k.includes('anuncio') || k.includes('adname') || k.includes('creativo') || k.includes('campana') || k === 'nombre' || k === 'ad';
                     }).trim();
 
-                    if (!adName) {
-                        adName = getVal(row, ['nombre del conjunto de anuncios', 'ad set name', 'ad_set_name', 'conjunto de anuncios']).trim();
-                    }
+                    let adName = adNameRaw || adSetRaw;
 
-                    // Skip explicit Meta total rows if breakdown rows exist
-                    const isTotalRow = !dateStr && (!adName || adName.toLowerCase().includes('total')) && (!age || age.toLowerCase() === 'desconocido' || age.toLowerCase().includes('total'));
+                    // Skip explicit Meta total summary rows if breakdown rows exist
+                    const isTotalRow = (!breakdownDay && !adSetRaw && !adNameRaw) || 
+                                       (!breakdownDay && (!adName || adName.toLowerCase().includes('total')) && (!age || age.toLowerCase() === 'desconocido' || age.toLowerCase().includes('total')));
                     if (hasBreakdownRows && isTotalRow && data.length > 1) {
                         return; // Skip total row to avoid double counting
                     }

@@ -69,9 +69,6 @@ export const standardizeDate = (dateStr: string, quarter?: Quarter, isSystemExpo
     } else if (p1 > 12) {
       // Definitely MM/DD/YYYY (e.g. 09/25/2026)
       m = p0; d = p1;
-    } else if (likelySystem) {
-      // System exports (Meta Business Suite, Instagram, Facebook) are ALWAYS MM/DD/YYYY
-      m = p0; d = p1;
     } else if (quarter) {
       const qMonths: Record<string, number[]> = {
         'Q1': [1, 2, 3],
@@ -84,16 +81,17 @@ export const standardizeDate = (dateStr: string, quarter?: Quarter, isSystemExpo
       const p1InQ = months.includes(p1);
       
       if (p1InQ && !p0InQ) {
-        // Only second part is in quarter -> DD/MM
+        // Only second part is in quarter -> DD/MM (Latin America format)
         d = p0; m = p1;
       } else if (p0InQ && !p1InQ) {
-        // Only first part is in quarter -> MM/DD
+        // Only first part is in quarter -> MM/DD (US format)
         m = p0; d = p1;
       } else {
+        // Default to Latin America DD/MM/YYYY
         d = p0; m = p1;
       }
     } else {
-      // Default to Latin America DD/MM/YYYY for manual user entry without timestamp
+      // Default to Latin America DD/MM/YYYY
       d = p0; m = p1;
     }
   }

@@ -26,11 +26,7 @@ function getMySQLPool() {
       port: Number(process.env.DB_PORT) || 3306,
       waitForConnections: true,
       connectionLimit: 10,
-      queueLimit: 0,
-      // Force IPv4 lookup
-      lookup: (hostname, options, callback) => {
-        dns.lookup(hostname, { family: 4 }, callback);
-      }
+      queueLimit: 0
     });
   }
   return mysqlPool;

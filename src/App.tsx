@@ -331,7 +331,6 @@ import { AdsModule } from './components/AdsModule';
 import { FarmingModule } from './components/FarmingModule';
 import { BrandModule } from './components/BrandModule';
 import { MetaPixelGuideModule } from './components/MetaPixelGuideModule';
-import ObjectivesModule from './components/ObjectivesModule';
 import { TaskModule } from './components/TaskModule';
 import { ContentModal } from './components/ContentModal';
 import { ContentPlanningModule } from './components/ContentPlanningModule';
@@ -784,15 +783,15 @@ export default function App() {
   });
   
   const DEFAULT_ROLE_PERMISSIONS: Record<UserRole, AppModule[]> = {
-    admin: ['admin', 'calendar', 'users', 'crm', 'editor', 'youtube', 'diseno', 'publicador', 'cliente', 'stats', 'properties', 'tasks', 'filmmaker', 'help', 'overview', 'prioridades', 'finance', 'landing', 'leads', 'farming', 'brand', 'community_manager', 'seguimiento_organico', 'objectivos', 'estadisticas_organico', 'notifications', 'pixel_guide'],
-    editor: ['calendar', 'editor', 'youtube', 'properties', 'tasks', 'filmmaker', 'help', 'overview', 'prioridades', 'crm', 'brand', 'objectivos', 'farming', 'notifications'],
-    designer: ['calendar', 'diseno', 'properties', 'tasks', 'help', 'overview', 'prioridades', 'crm', 'brand', 'objectivos', 'notifications'],
-    cm: ['calendar', 'publicador', 'stats', 'tasks', 'properties', 'help', 'overview', 'prioridades', 'crm', 'landing', 'brand', 'community_manager', 'seguimiento_organico', 'objectivos', 'estadisticas_organico', 'farming', 'notifications'],
-    client: ['calendar', 'cliente', 'stats', 'tasks', 'properties', 'help', 'overview', 'prioridades', 'landing', 'leads', 'farming', 'brand', 'objectivos', 'notifications'],
-    filmmaker: ['calendar', 'filmmaker', 'tasks', 'properties', 'help', 'overview', 'prioridades', 'crm', 'objectivos', 'notifications'],
-    director: ['calendar', 'tasks', 'publicador', 'cliente', 'stats', 'overview', 'prioridades', 'help', 'crm', 'finance', 'landing', 'leads', 'farming', 'brand', 'community_manager', 'seguimiento_organico', 'objectivos', 'estadisticas_organico', 'notifications', 'pixel_guide'],
-    asistente: ['calendar', 'tasks', 'overview', 'prioridades', 'help', 'crm', 'properties', 'leads', 'farming', 'objectivos', 'notifications'],
-    administrativo: ['admin', 'calendar', 'tasks', 'overview', 'prioridades', 'help', 'crm', 'finance', 'properties', 'users', 'farming', 'objectivos', 'notifications']
+    admin: ['overview', 'prioridades', 'calendar', 'tasks', 'properties', 'anuncios', 'farming', 'seguimiento_organico', 'estadisticas_organico', 'community_manager', 'editor', 'youtube', 'filmmaker', 'diseno', 'publicador', 'cliente', 'chat_cliente', 'planificacion', 'cercania', 'landing', 'leads', 'brand', 'pixel_guide', 'finance', 'users', 'admin', 'stats', 'help', 'notifications'],
+    editor: ['overview', 'prioridades', 'calendar', 'tasks', 'properties', 'editor', 'youtube', 'filmmaker', 'planificacion', 'farming', 'brand', 'notifications', 'help'],
+    designer: ['overview', 'prioridades', 'calendar', 'tasks', 'properties', 'diseno', 'brand', 'notifications', 'help'],
+    cm: ['overview', 'prioridades', 'calendar', 'tasks', 'properties', 'publicador', 'community_manager', 'seguimiento_organico', 'estadisticas_organico', 'chat_cliente', 'planificacion', 'cercania', 'stats', 'brand', 'notifications', 'help'],
+    client: ['overview', 'prioridades', 'calendar', 'tasks', 'properties', 'cliente', 'chat_cliente', 'stats', 'notifications', 'help'],
+    filmmaker: ['overview', 'prioridades', 'calendar', 'tasks', 'properties', 'filmmaker', 'planificacion', 'notifications', 'help'],
+    director: ['overview', 'prioridades', 'calendar', 'tasks', 'properties', 'anuncios', 'farming', 'seguimiento_organico', 'estadisticas_organico', 'community_manager', 'editor', 'youtube', 'filmmaker', 'diseno', 'publicador', 'cliente', 'chat_cliente', 'planificacion', 'cercania', 'landing', 'leads', 'brand', 'pixel_guide', 'finance', 'stats', 'notifications', 'help'],
+    asistente: ['overview', 'prioridades', 'calendar', 'tasks', 'properties', 'leads', 'farming', 'planificacion', 'notifications', 'help'],
+    administrativo: ['overview', 'prioridades', 'calendar', 'tasks', 'properties', 'finance', 'users', 'admin', 'farming', 'notifications', 'help']
   };
 
   const [rolePermissions, setRolePermissions] = useState<Record<UserRole, AppModule[]>>(DEFAULT_ROLE_PERMISSIONS);
@@ -1070,7 +1069,7 @@ export default function App() {
   useEffect(() => {
     // If current tab is not allowed, switch to first allowed tab
     if (!isModuleAllowed(activeTab)) {
-        let firstChoices: AppModule[] = ['admin', 'calendar', 'users', 'crm', 'editor', 'diseno', 'publicador', 'cliente', 'stats', 'properties'];
+        let firstChoices: AppModule[] = ['admin', 'calendar', 'users', 'editor', 'diseno', 'publicador', 'cliente', 'stats', 'properties'];
         if (currentUser.role === 'client') {
            firstChoices = ['cliente', 'landing', 'properties', 'stats', 'calendar', 'overview', 'help'];
         }
@@ -3876,9 +3875,11 @@ export default function App() {
     if (!isSelectingQuickAccess) return null;
     
     const availableModules: AppModule[] = [
-      'calendar', 'tasks', 'stats', 'filmmaker', 'editor', 'youtube', 'diseno', 
-      'publicador', 'community_manager', 'cercania', 'seguimiento_organico', 
-      'landing', 'leads', 'crm', 'cliente', 'brand', 'properties', 'users', 'finance', 'admin'
+      'overview', 'prioridades', 'calendar', 'tasks', 'properties', 'anuncios',
+      'farming', 'seguimiento_organico', 'estadisticas_organico', 'community_manager',
+      'editor', 'youtube', 'filmmaker', 'diseno', 'publicador', 'cliente',
+      'chat_cliente', 'planificacion', 'cercania', 'landing', 'leads', 'brand',
+      'pixel_guide', 'finance', 'users', 'admin', 'stats', 'help'
     ].filter(m => isModuleAllowed(m as AppModule)) as AppModule[];
 
     return (
@@ -4699,7 +4700,6 @@ export default function App() {
       case 'chat_cliente': return { label: 'Chat del Cliente', icon: <MessageSquare size={18} /> };
       case 'brand': return { label: 'ADN de Marca', icon: <Fingerprint size={18} /> };
       case 'properties': return { label: 'Cartera Activa', icon: <Presentation size={18} /> };
-      case 'objectivos': return { label: 'Objetivos', icon: <Target size={18} /> };
       case 'prioridades': return { label: 'Prioridades', icon: <Zap size={20} /> };
       case 'admin': return { label: 'Administración', icon: <LayoutDashboard size={20} /> };
       case 'finance': return { label: 'Contable', icon: <DollarSign size={20} /> };
@@ -4803,13 +4803,12 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
           )}
         </div>
 
-       {(isModuleAllowed('prioridades') || isModuleAllowed('objectivos') || isModuleAllowed('calendar') || isModuleAllowed('tasks') || isModuleAllowed('stats') || isModuleAllowed('notifications')) && (
+       {(isModuleAllowed('prioridades') || isModuleAllowed('calendar') || isModuleAllowed('tasks') || isModuleAllowed('stats') || isModuleAllowed('notifications')) && (
       <div className="mb-10 pt-2">
           <label className="text-[9px] font-black text-slate-400 uppercase mb-4 block tracking-[0.3em] italic pl-3 opacity-50">Tu espacio</label>
           <div className="space-y-1">
             <NavItem icon={<Activity size={20} />} label="Tu Espacio" active={activeTab === 'overview'} onClick={() => { setActiveTab('overview'); setIsMobileMenuOpen(false); }} />
             {isModuleAllowed('prioridades') && <NavItem icon={<Zap size={20} />} label="Prioridades" active={activeTab === 'prioridades'} onClick={() => { setActiveTab('prioridades'); setIsMobileMenuOpen(false); }} />}
-            {isModuleAllowed('objectivos') && <NavItem icon={<Target size={20} />} label="Objetivos" active={activeTab === 'objectivos'} onClick={() => { setActiveTab('objectivos'); setIsMobileMenuOpen(false); }} />}
             {isModuleAllowed('calendar') && <NavItem icon={<Calendar size={20} />} label="Calendario" active={activeTab === 'calendar'} onClick={() => { setActiveTab('calendar'); setIsMobileMenuOpen(false); }} />}
             {isModuleAllowed('tasks') && <NavItem icon={<ClipboardCheck size={20} />} label="To do List" active={activeTab === 'tasks'} onClick={() => { setActiveTab('tasks'); setIsMobileMenuOpen(false); }} />}
             {isModuleAllowed('stats') && <NavItem icon={<TrendingUp size={18} />} label={`Reporte ${activeQuarter}`} active={activeTab === 'stats'} onClick={() => { setActiveTab('stats'); setIsMobileMenuOpen(false); }} />}
@@ -9272,19 +9271,6 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                   activeQuarter={activeQuarter}
                 />
               </motion.div>
-            )}
-
-            {activeTab === 'objectivos' && (
-              <ObjectivesModule 
-                allCampaigns={(allCampaigns.length > 0 ? allCampaigns : campaigns).filter(c => isMatchCurrentClient(c.clientId))}
-                tasks={tasks.filter(t => isMatchCurrentClient(t.clientId))}
-                contacts={allContacts.filter(c => isMatchCurrentClient(c.clientId))}
-                organicFollows={allOrganicFollows.filter(o => isMatchCurrentClient(o.clientId))}
-                interactions={(allFollowers || []).filter(f => isMatchCurrentClient(f.clientId)).flatMap(f => f?.history || [])}
-                properties={properties.filter(p => isMatchCurrentClient(p.clientId))}
-                activeQuarter={activeQuarter}
-                activeClientId={activeClientId}
-              />
             )}
 
             {activeTab === 'notifications' && (

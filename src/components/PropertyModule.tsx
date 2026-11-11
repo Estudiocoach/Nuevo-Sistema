@@ -811,7 +811,9 @@ const PropertyDetailSheet: React.FC<{
   currentUser?: User;
   onCreateContent?: (propertyId: string, title: string, format: ContentFormat) => void;
 }> = ({ property, contacts = [], onBack, onUpdate, onViewContact, allContents, onContentClick, isModalMode, onCloseModal, currentUser, onCreateContent }) => {
-  const [activeSubTab, setActiveSubTab] = useState<'diagnostico' | 'rendimiento' | 'historial' | 'docs' | 'clientes'>('diagnostico');
+  const [activeSubTab, setActiveSubTab] = useState<'diagnostico' | 'rendimiento'>('diagnostico');
+  const [isReportModalOpen, setIsReportModalOpen] = useState(false);
+  const [selectedReportMonth, setSelectedReportMonth] = useState<string>('');
   const [isMktActionsExpanded, setIsMktActionsExpanded] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [newLog, setNewLog] = useState('');
@@ -1616,9 +1618,7 @@ const PropertyDetailSheet: React.FC<{
           <div className="px-6 md:px-14 sticky top-0 bg-[#F8FAFC] z-20 pt-8 pb-4">
             <div className="flex overflow-x-auto gap-2 p-2 bg-white rounded-3xl border border-slate-200 w-fit no-scrollbar shadow-xl shadow-slate-200/50">
               <TabItem label="Plan Estratégico" active={activeSubTab === 'diagnostico'} onClick={() => setActiveSubTab('diagnostico')} icon={<ClipboardList size={18} />} />
-              <TabItem label="Bitácora" active={activeSubTab === 'historial'} onClick={() => setActiveSubTab('historial')} icon={<FileText size={18} />} />
               <TabItem label="Dashboard Venta" active={activeSubTab === 'rendimiento'} onClick={() => setActiveSubTab('rendimiento')} icon={<TrendingUp size={18} />} />
-              <TabItem label="Clientes" active={activeSubTab === 'clientes'} onClick={() => setActiveSubTab('clientes')} icon={<Users size={18} />} />
             </div>
           </div>
 
@@ -1871,11 +1871,12 @@ const PropertyDetailSheet: React.FC<{
                 </div>
                 <div className="flex items-center gap-3">
                   <button 
-                    onClick={handleExportPDF}
-                    className="p-3 bg-white border border-[#E2E8F0] text-[#64748B] rounded-2xl hover:bg-blue-50 hover:text-blue-600 transition-all shadow-sm"
+                    onClick={() => setIsReportModalOpen(true)}
+                    className="p-3 bg-white border border-[#E2E8F0] text-[#64748B] rounded-2xl hover:bg-blue-50 hover:text-blue-600 transition-all shadow-sm flex items-center gap-2 text-xs font-black uppercase"
                     title="Exportar Reporte PDF"
                   >
-                    <Download size={20} />
+                    <Download size={18} />
+                    <span>Reportes</span>
                   </button>
                   <button 
                     onClick={() => {
@@ -2741,6 +2742,87 @@ const PropertyDetailSheet: React.FC<{
       )}
     </AnimatePresence>
 
+    {isReportModalOpen && (
+      <div className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm" onClick={() => setIsReportModalOpen(false)}>
+        <motion.div 
+          initial={{ opacity: 0, scale: 0.95, y: 20 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          exit={{ opacity: 0, scale: 0.95, y: 20 }}
+          className="bg-white rounded-[40px] p-8 max-w-lg w-full shadow-2xl"
+          onClick={e => e.stopPropagation()}
+        >
+          <div className="flex items-center justify-between mb-6">
+            <div>
+              <h3 className="text-xl font-black text-[#0F172A] italic uppercase tracking-tighter">Generar Reporte de Venta</h3>
+              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1">Métricas de Dashboard de Venta por Canal</p>
+            </div>
+            <button onClick={() => setIsReportModalOpen(false)} className="p-2.5 bg-slate-100 rounded-2xl text-slate-500 hover:bg-slate-200 transition-all"><XIcon size={20} /></button>
+          </div>
+
+          <div className="space-y-6">
+            {/* Reporte Mensual Box */}
+            <div className="p-6 bg-slate-50 border-2 border-slate-200 rounded-3xl space-y-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-blue-600 text-white flex items-center justify-center font-bold shrink-0">
+                  <Calendar size={20} />
+                </div>
+                <div>
+                  <h4 className="font-black text-[#0F172A] uppercase italic text-sm">1. Reporte Mensual</h4>
+                  <p className="text-[10px] text-slate-500 font-bold">Muestra los números del mes seleccionado por canal.</p>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <label className="block text-[10px] font-black text-[#64748B] uppercase tracking-widest">Seleccionar Mes del Trimestre</label>
+                <select 
+                  value={selectedReportMonth || (property.metrics[0]?.month || '')}
+                  onChange={(e) => setSelectedReportMonth(e.target.value)}
+                  className="w-full bg-white border-2 border-slate-200 rounded-2xl px-4 py-3 font-bold text-[#0F172A] outline-none text-xs cursor-pointer"
+                >
+                  {Array.from(new Set(property.metrics.map(m => m.month))).map(m => (
+                    <option key={m} value={m}>{m}</option>
+                  ))}
+                  {property.metrics.length === 0 && <option value="">Sin meses registrados</option>}
+                </select>
+              </div>
+
+              <button 
+                onClick={() => {
+                  const m = selectedReportMonth || property.metrics[0]?.month;
+                  if (m) handleExportMonthlyPDF(m);
+                  else toast.error('No hay métricas registradas en este mes');
+                }}
+                disabled={property.metrics.length === 0}
+                className="w-full py-3.5 bg-blue-600 text-white rounded-2xl font-black text-[10px] uppercase tracking-widest hover:bg-blue-700 transition-all shadow-md shadow-blue-200 disabled:opacity-50 cursor-pointer"
+              >
+                Descargar Reporte Mensual (PDF)
+              </button>
+            </div>
+
+            {/* Reporte General Box */}
+            <div className="p-6 bg-slate-900 text-white rounded-3xl space-y-4 shadow-xl">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-white/10 text-blue-400 flex items-center justify-center font-bold shrink-0">
+                  <TrendingUp size={20} />
+                </div>
+                <div>
+                  <h4 className="font-black text-white uppercase italic text-sm">2. Reporte General</h4>
+                  <p className="text-[10px] text-slate-400 font-bold">Muestra cada mes y el total acumulado generado por canal.</p>
+                </div>
+              </div>
+
+              <button 
+                onClick={handleExportGeneralPDF}
+                className="w-full py-3.5 bg-white text-[#0F172A] rounded-2xl font-black text-[10px] uppercase tracking-widest hover:bg-slate-100 transition-all shadow-md cursor-pointer"
+              >
+                Descargar Reporte General (PDF)
+              </button>
+            </div>
+          </div>
+        </motion.div>
+      </div>
+    )}
+
     {isCalendarModalOpen && (
       <ScheduleShootingModal 
         property={property} 
@@ -2815,7 +2897,7 @@ const MetricModalContent: React.FC<{
             value={month}
             onChange={(e) => setMonth(e.target.value)}
             onClick={(e) => (e.target as any).showPicker?.()}
-            className="w-full bg-[#F8FAFC] border-2 border-[#F1F5F9] rounded-2xl px-5 py-4 font-bold outline-none focus:border-blue-200 cursor-pointer" 
+            className="w-full bg-[#F8FAFC] border-2 border-[#F1F5F9] rounded-2xl px-5 py-4 font-black text-[#0F172A] outline-none focus:border-blue-500 focus:bg-white cursor-pointer" 
           />
         </div>
         <div className="space-y-3">
@@ -2823,14 +2905,14 @@ const MetricModalContent: React.FC<{
           <select 
             value={platform}
             onChange={(e) => setPlatform(e.target.value as Platform)}
-            className="w-full bg-[#F8FAFC] border-2 border-[#F1F5F9] rounded-2xl px-5 py-4 font-bold outline-none appearance-none"
+            className="w-full bg-[#F8FAFC] border-2 border-[#F1F5F9] rounded-2xl px-5 py-4 font-black text-[#0F172A] outline-none appearance-none focus:border-blue-500 focus:bg-white cursor-pointer"
           >
-            <option value="General">General (Omnicanal)</option>
-            <option value="TikTok">TikTok</option>
-            <option value="Instagram">Instagram</option>
-            <option value="Marketplace">Marketplace</option>
-            <option value="Anuncios">Anuncios</option>
-            <option value="Facebook">Facebook</option>
+            <option value="General" className="bg-white text-[#0F172A]">General (Omnicanal)</option>
+            <option value="TikTok" className="bg-white text-[#0F172A]">TikTok</option>
+            <option value="Instagram" className="bg-white text-[#0F172A]">Instagram</option>
+            <option value="Marketplace" className="bg-white text-[#0F172A]">Marketplace</option>
+            <option value="Anuncios" className="bg-white text-[#0F172A]">Anuncios</option>
+            <option value="Facebook" className="bg-white text-[#0F172A]">Facebook</option>
           </select>
         </div>
       </div>
@@ -2851,7 +2933,7 @@ const MetricModalContent: React.FC<{
               type="number" 
               value={m.val}
               onChange={(e) => m.set(Number(e.target.value))}
-              className="w-full bg-[#F8FAFC] border-2 border-[#F1F5F9] rounded-2xl px-5 py-4 font-black italic text-lg outline-none focus:border-blue-200" 
+              className="w-full bg-[#F8FAFC] border-2 border-[#F1F5F9] rounded-2xl px-5 py-4 font-black italic text-lg text-[#0F172A] outline-none focus:border-blue-500 focus:bg-white" 
             />
           </div>
         ))}

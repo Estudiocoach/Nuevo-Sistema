@@ -862,6 +862,9 @@ export default function App() {
   const [isLoginPage, setIsLoginPage] = useState(window.location.pathname === '/login');
   
   const [financeSubTab, setFinanceSubTab] = useState('dashboard');
+  const [financeUnlocked, setFinanceUnlocked] = useState<boolean>(() => sessionStorage.getItem('finance_unlocked') === 'true');
+  const [financePasscode, setFinancePasscode] = useState('');
+  const [financePasscodeError, setFinancePasscodeError] = useState(false);
   
   const [aiInput, setAiInput] = useState('');
   const [aiOutput, setAiOutput] = useState('');
@@ -4762,8 +4765,6 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                 <option value="prioridades">Prioridades</option>
                 <option value="calendar">Calendario</option>
                 <option value="tasks">To do List</option>
-                <option value="crm">CRM de Relaciones</option>
-                <option value="appointments">Citas y Agenda</option>
                 <option value="properties">Cartera Activa</option>
                 <option value="finance">Módulo Contable</option>
                 <option value="agency-web">Web Agencia</option>
@@ -4851,7 +4852,7 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
       </div>
       )}
       
-      {(isModuleAllowed('landing') || isModuleAllowed('leads') || isModuleAllowed('farming') || isModuleAllowed('crm')) && (
+      {(isModuleAllowed('landing') || isModuleAllowed('leads') || isModuleAllowed('farming')) && (
       <div className="mb-10 pt-2">
           <label className="text-[9px] font-black text-slate-400 uppercase mb-4 block tracking-[0.3em] italic pl-3 opacity-50">Captación y Relaciones</label>
           <div className="space-y-1">
@@ -4860,8 +4861,6 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
               {isModuleAllowed('farming') && <NavItem icon={<Sprout size={18} />} label="Farming" active={activeTab === 'farming'} onClick={() => { setActiveTab('farming'); setIsMobileMenuOpen(false); }} />}
               {isModuleAllowed('pixel_guide') && <NavItem icon={<Globe size={18} />} label="Guía Pixel & Reseñas" active={activeTab === 'pixel_guide'} onClick={() => { setActiveTab('pixel_guide'); setIsMobileMenuOpen(false); }} />}
               {isModuleAllowed('anuncios') && <NavItem icon={<Megaphone size={18} />} label="Ads & Campañas" active={activeTab === 'anuncios'} onClick={() => { setActiveTab('anuncios'); setIsMobileMenuOpen(false); }} />}
-              {isModuleAllowed('crm') && <NavItem icon={<Handshake size={20} />} label="CRM de Relaciones" active={activeTab === 'crm'} onClick={() => { setActiveTab('crm'); setCrmInitialContactId(null); setIsMobileMenuOpen(false); }} />}
-              {isModuleAllowed('appointments') && <NavItem icon={<CalendarDays size={20} />} label="Citas y Agenda" active={activeTab === 'appointments'} onClick={() => { setActiveTab('appointments'); setIsMobileMenuOpen(false); }} />}
           </div>
       </div>
       )}
@@ -7411,30 +7410,113 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
               />
             )}
 
-            {activeTab === 'finance' && (
-              <FinanceModule 
-                clients={allClients}
-                users={allUsers}
-                services={allServices}
-                agreements={allAgreements}
-                outputs={allOutputs}
-                payouts={allPayouts}
-                elementValues={allElementValues}
-                campaigns={allCampaigns}
-                activeQuarter={activeQuarter}
-                selectedClientId={activeClientId}
-                onAddService={handleAddService}
-                onUpdateService={handleUpdateService}
-                onDeleteService={handleDeleteService}
-                onAddElementValue={handleAddElementValue}
-                onAddAgreement={handleAddAgreement}
-                onUpdateAgreement={handleUpdateAgreement}
-                onUpdateOutput={handleUpdateOutput}
-                onUpdateElement={handleUpdateElement}
-                onDeleteElement={handleDeleteElementValue}
-                onApprovePayout={handleApprovePayout}
-                onTabChange={(tab: "resumen" | "equipo" | "clientes") => setFinanceSubTab(tab)}
-              />
+            {activeTab === 'finance' && !financeUnlocked && (
+              <div className="flex flex-col items-center justify-center min-h-[60vh] p-6">
+                <motion.div 
+                  initial={{ opacity: 0, scale: 0.95, y: 20 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  className="bg-[#0F172A] text-white p-10 rounded-[40px] shadow-2xl max-w-md w-full text-center border border-slate-800 space-y-6 relative overflow-hidden"
+                >
+                  <div className="w-20 h-20 bg-blue-600/20 text-blue-400 border border-blue-500/30 rounded-3xl mx-auto flex items-center justify-center shadow-lg">
+                    <ShieldCheck size={40} />
+                  </div>
+
+                  <div>
+                    <span className="text-[9px] font-black uppercase tracking-[0.3em] text-blue-400 bg-blue-500/10 px-3.5 py-1 rounded-full border border-blue-500/20">
+                      ACCESO PROTEGIDO
+                    </span>
+                    <h3 className="text-2xl font-black italic uppercase tracking-tight mt-3">Módulo Contable</h3>
+                    <p className="text-xs text-slate-400 mt-2 font-medium leading-relaxed">
+                      Ingresa el código de seguridad de 8 dígitos para acceder a la gestión contable y financiera.
+                    </p>
+                  </div>
+
+                  <form 
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (financePasscode.trim() === '25112605') {
+                        setFinanceUnlocked(true);
+                        sessionStorage.setItem('finance_unlocked', 'true');
+                        setFinancePasscodeError(false);
+                        setFinancePasscode('');
+                        toast.success('Acceso contable concedido');
+                      } else {
+                        setFinancePasscodeError(true);
+                        toast.error('Código de acceso incorrecto');
+                      }
+                    }}
+                    className="space-y-4 pt-2"
+                  >
+                    <div className="relative">
+                      <input 
+                        type="password"
+                        maxLength={8}
+                        value={financePasscode}
+                        onChange={(e) => {
+                          setFinancePasscode(e.target.value);
+                          if (financePasscodeError) setFinancePasscodeError(false);
+                        }}
+                        placeholder="••••••••"
+                        className={`w-full bg-slate-900 border-2 rounded-2xl px-5 py-4 text-center font-mono font-bold text-2xl tracking-[0.4em] text-white outline-none transition-all placeholder:text-slate-600 ${
+                          financePasscodeError ? 'border-red-500 ring-4 ring-red-500/20' : 'border-slate-800 focus:border-blue-500'
+                        }`}
+                        autoFocus
+                      />
+                    </div>
+
+                    {financePasscodeError && (
+                      <p className="text-xs text-red-400 font-bold uppercase tracking-wider">Código de acceso incorrecto</p>
+                    )}
+
+                    <button 
+                      type="submit"
+                      className="w-full py-4 bg-blue-600 hover:bg-blue-500 text-white font-black text-xs uppercase tracking-[0.2em] rounded-2xl transition-all shadow-lg shadow-blue-600/30 italic cursor-pointer"
+                    >
+                      Verificar Código
+                    </button>
+                  </form>
+                </motion.div>
+              </div>
+            )}
+
+            {activeTab === 'finance' && financeUnlocked && (
+              <div className="space-y-4">
+                <div className="flex justify-end px-4">
+                  <button 
+                    onClick={() => {
+                      setFinanceUnlocked(false);
+                      sessionStorage.removeItem('finance_unlocked');
+                      toast.info('Sección contable bloqueada');
+                    }}
+                    className="flex items-center gap-2 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer"
+                  >
+                    <Shield size={14} /> Bloquear Sección Contable
+                  </button>
+                </div>
+                <FinanceModule 
+                  clients={allClients}
+                  users={allUsers}
+                  services={allServices}
+                  agreements={allAgreements}
+                  outputs={allOutputs}
+                  payouts={allPayouts}
+                  elementValues={allElementValues}
+                  campaigns={allCampaigns}
+                  activeQuarter={activeQuarter}
+                  selectedClientId={activeClientId}
+                  onAddService={handleAddService}
+                  onUpdateService={handleUpdateService}
+                  onDeleteService={handleDeleteService}
+                  onAddElementValue={handleAddElementValue}
+                  onAddAgreement={handleAddAgreement}
+                  onUpdateAgreement={handleUpdateAgreement}
+                  onUpdateOutput={handleUpdateOutput}
+                  onUpdateElement={handleUpdateElement}
+                  onDeleteElement={handleDeleteElementValue}
+                  onApprovePayout={handleApprovePayout}
+                  onTabChange={(tab: "resumen" | "equipo" | "clientes") => setFinanceSubTab(tab)}
+                />
+              </div>
             )}
 
             {activeTab === 'users' && (

@@ -1045,6 +1045,88 @@ const PropertyDetailSheet: React.FC<{
     });
   };
 
+  const handleExportMonthlyPDF = (monthName: string) => {
+    try {
+      const doc = new jsPDF();
+      doc.setFillColor(15, 23, 42);
+      doc.rect(0, 0, 210, 40, 'F');
+      doc.setFontSize(22);
+      doc.setTextColor(255, 255, 255);
+      doc.text("ESTUDIO COACH", 20, 25);
+      doc.setFontSize(10);
+      doc.setTextColor(148, 163, 184);
+      doc.text(`Reporte Mensual (${monthName}) - ${property.name.toUpperCase()}`, 20, 33);
+      
+      const filteredMetrics = property.metrics.filter(m => m.month.toLowerCase() === monthName.toLowerCase());
+      const metricsData = filteredMetrics.map(m => [
+        m.platform || 'General',
+        m.views?.toLocaleString() || '0',
+        m.interactions.toLocaleString(),
+        m.clicks.toLocaleString(),
+        m.shares?.toLocaleString() || '0',
+        m.saves.toLocaleString(),
+        m.leads.toString()
+      ]);
+
+      autoTable(doc, {
+        startY: 55,
+        head: [['Canal / Plataforma', 'Vistas', 'Interacciones', 'Clics', 'Compartidos', 'Guardados', 'Leads']],
+        body: metricsData.length > 0 ? metricsData : [['General', '0', '0', '0', '0', '0', '0']],
+        theme: 'striped',
+        headStyles: { fillColor: [15, 23, 42], textColor: 255, fontSize: 9, fontStyle: 'bold', cellPadding: 5 },
+        bodyStyles: { fontSize: 9, cellPadding: 5 },
+        margin: { left: 20, right: 20 }
+      });
+
+      doc.save(`Reporte_Mensual_${monthName.replace(/\s+/g, '_')}_${property.name.replace(/\s+/g, '_')}.pdf`);
+      toast.success(`Reporte mensual de ${monthName} generado con éxito`);
+    } catch (error) {
+      console.error('Error generating monthly PDF:', error);
+      toast.error('Error al generar el reporte mensual');
+    }
+  };
+
+  const handleExportGeneralPDF = () => {
+    try {
+      const doc = new jsPDF();
+      doc.setFillColor(15, 23, 42);
+      doc.rect(0, 0, 210, 40, 'F');
+      doc.setFontSize(22);
+      doc.setTextColor(255, 255, 255);
+      doc.text("ESTUDIO COACH", 20, 25);
+      doc.setFontSize(10);
+      doc.setTextColor(148, 163, 184);
+      doc.text(`Reporte General Acumulado - ${property.name.toUpperCase()}`, 20, 33);
+      
+      const metricsData = property.metrics.map(m => [
+        m.month,
+        m.platform || 'General',
+        m.views?.toLocaleString() || '0',
+        m.interactions.toLocaleString(),
+        m.clicks.toLocaleString(),
+        m.shares?.toLocaleString() || '0',
+        m.saves.toLocaleString(),
+        m.leads.toString()
+      ]);
+
+      autoTable(doc, {
+        startY: 55,
+        head: [['Mes', 'Canal / Plataforma', 'Vistas', 'Interacciones', 'Clics', 'Compartidos', 'Guardados', 'Leads']],
+        body: metricsData.length > 0 ? metricsData : [['---', 'General', '0', '0', '0', '0', '0', '0']],
+        theme: 'striped',
+        headStyles: { fillColor: [15, 23, 42], textColor: 255, fontSize: 9, fontStyle: 'bold', cellPadding: 5 },
+        bodyStyles: { fontSize: 9, cellPadding: 5 },
+        margin: { left: 20, right: 20 }
+      });
+
+      doc.save(`Reporte_General_${property.name.replace(/\s+/g, '_')}.pdf`);
+      toast.success('Reporte general acumulado generado con éxito');
+    } catch (error) {
+      console.error('Error generating general PDF:', error);
+      toast.error('Error al generar el reporte general');
+    }
+  };
+
   const handleExportPDF = async () => {
     try {
       const doc = new jsPDF();

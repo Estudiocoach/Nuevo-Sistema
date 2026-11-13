@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Trash2, ExternalLink, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { doc, setDoc, deleteDoc, collection, onSnapshot, query, where } from 'firebase/firestore';
+import { doc, setDoc, deleteDoc, collection, query, where } from 'firebase/firestore';
 import { db } from '../services/firebase';
+import { getDocsSmart, invalidateFsCache, FS_TTL_OPERATIONAL } from '../services/firestoreCache';
 import { GooglePhotosAlbum } from '../types';
 
 interface GooglePhotosSectionProps {
@@ -18,13 +19,17 @@ export const GooglePhotosSection: React.FC<GooglePhotosSectionProps> = ({ client
   const [isLoadingInfo, setIsLoadingInfo] = useState(false);
 
   useEffect(() => {
+    let isMounted = true;
     const q = query(collection(db, 'brand_google_photos'), where('clientId', '==', clientId));
-    const unsub = onSnapshot(q, (snap) => {
-      setAlbums(snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as GooglePhotosAlbum)));
-    }, (error) => {
-      console.warn("Firestore error fetching brand_google_photos:", error);
-    });
-    return () => unsub();
+    getDocsSmart<GooglePhotosAlbum>(q, `brand_google_photos_${clientId}`, { ttlMs: FS_TTL_OPERATIONAL })
+      .then((docs) => {
+        if (!isMounted) return;
+        setAlbums(docs);
+      })
+      .catch((error) => {
+        console.warn("Firestore error fetching brand_google_photos:", error);
+      });
+    return () => { isMounted = false; };
   }, [clientId]);
 
   // Autodetect metadata when URL changes
@@ -61,7 +66,9 @@ export const GooglePhotosSection: React.FC<GooglePhotosSectionProps> = ({ client
 
   const handleDelete = async (id: string) => {
     if (confirm('¿Eliminar álbum?')) {
+      setAlbums(prev => prev.filter(a => a.id !== id));
       await deleteDoc(doc(db, 'brand_google_photos', id));
+      invalidateFsCache(`brand_google_photos_${clientId}`);
     }
   };
 
@@ -97,14 +104,17 @@ export const GooglePhotosSection: React.FC<GooglePhotosSectionProps> = ({ client
     }
 
     const id = `album_${Date.now()}`;
-    
-    await setDoc(doc(db, 'brand_google_photos', id), {
+    const newAlbum: GooglePhotosAlbum = {
       id,
       clientId,
       name: finalName,
       coverUrl: cover,
       albumUrl: newAlbumUrl
-    });
+    };
+
+    setAlbums(prev => [...prev, newAlbum]);
+    await setDoc(doc(db, 'brand_google_photos', id), newAlbum);
+    invalidateFsCache(`brand_google_photos_${clientId}`);
 
     setNewName('');
     setNewAlbumUrl('');

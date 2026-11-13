@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   ArrowRightLeft, 
@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { db } from '../services/firebase';
-import { setDoc, doc, collection } from 'firebase/firestore';
+import { setDoc, doc, collection, getDocs, query, where } from 'firebase/firestore';
 import { logCalendarActivity } from '../lib/activityLogger';
 import { Property, Campaign, Client, Quarter, CalendarSprint, CalendarContent, CalendarWeek } from '../types';
 
@@ -58,6 +58,40 @@ export const DataMigrationModule: React.FC<DataMigrationModuleProps> = ({
   // Progress/Loading States
   const [isMigrating, setIsMigrating] = useState(false);
   const [migrationLogs, setMigrationLogs] = useState<string[]>([]);
+  const [extraCampaigns, setExtraCampaigns] = useState<Campaign[]>([]);
+  const [extraProperties, setExtraProperties] = useState<Property[]>([]);
+
+  // Fetch source/target quarters on demand when not already present in parent props
+  useEffect(() => {
+    let isMounted = true;
+    const quartersToLoad = [sourceQuarter, targetQuarter].filter(
+      q => q && q !== activeQuarter
+    );
+    if (quartersToLoad.length === 0) return;
+
+    Promise.all([
+      getDocs(query(collection(db, 'campaigns'), where('quarter', 'in', quartersToLoad))),
+      getDocs(query(collection(db, 'properties'), where('quarter', 'in', quartersToLoad)))
+    ]).then(([campSnap, propSnap]) => {
+      if (!isMounted) return;
+      setExtraCampaigns(campSnap.docs.map(d => ({ id: d.id, ...d.data() } as Campaign)));
+      setExtraProperties(propSnap.docs.map(d => ({ id: d.id, ...d.data() } as Property)));
+    }).catch(err => console.warn("DataMigration on-demand fetch error:", err));
+
+    return () => { isMounted = false; };
+  }, [sourceQuarter, targetQuarter, activeQuarter]);
+
+  const combinedCampaigns = useMemo(() => {
+    const map = new Map<string, Campaign>();
+    [...allCampaigns, ...extraCampaigns].forEach(c => map.set(c.id, c));
+    return Array.from(map.values());
+  }, [allCampaigns, extraCampaigns]);
+
+  const combinedProperties = useMemo(() => {
+    const map = new Map<string, Property>();
+    [...allProperties, ...extraProperties].forEach(p => map.set(p.id, p));
+    return Array.from(map.values());
+  }, [allProperties, extraProperties]);
 
   // Prevent same quarter selections
   const handleSourceQuarterChange = (q: Quarter) => {
@@ -103,7 +137,7 @@ export const DataMigrationModule: React.FC<DataMigrationModuleProps> = ({
     }> = [];
 
     // Filter campaigns by source quarter and client
-    const sourceCampaigns = allCampaigns.filter(c => 
+    const sourceCampaigns = combinedCampaigns.filter(c => 
       c.quarter === sourceQuarter && 
       (selectedClientId === 'all' || c.clientId === selectedClientId)
     );
@@ -150,11 +184,11 @@ export const DataMigrationModule: React.FC<DataMigrationModuleProps> = ({
     });
 
     return list;
-  }, [allCampaigns, sourceQuarter, selectedClientId, clients, searchQuery, hidePublished]);
+  }, [combinedCampaigns, sourceQuarter, selectedClientId, clients, searchQuery, hidePublished]);
 
   // Extract all properties eligible from the source Quarter
   const eligibleProperties = useMemo(() => {
-    return allProperties.filter(p => {
+    return combinedProperties.filter(p => {
       const isQuarter = p.quarter === sourceQuarter;
       const isClient = selectedClientId === 'all' || p.clientId === selectedClientId;
       
@@ -173,7 +207,7 @@ export const DataMigrationModule: React.FC<DataMigrationModuleProps> = ({
 
       return true;
     });
-  }, [allProperties, sourceQuarter, selectedClientId, searchQuery, clients]);
+  }, [combinedProperties, sourceQuarter, selectedClientId, searchQuery, clients]);
 
   // Handle toggling select state
   const handleToggleContent = (id: string) => {
@@ -257,7 +291,7 @@ export const DataMigrationModule: React.FC<DataMigrationModuleProps> = ({
           setMigrationLogs(prev => [...prev, `Procesando campaña de: ${clientName}...`]);
 
           // 1. Locate source campaign
-          const sourceCamp = allCampaigns.find(c => c.clientId === clientId && c.quarter === sourceQuarter);
+          const sourceCamp = combinedCampaigns.find(c => c.clientId === clientId && c.quarter === sourceQuarter);
           if (!sourceCamp) {
             setMigrationLogs(prev => [...prev, `⚠️ Error: No se encontró la campaña origen de ${clientName} en ${sourceQuarter}`]);
             continue;
@@ -265,7 +299,7 @@ export const DataMigrationModule: React.FC<DataMigrationModuleProps> = ({
 
           // 2. Load or create target campaign
           const deterministicId = `campaign_${clientId}_${targetQuarter.replace(/\s+/g, '_')}`;
-          let targetCamp = allCampaigns.find(c => c.clientId === clientId && c.quarter === targetQuarter);
+          let targetCamp = combinedCampaigns.find(c => c.clientId === clientId && c.quarter === targetQuarter);
           
           if (!targetCamp) {
             setMigrationLogs(prev => [...prev, `✨ Creando nueva campaña para ${clientName} en ${targetQuarter}...`]);

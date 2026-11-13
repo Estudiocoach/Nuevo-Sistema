@@ -4,15 +4,15 @@ import { RoleManagement } from "./components/RoleManagement";
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { collection, onSnapshot, setDoc, doc, query, where, updateDoc, addDoc, deleteDoc } from 'firebase/firestore';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { collection, onSnapshot, setDoc, doc, query, where, updateDoc, addDoc, deleteDoc, getDoc, getDocs, limit, writeBatch } from 'firebase/firestore';
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut, signInWithPopup, GoogleAuthProvider } from 'firebase/auth';
 import { Toaster, toast } from 'sonner';
 import { getMessaging, onMessage } from 'firebase/messaging';
 
 // Add to your existing imports
 import { app, auth, db, messaging, requestNotificationPermission, isDevEnvironment, getColName } from './services/firebase';
-import { saveDocToMySQL, fetchCollectionFromMySQL } from './services/mysqlData';
+import { getDocsSmart, getDocSmart, invalidateFsCache, clearAllFsCaches, FS_TTL_STATIC, FS_TTL_OPERATIONAL, FS_TTL_SHORT } from './services/firestoreCache';
 import { ClientChatModule } from './components/ClientChatModule';
 import { getDaysInQuarter, standardizeDate } from './lib/dateUtils';
 
@@ -86,7 +86,8 @@ import {
   Megaphone,
   ListTree,
   Search,
-  Kanban
+  Kanban,
+  RefreshCw
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -351,7 +352,7 @@ import { CommunityManagerModule } from './components/CommunityManagerModule';
 import { OrganicStatsModule } from './components/OrganicStatsModule';
 import { OrganicFollowUpModule } from './components/OrganicFollowUpModule';
 import { UserManagement } from './components/UserManagement';
-import { NotificationsModule } from './components/NotificationsModule';
+import { NotificationsModule, isSystemAlertComment, parseTimestamp } from './components/NotificationsModule';
 import { StoryProposalSection } from './components/StoryProposalSection';
 import { FilmmakerModule } from './components/FilmmakerModule';
 import { PerformanceImportModal } from './components/PerformanceImportModal';
@@ -598,6 +599,7 @@ export default function App() {
       
       const { setDoc, doc } = await import('firebase/firestore');
       await setDoc(doc(db, "properties", updated.id), updated, { merge: true });
+      invalidateFsCache('properties');
       toast.success("Propiedad actualizada");
       
       if (oldProp) {
@@ -824,6 +826,53 @@ export default function App() {
     return false;
   }, [activeClientId, selectedClientObj]);
 
+  const pendingCommentsCount = useMemo(() => {
+    const CUTOFF_MS = new Date('2026-10-15T00:00:00Z').getTime();
+    const targetCampaigns = campaigns.filter(c => isMatchCurrentClient(c.clientId));
+    let count = 0;
+
+    targetCampaigns.forEach(camp => {
+      (camp.sprints || []).forEach(sprint => {
+        (sprint.weeks || []).forEach(week => {
+          (week.contents || []).forEach(content => {
+            const seenTexts = new Set<string>();
+
+            (content.comments || []).forEach((comm) => {
+              if (isSystemAlertComment(comm)) return;
+              const ts = parseTimestamp(comm.timestamp);
+              const isPreCutoff = ts > 0 && ts < CUTOFF_MS;
+              if (!comm.isResolved && !isPreCutoff) {
+                count++;
+                if (comm.text) seenTexts.add(comm.text);
+              }
+            });
+
+            (content.feedbackHistory || []).forEach((comm) => {
+              if (isSystemAlertComment(comm)) return;
+              if (comm.text && seenTexts.has(comm.text)) return;
+              const ts = parseTimestamp(comm.timestamp);
+              const isPreCutoff = ts > 0 && ts < CUTOFF_MS;
+              if (!comm.isResolved && !isPreCutoff) {
+                count++;
+                if (comm.text) seenTexts.add(comm.text);
+              }
+            });
+
+            if (content.feedbackNotes && content.feedbackNotes.trim() !== '' && !seenTexts.has(content.feedbackNotes)) {
+              const noteTs = parseTimestamp(content.createdAt);
+              const isNotePreCutoff = noteTs > 0 && noteTs < CUTOFF_MS;
+              if (!content.feedbackResolved && !isNotePreCutoff) {
+                count++;
+              }
+            }
+          });
+        });
+      });
+    });
+
+    return count;
+  }, [campaigns, isMatchCurrentClient]);
+
   const [sprints, setSprints] = useState<CalendarSprint[]>([]);
   const [loading, setLoading] = useState(true);
   
@@ -1006,30 +1055,31 @@ export default function App() {
       const slug = path.split('/landing/')[1];
       if (slug) {
         setIsPublicLanding(true);
-        const q = query(collection(db, 'landings'), where('slug', '==', slug));
-        const unsub = onSnapshot(q, (snap) => {
-          if (!snap.empty) {
-            const data = snap.docs[0].data();
-            // Merge with defaults
-            setPublicConfig({
-              ...AGENT_LANDING_DEFAULT_CONFIG,
-              ...data,
-              hero: { ...AGENT_LANDING_DEFAULT_CONFIG.hero, ...(data.hero || {}) },
-              propertyCatalog: { ...AGENT_LANDING_DEFAULT_CONFIG.propertyCatalog, ...(data.propertyCatalog || {}) },
-              ctaBar: { ...AGENT_LANDING_DEFAULT_CONFIG.ctaBar, ...(data.ctaBar || {}) },
-              agentProfile: { ...AGENT_LANDING_DEFAULT_CONFIG.agentProfile, ...(data.agentProfile || {}) },
-              promotionalVideo: { ...AGENT_LANDING_DEFAULT_CONFIG.promotionalVideo, ...(data.promotionalVideo || {}) },
-              footer: { ...AGENT_LANDING_DEFAULT_CONFIG.footer, ...(data.footer || {}) }
-            } as any);
-          } else {
-            setPublicConfig(null);
-          }
-          setIsFetchingLanding(false);
-        }, (error) => {
-          console.error("Error fetching public landing:", error);
-          setIsFetchingLanding(false);
-        });
-        return () => unsub();
+        const q = query(collection(db, 'landings'), where('slug', '==', slug), limit(1));
+        getDocs(q)
+          .then((snap) => {
+            if (!snap.empty) {
+              const data = snap.docs[0].data();
+              setPublicConfig({
+                ...AGENT_LANDING_DEFAULT_CONFIG,
+                ...data,
+                hero: { ...AGENT_LANDING_DEFAULT_CONFIG.hero, ...(data.hero || {}) },
+                propertyCatalog: { ...AGENT_LANDING_DEFAULT_CONFIG.propertyCatalog, ...(data.propertyCatalog || {}) },
+                ctaBar: { ...AGENT_LANDING_DEFAULT_CONFIG.ctaBar, ...(data.ctaBar || {}) },
+                agentProfile: { ...AGENT_LANDING_DEFAULT_CONFIG.agentProfile, ...(data.agentProfile || {}) },
+                promotionalVideo: { ...AGENT_LANDING_DEFAULT_CONFIG.promotionalVideo, ...(data.promotionalVideo || {}) },
+                footer: { ...AGENT_LANDING_DEFAULT_CONFIG.footer, ...(data.footer || {}) }
+              } as any);
+            } else {
+              setPublicConfig(null);
+            }
+          })
+          .catch((error) => {
+            console.error("Error fetching public landing:", error);
+          })
+          .finally(() => {
+            setIsFetchingLanding(false);
+          });
       }
     } else {
       setIsFetchingLanding(false);
@@ -1052,14 +1102,72 @@ export default function App() {
     }
   }, [activeClientId, allClients, currentUser]);
 
-  // Subscribe to notifications
+  const cleanedOldNotifsRef = useRef(false);
+  const cleanedTestCommentsRef = useRef(false);
+  const loadedModulesRef = useRef<Set<string>>(new Set());
+  const loadedAgencyLandingRef = useRef(false);
+  const [syncTick, setSyncTick] = useState(0);
+  const [isSyncingDb, setIsSyncingDb] = useState(false);
+
+  const handleForceSyncAll = useCallback(() => {
+    setIsSyncingDb(true);
+    clearAllFsCaches();
+    loadedModulesRef.current.clear();
+    loadedAgencyLandingRef.current = false;
+    setSyncTick(t => t + 1);
+    toast.success('Sincronizando datos actualizados con la base de datos...');
+    setTimeout(() => setIsSyncingDb(false), 1200);
+  }, []);
+
+  // Reset lazy-load tracking when user signs out
+  useEffect(() => {
+    if (!isAuthenticated) {
+      loadedModulesRef.current.clear();
+      cleanedOldNotifsRef.current = false;
+      cleanedTestCommentsRef.current = false;
+    }
+  }, [isAuthenticated]);
+
+  // Subscribe only to bounded UNREAD notifications & batch-resolve pre-15/10/2026 items once
   useEffect(() => {
     if (!isAuthenticated) return;
-    
-    const q = query(collection(db, 'notifications'));
+
+    const cutoffDate = new Date('2026-10-15T00:00:00Z').getTime();
+    const q = query(collection(db, 'notifications'), where('read', '==', false), limit(150));
+
     const unsub = onSnapshot(q, (snap) => {
-      const notifications = snap.docs.map(d => ({id: d.id, ...d.data()}) as AppNotification);
-      setAppNotifications(notifications);
+      const toCleanupIds: string[] = [];
+      const notifications = snap.docs.map(d => {
+        const data = d.data() as any;
+        const createdTime = data.createdAt ? new Date(data.createdAt).getTime() : 0;
+        const isBeforeCutoff = createdTime > 0 && createdTime < cutoffDate;
+        if (isBeforeCutoff && !data.isResolved) {
+          toCleanupIds.push(d.id);
+        }
+        return {
+          id: d.id,
+          ...data,
+          read: isBeforeCutoff ? true : (data.read || false),
+          isResolved: isBeforeCutoff ? true : (data.isResolved || false)
+        };
+      }) as AppNotification[];
+
+      if (toCleanupIds.length > 0 && !cleanedOldNotifsRef.current) {
+        cleanedOldNotifsRef.current = true;
+        const batch = writeBatch(db);
+        toCleanupIds.slice(0, 400).forEach(id => {
+          batch.update(doc(db, 'notifications', id), { read: true, isResolved: true });
+        });
+        batch.commit().catch(() => {});
+      }
+
+      const validNotifications = notifications.filter(n => {
+        const t = n.createdAt ? new Date(n.createdAt).getTime() : 0;
+        if (t > 0 && t < cutoffDate) return false;
+        return !n.isResolved && !n.read;
+      });
+
+      setAppNotifications(validNotifications);
     }, (error) => {
       console.warn('Silent error handling notifications:', error);
     });
@@ -1078,332 +1186,388 @@ export default function App() {
     }
   }, [currentUser, rolePermissions, activeTab]);
 
+  // Resolve currentUser directly + fetch users via cache-first IndexedDB strategy
   useEffect(() => {
     if (!isAuthenticated) return;
-    
-    const unsubUsers = onSnapshot(collection(db, "users"), (snap) => {
-      const dbUsers = snap.docs.map((d) => ({ id: d.id, ...d.data() }) as User);
-      setAllUsers(dbUsers);
+    let cancelled = false;
 
-      if (authUser) {
-        const me = dbUsers.find((u) => u.id === authUser.uid);
-        if (me) {
-          setCurrentUser(me);
-          setLoginError('');
-          setIsAuthChecking(false);
-          isMigratingRef.current = false;
-        } else if (!isMigratingRef.current) {
-          // If auth user exists but no Firestore doc, try to migrate by email
-          const migrateUser = async () => {
-            if (isMigratingRef.current) return;
+    const loadUserAndDirectory = async () => {
+      try {
+        if (authUser) {
+          const directUser = await getDocSmart<User>(
+            doc(db, 'users', authUser.uid),
+            `user_self_${authUser.uid}`,
+            { ttlMs: FS_TTL_SHORT }
+          );
+          if (directUser) {
+            if (!cancelled) {
+              setCurrentUser(directUser);
+              setLoginError('');
+              isMigratingRef.current = false;
+            }
+          } else if (!isMigratingRef.current) {
             isMigratingRef.current = true;
-
             try {
-              const { getDocs, collection, query, where, doc, setDoc, deleteDoc, limit, getDoc } = await import('firebase/firestore');
               const email = authUser.email?.toLowerCase();
-              if (!email) {
-                setIsAuthChecking(false);
-                return;
-              }
-              
-              const q = query(collection(db, 'users'), where('email', '==', email));
-              const snapMigrate = await getDocs(q);
-              
-              let roleToAssign = 'editor';
-              let nameToAssign = authUser.displayName || email.split('@')[0];
-              let allowedMods = undefined;
-              let assignedClients: string[] = [];
+              if (email) {
+                const q = query(collection(db, 'users'), where('email', '==', email), limit(1));
+                const snapMigrate = await getDocs(q);
 
-              if (!snapMigrate.empty) {
-                // Found existing user by email (created by admin)
-                const preUserDoc = snapMigrate.docs[0];
-                const preData = preUserDoc.data();
-                roleToAssign = preData.role || 'editor';
-                nameToAssign = preData.name || nameToAssign;
-                allowedMods = preData.allowedModules;
-                assignedClients = preData.assignedClientIds || [];
+                let roleToAssign = 'editor';
+                let nameToAssign = authUser.displayName || email.split('@')[0];
+                let allowedMods = undefined;
+                let assignedClients: string[] = [];
 
-                if (preUserDoc.id !== authUser.uid) {
-                  // ID mismatch migration (Admin created with random ID, now logging in with Auth UID)
-                  const { writeBatch } = await import('firebase/firestore');
-                  const batch = writeBatch(db);
-                  let hasUpdates = false;
+                if (!snapMigrate.empty) {
+                  const preUserDoc = snapMigrate.docs[0];
+                  const preData = preUserDoc.data();
+                  roleToAssign = preData.role || 'editor';
+                  nameToAssign = preData.name || nameToAssign;
+                  allowedMods = preData.allowedModules;
+                  assignedClients = preData.assignedClientIds || [];
 
-                  try {
-                    // Optimized: only fetch clients assigned to the old ID
-                    const clientsSnap = await getDocs(query(
-                      collection(db, 'clients'), 
-                      where('assignedUsers', 'array-contains', preUserDoc.id)
-                    ));
-                    for (const cDoc of clientsSnap.docs) {
-                      const cData = cDoc.data();
-                      batch.set(doc(db, 'clients', cDoc.id), {
-                        assignedUsers: Array.from(new Set([...(cData.assignedUsers || []).filter((id: string) => id !== preUserDoc.id), authUser.uid]))
-                      }, { merge: true });
-                      hasUpdates = true;
+                  if (preUserDoc.id !== authUser.uid) {
+                    const batch = writeBatch(db);
+                    try {
+                      const clientsSnap = await getDocs(query(collection(db, 'clients'), where('assignedUsers', 'array-contains', preUserDoc.id)));
+                      for (const cDoc of clientsSnap.docs) {
+                        const cData = cDoc.data();
+                        batch.set(doc(db, 'clients', cDoc.id), {
+                          assignedUsers: Array.from(new Set([...(cData.assignedUsers || []).filter((id: string) => id !== preUserDoc.id), authUser.uid]))
+                        }, { merge: true });
+                      }
+                    } catch (refErr) {
+                      console.warn("Client migration inhibited during auth flow:", refErr);
                     }
-                  } catch (refErr) {
-                    console.warn("Client migration inhibited during auth flow:", refErr);
-                  }
-                  
-                  try {
-                    // Optimized: only fetch tasks assigned to the old ID
-                    const tasksSnap = await getDocs(query(
-                      collection(db, 'tasks'),
-                      where('assigneeIds', 'array-contains', preUserDoc.id)
-                    ));
-                    for (const tDoc of tasksSnap.docs) {
-                      const tData = tDoc.data();
-                      batch.set(doc(db, 'tasks', tDoc.id), {
-                        assigneeIds: Array.from(new Set([...(tData.assigneeIds || []).filter((id: string) => id !== preUserDoc.id), authUser.uid]))
-                      }, { merge: true });
-                      hasUpdates = true;
-                    }
-                  } catch (refErr) {
-                    console.warn("Task migration inhibited during auth flow:", refErr);
-                  }
-                  
-                  batch.delete(doc(db, 'users', preUserDoc.id));
-                  await batch.commit();
-                  console.log("Migration successful with batch commit.");
-                }
 
-                // Create/Update the document.
-                await setDoc(doc(db, 'users', authUser.uid), {
-                  id: authUser.uid,
-                  name: nameToAssign,
-                  email: email,
-                  role: roleToAssign,
-                  assignedClientIds: assignedClients,
-                  ...(allowedMods ? { allowedModules: allowedMods } : {})
-                });
-                setIsAuthChecking(false);
-              } else {
-                // Completely new user!
-                // ONLY assign admin if we are 100% sure the collection was empty
-                const firstUserCheck = await getDocs(query(collection(db, 'users'), limit(1)));
-                if (firstUserCheck.empty) {
-                  roleToAssign = 'admin';
-                  await setDoc(doc(db, 'users', authUser.uid), {
+                    try {
+                      const tasksSnap = await getDocs(query(collection(db, 'tasks'), where('assigneeIds', 'array-contains', preUserDoc.id)));
+                      for (const tDoc of tasksSnap.docs) {
+                        const tData = tDoc.data();
+                        batch.set(doc(db, 'tasks', tDoc.id), {
+                          assigneeIds: Array.from(new Set([...(tData.assigneeIds || []).filter((id: string) => id !== preUserDoc.id), authUser.uid]))
+                        }, { merge: true });
+                      }
+                    } catch (refErr) {
+                      console.warn("Task migration inhibited during auth flow:", refErr);
+                    }
+
+                    batch.delete(doc(db, 'users', preUserDoc.id));
+                    await batch.commit();
+                  }
+
+                  const newUserObj: User = {
                     id: authUser.uid,
                     name: nameToAssign,
-                    email: email,
-                    role: roleToAssign,
-                    assignedClientIds: assignedClients
-                  });
-                  setIsAuthChecking(false);
+                    email,
+                    role: roleToAssign as UserRole,
+                    assignedClientIds: assignedClients,
+                    ...(allowedMods ? { allowedModules: allowedMods } : {})
+                  };
+                  await setDoc(doc(db, 'users', authUser.uid), newUserObj);
+                  invalidateFsCache(['users', `user_self_${authUser.uid}`, 'clients']);
+                  if (!cancelled) {
+                    setCurrentUser(newUserObj);
+                    setLoginError('');
+                  }
                 } else {
-                  // User not authorized and not the first user!
-                  console.warn("Unauthorized attempt to self-register:", email);
-                  await signOut(auth);
-                  setLoginError('Tu cuenta no ha sido autorizada por el administrador.');
-                  setIsAuthChecking(false);
+                  const firstUserCheck = await getDocs(query(collection(db, 'users'), limit(1)));
+                  if (firstUserCheck.empty) {
+                    const adminObj: User = {
+                      id: authUser.uid,
+                      name: nameToAssign,
+                      email,
+                      role: 'admin',
+                      assignedClientIds: []
+                    };
+                    await setDoc(doc(db, 'users', authUser.uid), adminObj);
+                    invalidateFsCache(['users', `user_self_${authUser.uid}`]);
+                    if (!cancelled) {
+                      setCurrentUser(adminObj);
+                      setLoginError('');
+                    }
+                  } else {
+                    console.warn("Unauthorized attempt to self-register:", email);
+                    await signOut(auth);
+                    if (!cancelled) {
+                      setLoginError('Tu cuenta no ha sido autorizada por el administrador.');
+                    }
+                    return;
+                  }
                 }
               }
             } catch (err) {
-              console.error("Migration error in useEffect:", err);
-              setIsAuthChecking(false);
+              console.error("Migration error during auth boot:", err);
             }
-          };
-          migrateUser();
+          }
         }
-      } else {
-        setIsAuthChecking(false);
+
+        // Load user directory via IndexedDB cache-first strategy (TTL 6h)
+        const dbUsers = await getDocsSmart<User>(collection(db, 'users'), 'users', { ttlMs: FS_TTL_STATIC });
+        if (!cancelled) {
+          setAllUsers(dbUsers);
+        }
+      } catch (error) {
+        handleFirestoreError(error, OperationType.GET, "users");
+      } finally {
+        if (!cancelled) {
+          setIsAuthChecking(false);
+          setIsDataLoaded(true);
+          setLoading(false);
+        }
       }
-      setIsDataLoaded(true);
-    }, (error) => {
-      // Don't throw here to avoid breaking the app during initial load for new users
-      handleFirestoreError(error, OperationType.GET, "users");
-      setIsAuthChecking(false);
-      setIsDataLoaded(true); 
-    });
+    };
 
-    return () => unsubUsers();
-  }, [isAuthenticated, authUser]);
+    loadUserAndDirectory();
+    return () => { cancelled = true; };
+  }, [isAuthenticated, authUser, syncTick]);
 
+  // Cache-first fetch of core reference collections (clients, roles, settings)
+  useEffect(() => {
+    if (!isAuthenticated || !currentUser.id) return;
+    let cancelled = false;
+
+    const loadReferenceData = async () => {
+      try {
+        const [allC, rolesList, quartersData, rolePermsData] = await Promise.all([
+          getDocsSmart<Client>(collection(db, 'clients'), 'clients', { ttlMs: FS_TTL_STATIC }),
+          getDocsSmart<CustomRole>(collection(db, 'roles'), 'roles', { ttlMs: FS_TTL_STATIC }),
+          getDocSmart<QuarterSettings>(doc(db, 'settings', 'quarters'), 'settings_quarters', { ttlMs: FS_TTL_STATIC }),
+          getDocSmart<Record<UserRole, AppModule[]>>(doc(db, 'settings', 'rolePermissions'), 'settings_rolePermissions', { ttlMs: FS_TTL_STATIC })
+        ]);
+
+        if (cancelled) return;
+
+        setAllClients(allC);
+        if (allC.length > 0 && !activeClientId) {
+          const firstAllowed = allC.find(c => {
+            if (currentUser.role === 'admin' || currentUser.role === 'director') return true;
+            if (currentUser.assignedClientIds?.includes(c.id)) return true;
+            if (c.assignedUsers?.includes(currentUser.id)) return true;
+            return false;
+          });
+          if (firstAllowed) setActiveClientId(firstAllowed.id);
+        }
+
+        setAllRoles(rolesList);
+
+        if (quartersData) {
+          setQuarterSettings(quartersData);
+          if (quartersData.defaultQuarter && !sessionStorage.getItem('userSelectedQuarter')) {
+            setActiveQuarter(quartersData.defaultQuarter);
+          }
+        }
+
+        if (rolePermsData) {
+          setRolePermissions({
+            ...DEFAULT_ROLE_PERMISSIONS,
+            ...rolePermsData
+          });
+        }
+      } catch (error) {
+        handleFirestoreError(error, OperationType.GET, 'core_reference');
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+          setIsDataLoaded(true);
+        }
+      }
+    };
+
+    loadReferenceData();
+    return () => { cancelled = true; };
+  }, [isAuthenticated, currentUser.id, syncTick]);
+
+  // Quarter-scoped realtime listeners ONLY for active workspace collections (campaigns & tasks)
   useEffect(() => {
     if (!isAuthenticated || !currentUser.id) return;
 
-    const unsubClients = onSnapshot(collection(db, 'clients'), (snap) => {
-      const allC = snap.docs.map(d => ({ id: d.id, ...d.data() }) as Client);
-      setAllClients(allC);
-      setLoading(false);
-      setIsDataLoaded(true);
-      
-      // Still need this for initial selection
-      if (allC.length > 0 && !activeClientId) {
-        // Find first allowed client
-        const firstAllowed = allC.find(c => {
-          if (currentUser.role === 'admin' || currentUser.role === 'director') return true;
-          if (currentUser.assignedClientIds?.includes(c.id)) return true;
-          if (c.assignedUsers?.includes(currentUser.id)) return true;
-          return false;
-        });
-        if (firstAllowed) setActiveClientId(firstAllowed.id);
-      }
-    }, (error) => {
-      handleFirestoreError(error, OperationType.GET, 'clients');
-      setLoading(false);
-      setIsDataLoaded(true);
-    });
-
-    const unsubProps = onSnapshot(collection(db, 'properties'), (snap) => {
-      setAllProperties(snap.docs.map(d => ({ id: d.id, ...d.data() }) as Property));
-    }, (error) => handleFirestoreError(error, OperationType.GET, 'properties'));
-    
-    const unsubCamps = onSnapshot(collection(db, 'campaigns'), (snap) => {
+    const campaignsQ = query(collection(db, 'campaigns'), where('quarter', '==', activeQuarter));
+    const unsubCamps = onSnapshot(campaignsQ, (snap) => {
       setAllCampaigns(snap.docs.map(d => ({ id: d.id, ...d.data() }) as Campaign));
     }, (error) => handleFirestoreError(error, OperationType.GET, 'campaigns'));
 
-    const unsubTasks = onSnapshot(collection(db, 'tasks'), (snap) => {
+    const tasksQ = query(collection(db, 'tasks'), where('quarter', '==', activeQuarter));
+    const unsubTasks = onSnapshot(tasksQ, (snap) => {
       setAllTasks(snap.docs.map(d => ({ id: d.id, ...d.data() }) as Task));
     }, (error) => handleFirestoreError(error, OperationType.GET, 'tasks'));
 
-    const unsubShootings = onSnapshot(collection(db, 'shootings'), (snap) => {
-      setAllShootings(snap.docs.map(d => ({ id: d.id, ...d.data() }) as Shooting));
-    }, (error) => handleFirestoreError(error, OperationType.GET, 'shootings'));
-
-    const unsubMinutes = onSnapshot(collection(db, 'minutes'), (snap) => {
-      setAllMinutes(snap.docs.map(d => ({ id: d.id, ...d.data() }) as MeetingMinute));
-    }, (error) => handleFirestoreError(error, OperationType.GET, 'minutes'));
-
-    const unsubServices = onSnapshot(collection(db, 'services'), (snap) => {
-      setAllServices(snap.docs.map(d => ({ id: d.id, ...d.data() }) as FinancialService));
-    }, (error) => handleFirestoreError(error, OperationType.GET, 'services'));
-
-    const unsubAgreements = onSnapshot(collection(db, 'agreements'), (snap) => {
-      setAllAgreements(snap.docs.map(d => ({ id: d.id, ...d.data() }) as ClientAgreement));
-    }, (error) => handleFirestoreError(error, OperationType.GET, 'agreements'));
-
-    const unsubOutputs = onSnapshot(collection(db, 'team_output'), (snap) => {
-      setAllOutputs(snap.docs.map(d => ({ id: d.id, ...d.data() }) as TeamOutput));
-    }, (error) => handleFirestoreError(error, OperationType.GET, 'team_output'));
-
-    const unsubPayouts = onSnapshot(collection(db, 'payouts'), (snap) => {
-      setAllPayouts(snap.docs.map(d => ({ id: d.id, ...d.data() }) as TeamPayout));
-    }, (error) => handleFirestoreError(error, OperationType.GET, 'payouts'));
-
-    const unsubElements = onSnapshot(collection(db, 'element_values'), (snap) => {
-      setAllElementValues(snap.docs.map(d => ({ id: d.id, ...d.data() }) as ElementValue));
-    }, (error) => handleFirestoreError(error, OperationType.GET, 'element_values'));
-
-    const unsubSettings = onSnapshot(doc(db, 'settings', 'quarters'), (docSnap) => {
-      if (docSnap.exists()) {
-        const data = docSnap.data() as QuarterSettings;
-        setQuarterSettings(data);
-        if (data.defaultQuarter) {
-          const hasOverride = sessionStorage.getItem('userSelectedQuarter');
-          if (!hasOverride) {
-            setActiveQuarter(data.defaultQuarter);
-          }
-        }
-      }
-    }, (error) => handleFirestoreError(error, OperationType.GET, 'settings/quarters'));
-
-    const unsubRoles = onSnapshot(doc(db, 'settings', 'rolePermissions'), (docSnap) => {
-      if (docSnap.exists()) {
-        const data = docSnap.data() as Record<UserRole, AppModule[]>;
-        // Merge with defaults to ensure all roles exist
-        setRolePermissions({
-          ...DEFAULT_ROLE_PERMISSIONS,
-          ...data
-        });
-      }
-    }, (error) => handleFirestoreError(error, OperationType.GET, 'settings/rolePermissions'));
-
-    const unsubContacts = onSnapshot(collection(db, 'contacts'), (snap) => {
-      const allC = snap.docs.map(d => ({ id: d.id, ...d.data() }) as Contact);
-      setAllContacts(allC);
-      setMatrizDeDatos(allC);
-    }, (error) => handleFirestoreError(error, OperationType.GET, 'contacts'));
-
-    const unsubLeads = onSnapshot(collection(db, 'leads'), (snap) => {
-      const leadsData = snap.docs.map(d => ({ id: d.id, ...d.data() }) as LandingLead);
-      setAllLeads(leadsData);
-    }, (error) => handleFirestoreError(error, OperationType.GET, 'leads'));
-
-    const unsubCustomRoles = onSnapshot(collection(db, 'roles'), (snap) => {
-      setAllRoles(snap.docs.map(d => ({ id: d.id, ...d.data() }) as CustomRole));
-    }, (error) => handleFirestoreError(error, OperationType.GET, 'roles'));
-
-    const unsubFollowers = onSnapshot(collection(db, 'followers'), (snap) => {
-      setAllFollowers(snap.docs.map(d => ({ id: d.id, ...d.data() }) as Follower));
-    }, (error) => handleFirestoreError(error, OperationType.GET, 'followers'));
-
-    const unsubOrganicFollows = onSnapshot(collection(db, 'organic_follows'), (snap) => {
-      setAllOrganicFollows(snap.docs.map(d => ({ id: d.id, ...d.data() }) as OrganicFollow));
-    }, (error) => handleFirestoreError(error, OperationType.GET, 'organic_follows'));
-
-    setLoading(false);
-
     return () => {
-      unsubProps();
       unsubCamps();
-      unsubClients();
-      unsubContacts();
-      unsubSettings();
       unsubTasks();
-      unsubShootings();
-      unsubMinutes();
-      unsubServices();
-      unsubAgreements();
-      unsubOutputs();
-      unsubPayouts();
-      unsubElements();
-      unsubRoles();
-      unsubLeads();
-      unsubCustomRoles();
-      unsubFollowers();
-      unsubOrganicFollows();
     };
-  }, [isAuthenticated, currentUser.id, currentUser.role]);
+  }, [isAuthenticated, currentUser.id, activeQuarter]);
 
+  // Lazy-load secondary collections ONLY when the user opens a tab/modal that consumes them
   useEffect(() => {
-    if (!isAuthenticated) return;
+    if (!isAuthenticated || !currentUser.id) return;
+    let cancelled = false;
 
-    const unsubAgencyConfig = onSnapshot(doc(db, 'agency_landing_config', 'default'), (snap) => {
-      let dataToSet = LANDING_DEFAULT_CONFIG;
-      if (snap.exists()) {
-        const data = snap.data();
-        // Deep merge with defaults to "fill all spaces"
-        dataToSet = {
-          ...LANDING_DEFAULT_CONFIG,
-          ...data,
-          hero: { ...LANDING_DEFAULT_CONFIG.hero, ...(data.hero || {}) },
-          brands: { ...LANDING_DEFAULT_CONFIG.brands, ...(data.brands || {}) },
-          showreel: { ...LANDING_DEFAULT_CONFIG.showreel, ...(data.showreel || {}) },
-          about: { ...LANDING_DEFAULT_CONFIG.about, ...(data.about || {}) },
-          portfolio: { ...LANDING_DEFAULT_CONFIG.portfolio, ...(data.portfolio || {}) },
-          services: { ...LANDING_DEFAULT_CONFIG.services, ...(data.services || {}) },
-          values: { ...LANDING_DEFAULT_CONFIG.values, ...(data.values || {}) },
-          contact: { ...LANDING_DEFAULT_CONFIG.contact, ...(data.contact || {}) },
-        };
+    const ensureCollection = async (
+      cacheKey: string,
+      loader: () => Promise<void>
+    ) => {
+      if (loadedModulesRef.current.has(cacheKey)) return;
+      loadedModulesRef.current.add(cacheKey);
+      try {
+        await loader();
+      } catch (err) {
+        loadedModulesRef.current.delete(cacheKey);
+        handleFirestoreError(err, OperationType.GET, cacheKey);
       }
-      setAgencyLandingConfig(dataToSet);
-      
-      // Revert values to defaults if requested by specific admin
-      if (currentUser.email === 'administracion@estudiocoach.com' && (!dataToSet.values || !dataToSet.values.items || dataToSet.values.items.length < 3)) {
-        const resetData = { ...dataToSet, values: LANDING_DEFAULT_CONFIG.values };
-        setAgencyLandingConfig(resetData);
-        setTempAgencyLandingConfig(resetData);
-      } else {
-        setTempAgencyLandingConfig((prev: AgentLandingPage | null) => prev ? prev : dataToSet);
-      }
-    }, (error) => {
-      handleFirestoreError(error, OperationType.GET, 'agency_landing_config/default');
-      setAgencyLandingConfig(LANDING_DEFAULT_CONFIG);
-      setTempAgencyLandingConfig(prev => prev ? prev : LANDING_DEFAULT_CONFIG);
-    });
-
-    return () => {
-      unsubAgencyConfig();
     };
-  }, [isAuthenticated]);
+
+    const needsProperties =
+      ['properties', 'admin', 'stats', 'crm', 'filmmaker', 'farming', 'anuncios', 'calendar', 'cliente', 'prioridades', 'overview'].includes(activeTab) ||
+      Boolean(selectedContent);
+
+    if (needsProperties) {
+      ensureCollection(`properties_${activeQuarter}`, async () => {
+        const quarterProps = await getDocsSmart<Property>(
+          query(collection(db, 'properties'), where('quarter', '==', activeQuarter)),
+          `properties_${activeQuarter}`,
+          { ttlMs: FS_TTL_OPERATIONAL }
+        );
+        if (!cancelled) {
+          setAllProperties(prev => {
+            const otherQuarters = prev.filter(p => p.quarter !== activeQuarter);
+            return [...otherQuarters, ...quarterProps];
+          });
+        }
+      });
+    }
+
+    if (['tasks', 'cliente'].includes(activeTab) || Boolean(selectedTask)) {
+      ensureCollection(`minutes_${activeQuarter}`, async () => {
+        const quarterMinutes = await getDocsSmart<MeetingMinute>(
+          query(collection(db, 'minutes'), where('quarter', '==', activeQuarter)),
+          `minutes_${activeQuarter}`,
+          { ttlMs: FS_TTL_OPERATIONAL }
+        );
+        if (!cancelled) {
+          setAllMinutes(prev => {
+            const otherQuarters = prev.filter(m => m.quarter !== activeQuarter);
+            return [...otherQuarters, ...quarterMinutes];
+          });
+        }
+      });
+    }
+
+    if (['filmmaker', 'admin', 'tasks', 'calendar'].includes(activeTab) || Boolean(selectedContent)) {
+      ensureCollection('shootings', async () => {
+        const docs = await getDocsSmart<Shooting>(collection(db, 'shootings'), 'shootings', { ttlMs: FS_TTL_OPERATIONAL });
+        if (!cancelled) setAllShootings(docs);
+      });
+    }
+
+    if (['finance'].includes(activeTab)) {
+      ensureCollection('services', async () => {
+        const docs = await getDocsSmart<FinancialService>(collection(db, 'services'), 'services', { ttlMs: FS_TTL_STATIC });
+        if (!cancelled) setAllServices(docs);
+      });
+      ensureCollection('agreements', async () => {
+        const docs = await getDocsSmart<ClientAgreement>(collection(db, 'agreements'), 'agreements', { ttlMs: FS_TTL_OPERATIONAL });
+        if (!cancelled) setAllAgreements(docs);
+      });
+      ensureCollection('payouts', async () => {
+        const docs = await getDocsSmart<TeamPayout>(collection(db, 'payouts'), 'payouts', { ttlMs: FS_TTL_OPERATIONAL });
+        if (!cancelled) setAllPayouts(docs);
+      });
+    }
+
+    if (['finance', 'calendar', 'editor', 'diseno', 'youtube', 'publicador'].includes(activeTab) || Boolean(selectedContent)) {
+      ensureCollection('element_values', async () => {
+        const docs = await getDocsSmart<ElementValue>(collection(db, 'element_values'), 'element_values', { ttlMs: FS_TTL_STATIC });
+        if (!cancelled) setAllElementValues(docs);
+      });
+      ensureCollection('team_output', async () => {
+        const docs = await getDocsSmart<TeamOutput>(collection(db, 'team_output'), 'team_output', { ttlMs: FS_TTL_OPERATIONAL });
+        if (!cancelled) setAllOutputs(docs);
+      });
+    }
+
+    if (['crm', 'appointments', 'anuncios', 'properties'].includes(activeTab)) {
+      ensureCollection('contacts', async () => {
+        const allC = await getDocsSmart<Contact>(collection(db, 'contacts'), 'contacts', { ttlMs: FS_TTL_OPERATIONAL });
+        if (!cancelled) {
+          setAllContacts(allC);
+          setMatrizDeDatos(allC);
+        }
+      });
+    }
+
+    if (['leads', 'overview'].includes(activeTab)) {
+      ensureCollection('leads', async () => {
+        const docs = await getDocsSmart<LandingLead>(collection(db, 'leads'), 'leads', { ttlMs: FS_TTL_OPERATIONAL });
+        if (!cancelled) setAllLeads(docs);
+      });
+    }
+
+    if (['community_manager', 'estadisticas_organico', 'cercania', 'seguimiento_organico', 'crm'].includes(activeTab)) {
+      ensureCollection('followers', async () => {
+        const docs = await getDocsSmart<Follower>(collection(db, 'followers'), 'followers', { ttlMs: FS_TTL_OPERATIONAL });
+        if (!cancelled) setAllFollowers(docs);
+      });
+    }
+
+    if (['seguimiento_organico'].includes(activeTab)) {
+      ensureCollection('organic_follows', async () => {
+        const docs = await getDocsSmart<OrganicFollow>(collection(db, 'organic_follows'), 'organic_follows', { ttlMs: FS_TTL_OPERATIONAL });
+        if (!cancelled) setAllOrganicFollows(docs);
+      });
+    }
+
+    return () => { cancelled = true; };
+  }, [isAuthenticated, currentUser.id, activeTab, activeQuarter, Boolean(selectedContent), Boolean(selectedTask), syncTick]);
+
+  // Load agency landing config on-demand (public landing view OR agency-web tab) via cache-first getDocSmart
+  useEffect(() => {
+    const shouldFetchAgencyConfig =
+      (!isAuthenticated && !isPublicLanding) ||
+      (isAuthenticated && activeTab === 'agency-web');
+
+    if (!shouldFetchAgencyConfig || loadedAgencyLandingRef.current) return;
+    loadedAgencyLandingRef.current = true;
+
+    getDocSmart<any>(doc(db, 'agency_landing_config', 'default'), 'agency_landing_config_default', { ttlMs: FS_TTL_STATIC })
+      .then((data) => {
+        let dataToSet = LANDING_DEFAULT_CONFIG;
+        if (data) {
+          dataToSet = {
+            ...LANDING_DEFAULT_CONFIG,
+            ...data,
+            hero: { ...LANDING_DEFAULT_CONFIG.hero, ...(data.hero || {}) },
+            brands: { ...LANDING_DEFAULT_CONFIG.brands, ...(data.brands || {}) },
+            showreel: { ...LANDING_DEFAULT_CONFIG.showreel, ...(data.showreel || {}) },
+            about: { ...LANDING_DEFAULT_CONFIG.about, ...(data.about || {}) },
+            portfolio: { ...LANDING_DEFAULT_CONFIG.portfolio, ...(data.portfolio || {}) },
+            services: { ...LANDING_DEFAULT_CONFIG.services, ...(data.services || {}) },
+            values: { ...LANDING_DEFAULT_CONFIG.values, ...(data.values || {}) },
+            contact: { ...LANDING_DEFAULT_CONFIG.contact, ...(data.contact || {}) },
+          };
+        }
+        setAgencyLandingConfig(dataToSet);
+        if (currentUser.email === 'administracion@estudiocoach.com' && (!dataToSet.values || !dataToSet.values.items || dataToSet.values.items.length < 3)) {
+          const resetData = { ...dataToSet, values: LANDING_DEFAULT_CONFIG.values };
+          setAgencyLandingConfig(resetData);
+          setTempAgencyLandingConfig(resetData);
+        } else {
+          setTempAgencyLandingConfig((prev: AgentLandingPage | null) => prev ? prev : dataToSet);
+        }
+      })
+      .catch((error) => {
+        loadedAgencyLandingRef.current = false;
+        handleFirestoreError(error, OperationType.GET, 'agency_landing_config/default');
+        setAgencyLandingConfig(LANDING_DEFAULT_CONFIG);
+        setTempAgencyLandingConfig(prev => prev ? prev : LANDING_DEFAULT_CONFIG);
+      });
+  }, [isAuthenticated, isPublicLanding, activeTab, currentUser.email, syncTick]);
 
   const handleUpdateLandingConfig = async (newConfig: AgentLandingPage) => {
     try {
       const cleanedConfig = cleanObject(newConfig);
       await setDoc(doc(db, 'agency_landing_config', 'default'), cleanedConfig);
+      invalidateFsCache('agency_landing_config_default');
       setAgencyLandingConfig(cleanedConfig);
       toast.success("Cambios guardados correctamente");
     } catch (error) {
@@ -1556,12 +1720,11 @@ export default function App() {
     sprintsRef.current = sprints;
   }, [sprints]);
 
-  // Only runs every 30 minutes and doesn't restart on every data change
+  // Only runs every 30 minutes and strictly for admin users
   useEffect(() => {
-    if (!isAuthenticated || sprints.length === 0) return;
+    if (!isAuthenticated || currentUser.role !== 'admin' || sprints.length === 0) return;
 
     const performBackup = async () => {
-      // Use ref to get latest data without effect restarts
       const currentSprints = sprintsRef.current;
       if (!currentSprints || currentSprints.length === 0) return;
 
@@ -1572,24 +1735,19 @@ export default function App() {
           updatedAt: new Date().toISOString(),
           backupBy: currentUser.email || 'system'
         });
-        console.log('✅ Copia de seguridad automática completada:', new Date().toLocaleTimeString());
       } catch (error) {
-        // Log errors but don't crash or repeat
         if (!(error instanceof Error && (error.message.includes('quota') || error.message.includes('resource-exhausted')))) {
           console.error('❌ Error en copia de seguridad:', error);
         }
       }
     };
 
-    // Run much less frequently: every 30 minutes
     const interval = setInterval(performBackup, 30 * 60 * 1000);
 
     return () => {
       clearInterval(interval);
     };
-    // Removed sprints from dependencies to avoid restarting the interval on every single data change
-    // This will use the sprints version at the time of the interval firing (if wrapped in a ref, better)
-  }, [isAuthenticated, currentUser.email]);
+  }, [isAuthenticated, currentUser.email, currentUser.role]);
 
   // --- 3. HELPER FUNCTIONS ---
   const isModuleAllowed = useCallback((module: AppModule) => {
@@ -1901,6 +2059,8 @@ export default function App() {
   const handleAddRole = async (role: CustomRole) => {
     try {
       await setDoc(doc(db, 'roles', role.id), role);
+      invalidateFsCache('roles');
+      setAllRoles(prev => [...prev.filter(r => r.id !== role.id), role]);
       toast.success(`Rol "${role.name}" creado con éxito`);
     } catch (error) {
       console.error('Error adding role:', error);
@@ -1910,8 +2070,9 @@ export default function App() {
 
   const handleDeleteRole = async (roleId: string) => {
     try {
-      const { deleteDoc, doc } = await import('firebase/firestore');
       await deleteDoc(doc(db, 'roles', roleId));
+      invalidateFsCache('roles');
+      setAllRoles(prev => prev.filter(r => r.id !== roleId));
       toast.success('Rol eliminado');
     } catch (error) {
       console.error('Error deleting role:', error);
@@ -1922,6 +2083,8 @@ export default function App() {
   const handleUpdateRole = async (role: CustomRole) => {
     try {
       await setDoc(doc(db, 'roles', role.id), role, { merge: true });
+      invalidateFsCache('roles');
+      setAllRoles(prev => prev.map(r => r.id === role.id ? { ...r, ...role } : r));
       toast.success('Rol actualizado');
     } catch (error) {
       console.error('Error updating role:', error);
@@ -1948,6 +2111,7 @@ export default function App() {
         ...currentData,
         [role]: modules
       });
+      invalidateFsCache('settings_rolePermissions');
     } catch (error) {
       console.error('Error al actualizar permisos:', error);
       toast.error('Error de permisos en el servidor. Verifique su rol administrativo.');
@@ -1971,12 +2135,14 @@ export default function App() {
   const handleAddMinute = async (minute: MeetingMinute) => {
     setAllMinutes(prev => [...prev, minute]);
     await setDoc(doc(db, 'minutes', minute.id), minute);
+    invalidateFsCache('minutes');
       toast.success("Datos guardados correctamente");
   };
 
   const handleUpdateMinute = async (minute: MeetingMinute) => {
     setAllMinutes(prev => prev.map(m => m.id === minute.id ? minute : m));
     await setDoc(doc(db, 'minutes', minute.id), minute);
+    invalidateFsCache('minutes');
       toast.success("Datos guardados correctamente");
   };
 
@@ -2037,8 +2203,8 @@ export default function App() {
       const userSnap = await getDoc(userRef);
 
       if (!userSnap.exists()) {
-        const allUsersSnap = await getDocs(collection(db, 'users'));
-        const preUserDoc = allUsersSnap.docs.find(d => d.data().email?.toLowerCase() === normalizedEmail);
+        const preUserSnap = await getDocs(query(collection(db, 'users'), where('email', '==', normalizedEmail), limit(1)));
+        const preUserDoc = preUserSnap.docs[0];
           
         if (preUserDoc) {
           const preData = preUserDoc.data() as User;
@@ -2048,30 +2214,25 @@ export default function App() {
           const assignedClients = preData.assignedClientIds || [];
 
           if (preUserDoc.id !== cred.user.uid) {
-            // ... update logic remains for migration ...
-            // Update clients
-            const clientsSnap = await getDocs(collection(db, 'clients'));
+            const batch = writeBatch(db);
+            const clientsSnap = await getDocs(query(collection(db, 'clients'), where('assignedUsers', 'array-contains', preUserDoc.id)));
             for (const cDoc of clientsSnap.docs) {
               const cData = cDoc.data();
-              if (cData.assignedUsers?.includes(preUserDoc.id)) {
-                await setDoc(doc(db, 'clients', cDoc.id), {
-                  assignedUsers: Array.from(new Set([...(cData.assignedUsers || []).filter((id: string) => id !== preUserDoc.id), cred.user.uid]))
-                }, { merge: true });
-              }
-            }
-            
-            // Update tasks
-            const tasksSnap = await getDocs(collection(db, 'tasks'));
-            for (const tDoc of tasksSnap.docs) {
-              const tData = tDoc.data();
-              if (tData.assigneeIds?.includes(preUserDoc.id)) {
-                await setDoc(doc(db, 'tasks', tDoc.id), {
-                  assigneeIds: Array.from(new Set([...(tData.assigneeIds || []).filter((id: string) => id !== preUserDoc.id), cred.user.uid]))
-                }, { merge: true });
-              }
+              batch.set(doc(db, 'clients', cDoc.id), {
+                assignedUsers: Array.from(new Set([...(cData.assignedUsers || []).filter((id: string) => id !== preUserDoc.id), cred.user.uid]))
+              }, { merge: true });
             }
 
-            await deleteDoc(doc(db, 'users', preUserDoc.id));
+            const tasksSnap = await getDocs(query(collection(db, 'tasks'), where('assigneeIds', 'array-contains', preUserDoc.id)));
+            for (const tDoc of tasksSnap.docs) {
+              const tData = tDoc.data();
+              batch.set(doc(db, 'tasks', tDoc.id), {
+                assigneeIds: Array.from(new Set([...(tData.assigneeIds || []).filter((id: string) => id !== preUserDoc.id), cred.user.uid]))
+              }, { merge: true });
+            }
+
+            batch.delete(doc(db, 'users', preUserDoc.id));
+            await batch.commit();
           }
 
           await setDoc(doc(db, 'users', cred.user.uid), {
@@ -2124,8 +2285,8 @@ export default function App() {
       
       if (!userSnap.exists()) {
         const email = (result.user.email || '').toLowerCase();
-        const allUsersSnap = await getDocs(collection(db, 'users'));
-        const preUserDoc = allUsersSnap.docs.find(d => d.data().email?.toLowerCase() === email);
+        const preUserSnap = await getDocs(query(collection(db, 'users'), where('email', '==', email), limit(1)));
+        const preUserDoc = preUserSnap.docs[0];
 
         if (preUserDoc) {
           const preData = preUserDoc.data() as User;
@@ -2135,28 +2296,24 @@ export default function App() {
           const assignedClients = preData.assignedClientIds || [];
           
           if (preUserDoc.id !== result.user.uid) {
-            // Update clients
-            const clientsSnap = await getDocs(collection(db, 'clients'));
+            const batch = writeBatch(db);
+            const clientsSnap = await getDocs(query(collection(db, 'clients'), where('assignedUsers', 'array-contains', preUserDoc.id)));
             for (const cDoc of clientsSnap.docs) {
               const cData = cDoc.data();
-              if (cData.assignedUsers?.includes(preUserDoc.id)) {
-                await setDoc(doc(db, 'clients', cDoc.id), {
-                  assignedUsers: Array.from(new Set([...(cData.assignedUsers || []).filter((id: string) => id !== preUserDoc.id), result.user.uid]))
-                }, { merge: true });
-              }
+              batch.set(doc(db, 'clients', cDoc.id), {
+                assignedUsers: Array.from(new Set([...(cData.assignedUsers || []).filter((id: string) => id !== preUserDoc.id), result.user.uid]))
+              }, { merge: true });
             }
-            
-            // Update tasks
-            const tasksSnap = await getDocs(collection(db, 'tasks'));
+
+            const tasksSnap = await getDocs(query(collection(db, 'tasks'), where('assigneeIds', 'array-contains', preUserDoc.id)));
             for (const tDoc of tasksSnap.docs) {
               const tData = tDoc.data();
-              if (tData.assigneeIds?.includes(preUserDoc.id)) {
-                await setDoc(doc(db, 'tasks', tDoc.id), {
-                  assigneeIds: Array.from(new Set([...(tData.assigneeIds || []).filter((id: string) => id !== preUserDoc.id), result.user.uid]))
-                }, { merge: true });
-              }
+              batch.set(doc(db, 'tasks', tDoc.id), {
+                assigneeIds: Array.from(new Set([...(tData.assigneeIds || []).filter((id: string) => id !== preUserDoc.id), result.user.uid]))
+              }, { merge: true });
             }
-            await deleteDoc(doc(db, 'users', preUserDoc.id));
+            batch.delete(doc(db, 'users', preUserDoc.id));
+            await batch.commit();
           }
           
           await setDoc(userRef, {
@@ -2668,7 +2825,9 @@ export default function App() {
         lastInteractionDate: timestampStr,
         history: [...(existing.history || []), newInteraction]
       };
+      setAllFollowers(prev => prev.map(f => f.id === existing.id ? updatedFollower : f));
       await setDoc(doc(db, 'followers', existing.id), updatedFollower, { merge: true });
+      invalidateFsCache('followers');
       toast.success("Datos guardados correctamente");
     } else {
       const followerId = Math.random().toString(36).substring(2, 12);
@@ -2687,20 +2846,18 @@ export default function App() {
         lastInteractionDate: timestampStr,
         history: [newInteraction]
       };
+      setAllFollowers(prev => [newFollower, ...prev]);
       await setDoc(doc(db, 'followers', followerId), newFollower);
+      invalidateFsCache('followers');
       toast.success("Datos guardados correctamente");
     }
   };
 
   const handleDeleteFollower = async (followerId: string) => {
     if (!window.confirm("¿Seguro que deseas eliminar este usuario y todo su historial de interacción?")) return;
-    
-    // update state
     setAllFollowers(prev => prev.filter(f => f.id !== followerId));
-    
-    // delete from db
-    const { doc, deleteDoc } = await import('firebase/firestore');
     await deleteDoc(doc(db, 'followers', followerId));
+    invalidateFsCache('followers');
   };
 
   const handleAddOrganicFollows = async (items: Omit<OrganicFollow, 'id' | 'clientId'>[]) => {
@@ -2708,31 +2865,36 @@ export default function App() {
       toast.error('Por favor selecciona una empresa específica primero.');
       return;
     }
-    const { doc, setDoc, addDoc, collection } = await import('firebase/firestore');
-    
-    // Agrupar por mes y semana para chequear objetivos
+
     const additions: Record<string, number> = {};
+    const newFollowDocs: OrganicFollow[] = [];
     for (const item of items) {
       const key = `${item.month}_${item.week}`;
       additions[key] = (additions[key] || 0) + 1;
-    }
-
-    for (const item of items) {
       const id = Math.random().toString(36).substring(2, 12);
-      await setDoc(doc(db, 'organic_follows', id), {
+      const fullItem = {
         id,
         clientId: activeClientId,
         ...item
-      });
+      } as OrganicFollow;
+      newFollowDocs.push(fullItem);
     }
 
-    // Verificar si se alcanzó el objetivo de 25 por semana
+    setAllOrganicFollows(prev => [...newFollowDocs, ...prev]);
+
+    const batch = writeBatch(db);
+    newFollowDocs.forEach(item => {
+      batch.set(doc(db, 'organic_follows', item.id), item);
+    });
+    await batch.commit();
+    invalidateFsCache('organic_follows');
+
     for (const [key, count] of Object.entries(additions)) {
       const [month, weekStr] = key.split('_');
       const week = parseInt(weekStr);
-      const filteredFollows = allOrganicFollows.filter(o => 
-        o.clientId === activeClientId && 
-        o.month === month && 
+      const filteredFollows = allOrganicFollows.filter(o =>
+        o.clientId === activeClientId &&
+        o.month === month &&
         o.week === week
       );
       const previousCount = filteredFollows.length;
@@ -2753,20 +2915,23 @@ export default function App() {
   };
 
   const handleDeleteOrganicFollow = async (id: string) => {
-    const { doc, deleteDoc } = await import('firebase/firestore');
+    setAllOrganicFollows(prev => prev.filter(o => o.id !== id));
     await deleteDoc(doc(db, 'organic_follows', id));
+    invalidateFsCache('organic_follows');
   };
 
   const handleUpdateOrganicFollowStatus = async (id: string, status: OrganicFollow['status']) => {
-    const { doc, updateDoc } = await import('firebase/firestore');
+    setAllOrganicFollows(prev => prev.map(o => o.id === id ? { ...o, status } : o));
     await updateDoc(doc(db, 'organic_follows', id), { status });
-      toast.success("Actualizado correctamente");
+    invalidateFsCache('organic_follows');
+    toast.success("Actualizado correctamente");
   };
 
   const handleUpdateOrganicFollowTrash = async (id: string, isTrash: boolean) => {
-    const { doc, updateDoc } = await import('firebase/firestore');
+    setAllOrganicFollows(prev => prev.map(o => o.id === id ? { ...o, isTrash } : o));
     await updateDoc(doc(db, 'organic_follows', id), { isTrash });
-      toast.success("Actualizado correctamente");
+    invalidateFsCache('organic_follows');
+    toast.success("Actualizado correctamente");
   };
 
   const handleAddContact = async (contact: Contact) => {
@@ -2802,6 +2967,7 @@ export default function App() {
     
     const { setDoc, doc } = await import('firebase/firestore');
     await setDoc(doc(db, 'contacts', contactWithAuth.id), contactWithAuth);
+    invalidateFsCache('contacts');
       toast.success("Datos guardados correctamente");
     
     if (!activeClientId && finalClientId) {
@@ -2820,6 +2986,7 @@ export default function App() {
       const updatedContact = { ...contact, quarter: activeQuarter };
       setAllContacts(prev => [updatedContact, ...prev]);
       await setDoc(doc(db, 'contacts', contactId), updatedContact, { merge: true });
+      invalidateFsCache('contacts');
       toast.success("Datos guardados correctamente");
     }
   };
@@ -2843,6 +3010,7 @@ export default function App() {
       batch.set(ref, c);
     });
     await batch.commit();
+    invalidateFsCache('contacts');
     
     const message = availableSpace <= 0 
       ? "Límite excedido. Los contactos se guardaron solo en la Matriz de Datos."
@@ -2854,7 +3022,9 @@ export default function App() {
 
   const handleAddShooting = async (shooting: Shooting) => {
     try {
+      setAllShootings(prev => [shooting, ...prev.filter(s => s.id !== shooting.id)]);
       await setDoc(doc(db, 'shootings', shooting.id), shooting);
+      invalidateFsCache('shootings');
       toast.success("Datos guardados correctamente");
     } catch (err) {
       console.error("Error adding shooting:", err);
@@ -2863,7 +3033,9 @@ export default function App() {
 
   const handleUpdateShooting = async (shooting: Shooting) => {
     try {
+      setAllShootings(prev => prev.map(s => s.id === shooting.id ? shooting : s));
       await setDoc(doc(db, 'shootings', shooting.id), shooting);
+      invalidateFsCache('shootings');
       toast.success("Datos guardados correctamente");
     } catch (err) {
       console.error("Error updating shooting:", err);
@@ -2878,7 +3050,9 @@ export default function App() {
         id,
         projections: service.projections || { Q1: 0, Q2: 0, Q3: 0, Q4: 0 }
       } as FinancialService;
+      setAllServices(prev => [newService, ...prev]);
       await setDoc(doc(db, 'services', id), newService);
+      invalidateFsCache('services');
       toast.success('Servicio añadido al tarifario');
     } catch (err) {
       console.error("Error adding service:", err);
@@ -2887,7 +3061,9 @@ export default function App() {
 
   const handleUpdateService = async (service: FinancialService) => {
     try {
+      setAllServices(prev => prev.map(s => s.id === service.id ? service : s));
       await setDoc(doc(db, 'services', service.id), service);
+      invalidateFsCache('services');
       toast.success('Servicio actualizado exitosamente');
     } catch (err) {
       console.error("Error updating service:", err);
@@ -2896,8 +3072,9 @@ export default function App() {
 
   const handleDeleteService = async (id: string) => {
     try {
-      const { deleteDoc } = await import('firebase/firestore');
+      setAllServices(prev => prev.filter(s => s.id !== id));
       await deleteDoc(doc(db, 'services', id));
+      invalidateFsCache('services');
       toast.success('Servicio eliminado exitosamente');
     } catch (err) {
       console.error("Error deleting service:", err);
@@ -2911,7 +3088,9 @@ export default function App() {
         ...element,
         id,
       } as ElementValue;
+      setAllElementValues(prev => [newElement, ...prev]);
       await setDoc(doc(db, 'element_values', id), newElement);
+      invalidateFsCache('element_values');
       toast.success('Valor de elemento añadido');
     } catch (err) {
       console.error("Error adding element value:", err);
@@ -2920,7 +3099,9 @@ export default function App() {
 
   const handleUpdateElement = async (element: ElementValue) => {
     try {
+      setAllElementValues(prev => prev.map(e => e.id === element.id ? element : e));
       await setDoc(doc(db, 'element_values', element.id), element);
+      invalidateFsCache('element_values');
       toast.success('Valor de elemento actualizado');
     } catch (err) {
       console.error("Error updating element value:", err);
@@ -2929,8 +3110,9 @@ export default function App() {
 
   const handleDeleteElementValue = async (id: string) => {
     try {
-      const { deleteDoc } = await import('firebase/firestore');
+      setAllElementValues(prev => prev.filter(e => e.id !== id));
       await deleteDoc(doc(db, 'element_values', id));
+      invalidateFsCache('element_values');
       toast.success('Elemento eliminado del tarifario');
     } catch (err) {
       console.error("Error deleting element value:", err);
@@ -2944,7 +3126,9 @@ export default function App() {
         ...agreement,
         id,
       } as ClientAgreement;
+      setAllAgreements(prev => [newAgreement, ...prev]);
       await setDoc(doc(db, 'agreements', id), newAgreement);
+      invalidateFsCache('agreements');
       toast.success('Nuevo acuerdo registrado');
     } catch (err) {
       console.error("Error adding agreement:", err);
@@ -2953,7 +3137,9 @@ export default function App() {
 
   const handleUpdateAgreement = async (agreement: ClientAgreement) => {
     try {
+      setAllAgreements(prev => prev.map(a => a.id === agreement.id ? agreement : a));
       await setDoc(doc(db, 'agreements', agreement.id), agreement);
+      invalidateFsCache('agreements');
       toast.success('Acuerdo actualizado');
     } catch (err) {
       console.error("Error updating agreement:", err);
@@ -2962,7 +3148,12 @@ export default function App() {
 
   const handleUpdateOutput = async (output: TeamOutput) => {
     try {
+      setAllOutputs(prev => {
+        const exists = prev.some(o => o.id === output.id);
+        return exists ? prev.map(o => o.id === output.id ? output : o) : [output, ...prev];
+      });
       await setDoc(doc(db, 'team_output', output.id), output);
+      invalidateFsCache('team_output');
       toast.success('Registro de producción actualizado');
     } catch (err) {
       console.error("Error updating output:", err);
@@ -2971,7 +3162,13 @@ export default function App() {
 
   const handleApprovePayout = async (payout: TeamPayout) => {
     try {
-      await setDoc(doc(db, 'payouts', payout.id), { ...payout, isApproved: true });
+      const updated = { ...payout, isApproved: true };
+      setAllPayouts(prev => {
+        const exists = prev.some(p => p.id === payout.id);
+        return exists ? prev.map(p => p.id === payout.id ? updated : p) : [updated, ...prev];
+      });
+      await setDoc(doc(db, 'payouts', payout.id), updated);
+      invalidateFsCache('payouts');
       toast.success('Liquidación aprobada');
     } catch (err) {
       console.error("Error approving payout:", err);
@@ -2980,19 +3177,19 @@ export default function App() {
 
   const handleDeleteShooting = async (id: string) => {
     try {
-      // 1. Mark shooting as archived
+      setAllShootings(prev => prev.map(s => s.id === id ? { ...s, isArchived: true } : s));
       await setDoc(doc(db, 'shootings', id), { isArchived: true }, { merge: true });
+      invalidateFsCache('shootings');
       toast.success("Datos guardados correctamente");
 
-      // 2. Clear shootingId from all associated content pieces
       const shooting = allShootings.find(s => s.id === id);
       if (shooting && shooting.contentIds.length > 0) {
         const updatesMap: Record<string, Partial<CalendarContent>> = {};
         for (const contentId of shooting.contentIds) {
-          updatesMap[contentId] = { 
-            shootingId: '', 
-            shootingDate: '', 
-            shootingLocation: '' 
+          updatesMap[contentId] = {
+            shootingId: '',
+            shootingDate: '',
+            shootingLocation: ''
           };
         }
         await updateMultipleContentFields(updatesMap);
@@ -3064,32 +3261,18 @@ export default function App() {
                   activeClientId !== 'all' ? activeClientId : c.memberId // best effort for clientId
                 );
               }
-            } else if (currentUser && Object.keys(updates).length > 0) {
-                // Log other structural updates
-                logCalendarActivity(
-                  'UPDATE', 
-                  'content', 
-                  c.id, 
-                  c.title, 
-                  { details: 'Actualización general de contenido', updates: Object.keys(updates) }, 
-                  currentUser.id, 
-                  currentUser.name,
-                  activeClientId !== 'all' ? activeClientId : c.memberId
-                );
-                
-                // If it's linking a property
-                if (updates.propertyId && updates.propertyId !== c.propertyId) {
-                   logCalendarActivity(
-                     'ASSOCIATE_CONTENT', 
-                     'property', 
-                     updates.propertyId, 
-                     c.title, 
-                     { note: 'Pieza de contenido asociada a la propiedad' }, 
-                     currentUser.id, 
-                     currentUser.name,
-                     activeClientId !== 'all' ? activeClientId : undefined
-                   );
-                }
+            } else if (currentUser && updates.propertyId && updates.propertyId !== c.propertyId) {
+              // Log linking a property (skip noisy generic UPDATE writes to save database quota)
+              logCalendarActivity(
+                'ASSOCIATE_CONTENT', 
+                'property', 
+                updates.propertyId, 
+                c.title, 
+                { note: 'Pieza de contenido asociada a la propiedad' }, 
+                currentUser.id, 
+                currentUser.name,
+                activeClientId !== 'all' ? activeClientId : undefined
+              );
             }
 
             const updatedContent = { 
@@ -3129,14 +3312,14 @@ export default function App() {
         };
         try {
           await setDoc(doc(db, 'campaigns', updatedCamp.id), updatedCamp, { merge: true });
-      toast.success("Datos guardados correctamente");
+          toast.success("Datos guardados correctamente");
         } catch (error) {
           console.error("Error updating campaign document:", error);
         }
       }
     }
 
-    // 3. FINANCIAL SYNC: Ensure TeamOutput exists and is updated
+    // 3. FINANCIAL SYNC: Only write to team_output when a billing-relevant field actually changed
     const finalContentState = (nextSprints || []).flatMap(s => (s?.weeks || []).flatMap(w => w?.contents || [])).find(c => c.id === contentId);
     
     if (finalContentState && finalContentState.memberId) {
@@ -3144,33 +3327,51 @@ export default function App() {
       
       const elementVal = allElementValues.find(ev => ev.id === finalContentState.elementValueId);
       const teamPayment = elementVal ? elementVal.value : (existingOutput?.finalTeamPayment || 0);
+      const nextStatus: TeamOutput['status'] =
+        finalContentState.status === 'Crudo' || finalContentState.status === 'Aprobado' || finalContentState.status === 'Publicado'
+          ? 'Hecho'
+          : 'Pendiente';
+      const nextCompletionDate = finalContentState.publishDate || finalContentState.deliveryDate || existingOutput?.completionDate || new Date().toLocaleDateString();
 
-      const targetCamp = campaigns.find(camp => 
-        camp.sprints.some(s => s.weeks.some(w => w.contents.some(c => c.id === contentId)))
-      );
+      const hasChanged =
+        !existingOutput ||
+        existingOutput.memberId !== finalContentState.memberId ||
+        existingOutput.status !== nextStatus ||
+        existingOutput.finalTeamPayment !== teamPayment ||
+        existingOutput.completionDate !== nextCompletionDate;
 
-      const updatedOutput: TeamOutput = existingOutput ? {
-        ...existingOutput,
-        memberId: finalContentState.memberId,
-        status: finalContentState.status === 'Crudo' || finalContentState.status === 'Aprobado' || finalContentState.status === 'Publicado' ? 'Hecho' : 'Pendiente',
-        finalTeamPayment: teamPayment,
-        completionDate: finalContentState.publishDate || finalContentState.deliveryDate || new Date().toLocaleDateString()
-      } : {
-        id: `out-${contentId}`,
-        contentId: contentId,
-        memberId: finalContentState.memberId,
-        clientId: targetCamp?.clientId || '',
-        serviceId: '', // Ideally we link this too if needed
-        status: finalContentState.status === 'Crudo' || finalContentState.status === 'Aprobado' || finalContentState.status === 'Publicado' ? 'Hecho' : 'Pendiente',
-        finalTeamPayment: teamPayment,
-        completionDate: finalContentState.publishDate || finalContentState.deliveryDate || new Date().toLocaleDateString()
-      };
+      if (hasChanged) {
+        const targetCamp = campaigns.find(camp => 
+          camp.sprints.some(s => s.weeks.some(w => w.contents.some(c => c.id === contentId)))
+        );
 
-      try {
-        await setDoc(doc(db, 'team_output', updatedOutput.id), updatedOutput);
-      toast.success("Datos guardados correctamente");
-      } catch (err) {
-        console.error("Error syncing output:", err);
+        const updatedOutput: TeamOutput = existingOutput ? {
+          ...existingOutput,
+          memberId: finalContentState.memberId,
+          status: nextStatus,
+          finalTeamPayment: teamPayment,
+          completionDate: nextCompletionDate
+        } : {
+          id: `out-${contentId}`,
+          contentId: contentId,
+          memberId: finalContentState.memberId,
+          clientId: targetCamp?.clientId || '',
+          serviceId: '',
+          status: nextStatus,
+          finalTeamPayment: teamPayment,
+          completionDate: nextCompletionDate
+        };
+
+        try {
+          setAllOutputs(prev => {
+            const exists = prev.some(o => o.id === updatedOutput.id);
+            return exists ? prev.map(o => o.id === updatedOutput.id ? updatedOutput : o) : [updatedOutput, ...prev];
+          });
+          await setDoc(doc(db, 'team_output', updatedOutput.id), updatedOutput);
+          invalidateFsCache('team_output');
+        } catch (err) {
+          console.error("Error syncing output:", err);
+        }
       }
     }
   };
@@ -3456,6 +3657,7 @@ export default function App() {
     setAllProperties(prev => prev.filter(p => p.id !== id));
     const { deleteDoc, doc } = await import('firebase/firestore');
     await deleteDoc(doc(db, 'properties', id));
+    invalidateFsCache('properties');
   };
 
   const addComment = async () => {
@@ -3634,14 +3836,10 @@ export default function App() {
 
       if (updatedCampaignsMap.size > 0) {
         setAllCampaigns(prev => prev.map(c => {
-          const sprints = updatedCampaignsMap.get(c.id);
-          return sprints ? { ...c, sprints } : c;
+          const updatedSprints = updatedCampaignsMap.get(c.id);
+          return updatedSprints ? { ...c, sprints: updatedSprints } : c;
         }));
-        setCampaigns(prev => prev.map(c => {
-          const sprints = updatedCampaignsMap.get(c.id);
-          return sprints ? { ...c, sprints } : c;
-        }));
-        const activeCamp = updatedCampaignsMap.get(activeClientId);
+        const activeCamp = updatedCampaignsMap.get(activeClientId || '');
         if (activeCamp) {
           setSprints(activeCamp);
         }
@@ -3732,9 +3930,10 @@ export default function App() {
     }
   };
 
-  // Clean up any test comments (Sofia & Santiago) to only keep real system comments
+  // Clean up any test comments (Sofia & Santiago) once per session
   useEffect(() => {
-    if (!isAuthenticated || allCampaigns.length === 0) return;
+    if (!isAuthenticated || allCampaigns.length === 0 || cleanedTestCommentsRef.current) return;
+    cleanedTestCommentsRef.current = true;
 
     allCampaigns.forEach(camp => {
       let campHasTest = false;
@@ -4817,7 +5016,7 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                 icon={<Bell size={20} />} 
                 label="Notificaciones" 
                 active={activeTab === 'notifications'} 
-                badge={appNotifications.filter(n => !n.read).length > 0 ? appNotifications.filter(n => !n.read).length : undefined}
+                badge={pendingCommentsCount > 0 ? pendingCommentsCount : undefined}
                 onClick={() => { setActiveTab('notifications'); setIsMobileMenuOpen(false); }} 
               />
             )}
@@ -5207,25 +5406,29 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
               );
             })()}
 
+            <button
+              type="button"
+              onClick={handleForceSyncAll}
+              disabled={isSyncingDb}
+              title="Actualizar datos desde el servidor (limpiar caché local)"
+              className="flex items-center gap-2 px-3 py-2 bg-slate-50 hover:bg-blue-50 text-slate-500 hover:text-blue-600 border border-slate-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer disabled:opacity-60"
+            >
+              <RefreshCw size={14} className={isSyncingDb ? 'animate-spin text-blue-600' : ''} />
+              <span className="hidden xl:inline">{isSyncingDb ? 'Sincronizando...' : 'Sincronizar'}</span>
+            </button>
+
             <button 
               onClick={() => {
                 setActiveTab('notifications');
               }}
-              title="Ver notificaciones y comentarios"
-              className="relative p-2 text-slate-400 hover:text-blue-600 transition-colors ml-4 cursor-pointer"
+              title="Ver comentarios pendientes de resolver"
+              className="relative p-2 text-slate-400 hover:text-blue-600 transition-colors ml-2 cursor-pointer"
             >
               <Bell size={24} />
-              {appNotifications.some(n => {
-                const roleMatch = n.roles?.includes((currentUser?.role || 'guest').toLowerCase()) || n.roles?.includes('all');
-                let clientMatch = false;
-                if (activeClientId && activeClientId !== 'all') {
-                  clientMatch = n.clientId === activeClientId;
-                } else {
-                  clientMatch = !n.clientId || (currentUser?.assignedClientIds || []).includes(n.clientId) || currentUser?.role === 'admin' || currentUser?.role === 'director';
-                }
-                return roleMatch && clientMatch && !n.read;
-              }) && (
-                <span className="absolute top-1 right-1 w-2.5 h-2.5 bg-red-500 rounded-full border-2 border-white"></span>
+              {pendingCommentsCount > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 bg-red-500 text-white text-[9px] font-black rounded-full border-2 border-white flex items-center justify-center">
+                  {pendingCommentsCount > 99 ? '99+' : pendingCommentsCount}
+                </span>
               )}
             </button>
           </div>
@@ -6220,11 +6423,17 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                                   <input 
                                     type="text"
                                     value={client.avatar || ''}
-                                    onChange={async (e) => {
+                                    onChange={(e) => {
                                       const newAvatar = e.target.value;
                                       setAllUsers(prev => prev.map(u => u.id === client.id ? { ...u, avatar: newAvatar } : u));
-                                      try { await updateDoc(doc(db, 'users', client.id), { avatar: newAvatar });
-      toast.success("Actualizado correctamente"); } catch (error) { console.error('Error updates:', error); }
+                                    }}
+                                    onBlur={async (e) => {
+                                      const newAvatar = e.target.value;
+                                      try {
+                                        await updateDoc(doc(db, 'users', client.id), { avatar: newAvatar });
+                                        invalidateFsCache(['users', `user_self_${client.id}`]);
+                                        toast.success("Actualizado correctamente");
+                                      } catch (error) { console.error('Error updates:', error); }
                                     }}
                                     className="w-full bg-white border border-slate-100 rounded-xl p-2 text-[10px] font-bold outline-none"
                                     placeholder="https://..."
@@ -6235,11 +6444,17 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                                   <input 
                                     type="text"
                                     value={client.instagram || ''}
-                                    onChange={async (e) => {
+                                    onChange={(e) => {
                                       const newInstagram = e.target.value;
                                       setAllUsers(prev => prev.map(u => u.id === client.id ? { ...u, instagram: newInstagram } : u));
-                                      try { await updateDoc(doc(db, 'users', client.id), { instagram: newInstagram });
-      toast.success("Actualizado correctamente"); } catch (error) { console.error('Error updates:', error); }
+                                    }}
+                                    onBlur={async (e) => {
+                                      const newInstagram = e.target.value;
+                                      try {
+                                        await updateDoc(doc(db, 'users', client.id), { instagram: newInstagram });
+                                        invalidateFsCache(['users', `user_self_${client.id}`]);
+                                        toast.success("Actualizado correctamente");
+                                      } catch (error) { console.error('Error updates:', error); }
                                     }}
                                     className="w-full bg-white border border-slate-100 rounded-xl p-2 text-[10px] font-bold outline-none"
                                     placeholder="https://..."
@@ -6250,11 +6465,17 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                                   <input 
                                     type="text"
                                     value={client.fantasyName || ''}
-                                    onChange={async (e) => {
+                                    onChange={(e) => {
                                       const newFantasy = e.target.value;
                                       setAllUsers(prev => prev.map(u => u.id === client.id ? { ...u, fantasyName: newFantasy } : u));
-                                      try { await updateDoc(doc(db, 'users', client.id), { fantasyName: newFantasy });
-      toast.success("Actualizado correctamente"); } catch (error) { console.error('Error updates:', error); }
+                                    }}
+                                    onBlur={async (e) => {
+                                      const newFantasy = e.target.value;
+                                      try {
+                                        await updateDoc(doc(db, 'users', client.id), { fantasyName: newFantasy });
+                                        invalidateFsCache(['users', `user_self_${client.id}`]);
+                                        toast.success("Actualizado correctamente");
+                                      } catch (error) { console.error('Error updates:', error); }
                                     }}
                                     className="w-full bg-white border border-slate-100 rounded-xl p-2 text-[10px] font-bold outline-none"
                                     placeholder="Nombre Fantasía"
@@ -6618,12 +6839,16 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                                   <input 
                                     type="text"
                                     value={client.avatar || ''}
-                                    onChange={async (e) => {
+                                    onChange={(e) => {
                                       const newAvatar = e.target.value;
                                       setAllUsers(prev => prev.map(u => u.id === client.id ? { ...u, avatar: newAvatar } : u));
+                                    }}
+                                    onBlur={async (e) => {
+                                      const newAvatar = e.target.value;
                                       try {
                                         await updateDoc(doc(db, 'users', client.id), { avatar: newAvatar });
-      toast.success("Actualizado correctamente");
+                                        invalidateFsCache(['users', `user_self_${client.id}`]);
+                                        toast.success("Actualizado correctamente");
                                       } catch (error) {
                                         console.error('Error updating avatar:', error);
                                       }
@@ -6637,12 +6862,16 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                                   <input 
                                     type="text"
                                     value={client.instagram || ''}
-                                    onChange={async (e) => {
+                                    onChange={(e) => {
                                       const newInstagram = e.target.value;
                                       setAllUsers(prev => prev.map(u => u.id === client.id ? { ...u, instagram: newInstagram } : u));
+                                    }}
+                                    onBlur={async (e) => {
+                                      const newInstagram = e.target.value;
                                       try {
                                         await updateDoc(doc(db, 'users', client.id), { instagram: newInstagram });
-      toast.success("Actualizado correctamente");
+                                        invalidateFsCache(['users', `user_self_${client.id}`]);
+                                        toast.success("Actualizado correctamente");
                                       } catch (error) {
                                         console.error('Error updating instagram:', error);
                                       }
@@ -6656,12 +6885,16 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                                   <input 
                                     type="text"
                                     value={client.fantasyName || ''}
-                                    onChange={async (e) => {
+                                    onChange={(e) => {
                                       const newFantasy = e.target.value;
                                       setAllUsers(prev => prev.map(u => u.id === client.id ? { ...u, fantasyName: newFantasy } : u));
+                                    }}
+                                    onBlur={async (e) => {
+                                      const newFantasy = e.target.value;
                                       try {
                                         await updateDoc(doc(db, 'users', client.id), { fantasyName: newFantasy });
-      toast.success("Actualizado correctamente");
+                                        invalidateFsCache(['users', `user_self_${client.id}`]);
+                                        toast.success("Actualizado correctamente");
                                       } catch (error) {
                                         console.error('Error updating fantasy name:', error);
                                       }
@@ -6701,7 +6934,8 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                       
                       const { setDoc, doc } = await import('firebase/firestore');
                       await setDoc(doc(db, 'contacts', contactId), contactToSave);
-      toast.success("Datos guardados correctamente");
+                      invalidateFsCache('contacts');
+                      toast.success("Datos guardados correctamente");
                       
                       // If there was an original lead, update its status
                       if (originalLeadId) {
@@ -6709,7 +6943,8 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                         if (leadToUpdate) {
                           const updatedLead = { ...leadToUpdate, status: 'contactado' as const };
                           await setDoc(doc(db, 'leads', originalLeadId), updatedLead, { merge: true });
-      toast.success("Datos guardados correctamente");
+                          invalidateFsCache('leads');
+                          toast.success("Datos guardados correctamente");
                           setAllLeads(prev => prev.map(l => l.id === originalLeadId ? updatedLead : l));
                         }
                       }
@@ -7296,7 +7531,8 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                     setMatrizDeDatos(matrizDeDatos.map(old => old.id === c.id ? c : old));
                     const { setDoc, doc, addDoc, collection } = await import('firebase/firestore');
                     await setDoc(doc(db, 'contacts', c.id), c, { merge: true });
-      toast.success("Datos guardados correctamente");
+                    invalidateFsCache('contacts');
+                    toast.success("Datos guardados correctamente");
 
                     if (noteAdded) {
                       await addDoc(collection(db, 'notifications'), {
@@ -7316,6 +7552,7 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                     setMatrizDeDatos(matrizDeDatos.filter(c => id !== c.id));
                     const { deleteDoc, doc } = await import('firebase/firestore');
                     await deleteDoc(doc(db, 'contacts', id));
+                    invalidateFsCache('contacts');
                   }}
                   onDeleteMultipleContacts={async (ids) => {
                     setAllContacts(allContacts.filter(c => !ids.includes(c.id)));
@@ -7326,6 +7563,7 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                       batch.delete(doc(db, 'contacts', id));
                     });
                     await batch.commit();
+                    invalidateFsCache('contacts');
                   }}
                   onImportBulk={handleImportBulkContacts}
                   onAddFromMatriz={handleAddFromMatriz}
@@ -7364,6 +7602,7 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                       setAllContacts(allContacts.map(old => old.id === contactId ? updatedContact : old));
                       const { setDoc, doc } = await import('firebase/firestore');
                       await setDoc(doc(db, 'contacts', contactId), updatedContact, { merge: true });
+                      invalidateFsCache('contacts');
                       toast.success('Cita reprogramada');
                     }
                   }}
@@ -7528,7 +7767,8 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                 onUpdateQuarterSettings={async (settings) => {
                   const { setDoc, doc } = await import('firebase/firestore');
                   await setDoc(doc(db, 'settings', 'quarters'), settings);
-      toast.success("Datos guardados correctamente");
+                  invalidateFsCache('settings_quarters');
+                  toast.success("Datos guardados correctamente");
                   setQuarterSettings(settings);
                 }}
                 onUpdateUser={async (u) => {
@@ -7542,7 +7782,8 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                     }
                     
                     await setDoc(doc(db, 'users', u.id), toSave, { merge: true });
-      toast.success("Datos guardados correctamente");
+                    invalidateFsCache(['users', `user_self_${u.id}`]);
+                    toast.success("Datos guardados correctamente");
                     setAllUsers(prev => prev.map(old => old.id === u.id ? u : old));
                     if (u.id === currentUser.id) {
                       setCurrentUser(u);
@@ -7556,7 +7797,8 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                   // Filter out undefined values
                   const toSave = cleanObject(c);
                   await setDoc(doc(db, 'clients', c.id), toSave, { merge: true });
-      toast.success("Datos guardados correctamente");
+                  invalidateFsCache('clients');
+                  toast.success("Datos guardados correctamente");
                   setAllClients(prev => prev.map(old => old.id === c.id ? c : old));
                 }}
                 onAddUser={async (u) => {
@@ -7564,7 +7806,8 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                   // Filter out undefined values
                   const toSave = cleanObject(u);
                   await setDoc(doc(db, 'users', u.id), toSave);
-      toast.success("Datos guardados correctamente");
+                  invalidateFsCache('users');
+                  toast.success("Datos guardados correctamente");
                   setAllUsers(prev => [u, ...prev]);
                 }}
                 onAddClient={async (c) => {
@@ -7572,12 +7815,14 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                   // Filter out undefined values
                   const toSave = cleanObject(c);
                   await setDoc(doc(db, 'clients', c.id), toSave);
-      toast.success("Datos guardados correctamente");
+                  invalidateFsCache('clients');
+                  toast.success("Datos guardados correctamente");
                   setAllClients(prev => [c, ...prev]);
                 }}
                 onDeleteUser={async (id) => {
                   const { deleteDoc, doc } = await import('firebase/firestore');
                   await deleteDoc(doc(db, 'users', id));
+                  invalidateFsCache(['users', `user_self_${id}`]);
                   setAllUsers(prev => prev.filter(u => u.id !== id));
                 }}
                 onUpdateRolePermissions={handleUpdateRolePermissions}
@@ -7622,11 +7867,15 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                       onClick={async () => {
                         if (confirm('¿Estás seguro de que quieres restablecer TODOS los equipos de TODOS los clientes? Esta acción no se puede deshacer.')) {
                           try {
-                            const { doc, updateDoc } = await import('firebase/firestore');
-                            const resetPromises = allClients.map(client => 
-                              updateDoc(doc(db, 'clients', client.id), { assignedUsers: [] })
-                            );
-                            await Promise.all(resetPromises);
+                            const { doc, writeBatch } = await import('firebase/firestore');
+                            for (let i = 0; i < allClients.length; i += 400) {
+                              const batch = writeBatch(db);
+                              allClients.slice(i, i + 400).forEach(client => {
+                                batch.update(doc(db, 'clients', client.id), { assignedUsers: [] });
+                              });
+                              await batch.commit();
+                            }
+                            invalidateFsCache('clients');
                             setAllClients(prev => prev.map(c => ({ ...c, assignedUsers: [] })));
                             toast.success('Todos los equipos han sido restablecidos a 0.');
                           } catch (error) {
@@ -7876,7 +8125,8 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                     setMatrizDeDatos(matrizDeDatos.map(old => old.id === c.id ? c : old));
                     const { setDoc, doc, addDoc, collection } = await import('firebase/firestore');
                     await setDoc(doc(db, 'contacts', c.id), c, { merge: true });
-      toast.success("Datos guardados correctamente");
+                    invalidateFsCache('contacts');
+                    toast.success("Datos guardados correctamente");
 
                     if (noteAdded) {
                       await addDoc(collection(db, 'notifications'), {
@@ -7896,6 +8146,7 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                     setMatrizDeDatos(matrizDeDatos.filter(c => id !== c.id));
                     const { deleteDoc, doc } = await import('firebase/firestore');
                     await deleteDoc(doc(db, 'contacts', id));
+                    invalidateFsCache('contacts');
                   }}
                   onDeleteMultipleContacts={async (ids) => {
                     setAllContacts(allContacts.filter(c => !ids.includes(c.id)));
@@ -7906,6 +8157,7 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                       batch.delete(doc(db, 'contacts', id));
                     });
                     await batch.commit();
+                    invalidateFsCache('contacts');
                   }}
                   onImportBulk={handleImportBulkContacts}
                   onAddFromMatriz={handleAddFromMatriz}
@@ -7990,7 +8242,8 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                     };
                     setAllProperties(prev => [propToStore, ...prev]);
                     await setDoc(doc(db, 'properties', propToStore.id), propToStore);
-      toast.success("Datos guardados correctamente");
+                    invalidateFsCache('properties');
+                    toast.success("Datos guardados correctamente");
                     
                     logCalendarActivity(
                       'CREATE',
@@ -9818,25 +10071,17 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                         }
                       }
                       
-                      const updatePromises = Object.entries(updatesByCampaign).map(([campaignId, data]) => {
-                        const campObj = allCampaigns.find(c => c.id === campaignId) || campaigns.find(c => c.id === campaignId);
-                        const clientId = campObj?.clientId || activeClientId || '';
-                        const quarter = campObj?.quarter || activeQuarter;
-
-                        return Promise.all([
-                          updateDoc(doc(db, 'campaigns', campaignId), { 
-                            sprints: data.sprints, 
-                            dailyMetrics: data.dailyMetrics 
-                          }).catch(err => console.warn("Firestore update skipped:", err)),
-                          saveDocToMySQL('campaigns', campaignId, {
-                            clientId,
-                            quarter,
-                            sprints: data.sprints,
-                            dailyMetrics: data.dailyMetrics
-                          })
-                        ]);
-                      });
+                      const updatePromises = Object.entries(updatesByCampaign).map(([campaignId, data]) =>
+                        updateDoc(doc(db, 'campaigns', campaignId), {
+                          sprints: data.sprints,
+                          dailyMetrics: data.dailyMetrics
+                        })
+                      );
                       await Promise.all(updatePromises);
+                      setAllCampaigns(prev => prev.map(c => {
+                        const updated = updatesByCampaign[c.id];
+                        return updated ? { ...c, sprints: updated.sprints, dailyMetrics: updated.dailyMetrics } : c;
+                      }));
                       toast.success('Métricas de historias sincronizadas por semana');
                       setIsStoriesImportModalOpen(false);
                       setIsStoriesPerformanceModalOpen(true);
@@ -9951,26 +10196,18 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                       }
 
                       // Execute updates
-                      const updatePromises = Object.entries(updatesByCampaign).map(([campaignId, data]) => {
-                        const campObj = allCampaigns.find(c => c.id === campaignId) || campaigns.find(c => c.id === campaignId);
-                        const clientId = campObj?.clientId || activeClientId || '';
-                        const quarter = campObj?.quarter || activeQuarter;
-
-                        return Promise.all([
-                          updateDoc(doc(db, 'campaigns', campaignId), { 
-                            sprints: data.sprints,
-                            dailyMetrics: data.dailyMetrics
-                          }).catch(err => console.warn("Firestore update skipped:", err)),
-                          saveDocToMySQL('campaigns', campaignId, {
-                            clientId,
-                            quarter,
-                            sprints: data.sprints,
-                            dailyMetrics: data.dailyMetrics
-                          })
-                        ]);
-                      });
+                      const updatePromises = Object.entries(updatesByCampaign).map(([campaignId, data]) =>
+                        updateDoc(doc(db, 'campaigns', campaignId), {
+                          sprints: data.sprints,
+                          dailyMetrics: data.dailyMetrics
+                        })
+                      );
 
                       await Promise.all(updatePromises);
+                      setAllCampaigns(prev => prev.map(c => {
+                        const updated = updatesByCampaign[c.id];
+                        return updated ? { ...c, sprints: updated.sprints, dailyMetrics: updated.dailyMetrics } : c;
+                      }));
                       
                       toast.success('Métricas importadas correctamente');
                       setIsImportModalOpen(false);

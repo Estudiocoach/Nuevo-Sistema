@@ -22,8 +22,9 @@ import {
   Zap
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { doc, setDoc, deleteDoc, collection, onSnapshot, query, where, orderBy } from 'firebase/firestore';
+import { doc, setDoc, deleteDoc, collection, query, where } from 'firebase/firestore';
 import { db } from '../services/firebase';
+import { getDocsSmart, invalidateFsCache, FS_TTL_OPERATIONAL } from '../services/firestoreCache';
 import { BrandCategory, BrandAsset, BrandAssetType, Client } from '../types';
 import { GooglePhotosSection } from './GooglePhotosSection';
 
@@ -48,74 +49,90 @@ export const BrandModule: React.FC<BrandModuleProps> = ({ activeClientId, client
   const [selectedAsset, setSelectedAsset] = useState<BrandAsset | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Sync Categories
+  // Load Categories once per activeClientId
   useEffect(() => {
-    if (!activeClientId) return;
-    
-    const q = query(
-      collection(db, 'brand_categories'), 
-      where('clientId', '==', activeClientId),
-      orderBy('order', 'asc')
-    );
+    if (!activeClientId || activeClientId === 'all') return;
+    let isMounted = true;
 
-    const unsub = onSnapshot(q, async (snap) => {
-      const fetched = snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as BrandCategory));
-      const targetNames = ['Accesos directos', 'Logos, Colores y Fuentes', 'Elementos Gráficos'];
-      const filtered = fetched.filter(cat => targetNames.includes(cat.name));
+    const loadCategories = async () => {
+      try {
+        const q = query(
+          collection(db, 'brand_categories'),
+          where('clientId', '==', activeClientId)
+        );
+        const fetched = await getDocsSmart<BrandCategory>(q, `brand_categories_${activeClientId}`, { ttlMs: FS_TTL_OPERATIONAL });
+        if (!isMounted) return;
 
-      // If categories are incomplete (less than 3), let's seed them deterministically
-      if (filtered.length < 3 && activeClientId !== 'all') {
-        const seedOps = CATEGORY_DEFAULTS.map((cat, idx) => {
-          const id = `${activeClientId}_${cat.id}`;
-          return setDoc(doc(db, 'brand_categories', id), {
-            id,
-            clientId: activeClientId,
-            name: cat.name,
-            coverImage: cat.cover,
-            order: idx,
-            description: `Repositorio de ${cat.name}`
-          }, { merge: true });
-        });
-        await Promise.all(seedOps);
-      } else {
-        setCategories(filtered.sort((a, b) => a.order - b.order));
-        setIsLoading(false);
+        const targetNames = ['Accesos directos', 'Logos, Colores y Fuentes', 'Elementos Gráficos'];
+        const filtered = fetched.filter(cat => targetNames.includes(cat.name));
+
+        if (filtered.length < 3) {
+          const seeded: BrandCategory[] = [];
+          const seedOps = CATEGORY_DEFAULTS.map((cat, idx) => {
+            const id = `${activeClientId}_${cat.id}`;
+            const catObj: BrandCategory = {
+              id,
+              clientId: activeClientId,
+              name: cat.name,
+              coverImage: cat.cover,
+              order: idx,
+              description: `Repositorio de ${cat.name}`
+            };
+            seeded.push(catObj);
+            return setDoc(doc(db, 'brand_categories', id), catObj, { merge: true });
+          });
+          await Promise.all(seedOps);
+          invalidateFsCache(`brand_categories_${activeClientId}`);
+          if (isMounted) {
+            setCategories(seeded.sort((a, b) => a.order - b.order));
+            setIsLoading(false);
+          }
+        } else {
+          setCategories(filtered.sort((a, b) => a.order - b.order));
+          setIsLoading(false);
+        }
+      } catch (error) {
+        console.warn("Firestore error loading brand categories:", error);
+        if (isMounted) setIsLoading(false);
       }
-    }, (error) => {
-      console.warn("Firestore error syncing brand categories:", error);
-      setIsLoading(false);
-    });
+    };
 
-    return () => unsub();
+    loadCategories();
+    return () => { isMounted = false; };
   }, [activeClientId]);
 
-  // Sync Assets for selected category
+  // Load Assets once per selectedCategory (sort in JS to avoid composite index requirement)
   useEffect(() => {
     if (!selectedCategory) {
       setAssets([]);
       return;
     }
+    let isMounted = true;
 
     const q = query(
       collection(db, 'brand_assets'),
-      where('categoryId', '==', selectedCategory.id),
-      orderBy('createdAt', 'desc')
+      where('categoryId', '==', selectedCategory.id)
     );
 
-    const unsub = onSnapshot(q, (snap) => {
-      setAssets(snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as BrandAsset)));
-    }, (error) => {
-      console.warn("Firestore error syncing brand assets:", error);
-    });
+    getDocsSmart<BrandAsset>(q, `brand_assets_${selectedCategory.id}`, { ttlMs: FS_TTL_OPERATIONAL })
+      .then((docs) => {
+        if (!isMounted) return;
+        const sorted = [...docs].sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+        setAssets(sorted);
+      })
+      .catch((error) => {
+        console.warn("Firestore error loading brand assets:", error);
+      });
 
-    return () => unsub();
-  }, [selectedCategory]);
+    return () => { isMounted = false; };
+  }, [selectedCategory?.id]);
 
   const handleDeleteCategory = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
     if (confirm('¿Estás seguro de eliminar esta categoría y todos sus recursos?')) {
+      setCategories(prev => prev.filter(c => c.id !== id));
       await deleteDoc(doc(db, 'brand_categories', id));
-      // In a real app we'd also batch delete assets, but for now we'll stick to simple deletion
+      invalidateFsCache(`brand_categories_${activeClientId}`);
     }
   };
 
@@ -221,7 +238,12 @@ export const BrandModule: React.FC<BrandModuleProps> = ({ activeClientId, client
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8">
                   {assets.map((asset) => (
-                    <AssetCard key={asset.id} asset={asset} onClick={() => setSelectedAsset(asset)} />
+                    <AssetCard
+                      key={asset.id}
+                      asset={asset}
+                      onClick={() => setSelectedAsset(asset)}
+                      onDeleted={(deletedId) => setAssets(prev => prev.filter(a => a.id !== deletedId))}
+                    />
                   ))}
                 </div>
               )}
@@ -235,6 +257,7 @@ export const BrandModule: React.FC<BrandModuleProps> = ({ activeClientId, client
         {isAddingCategory && (
           <CategoryModal 
             onClose={() => setIsAddingCategory(false)} 
+            onCreated={(newCat) => setCategories(prev => [...prev, newCat])}
             clientId={activeClientId}
             order={categories.length}
           />
@@ -242,6 +265,7 @@ export const BrandModule: React.FC<BrandModuleProps> = ({ activeClientId, client
         {isAddingAsset && selectedCategory && (
           <AssetModal 
             onClose={() => setIsAddingAsset(false)} 
+            onCreated={(newAsset) => setAssets(prev => [newAsset, ...prev])}
             categoryId={selectedCategory.id}
             clientId={activeClientId}
           />
@@ -257,11 +281,13 @@ export const BrandModule: React.FC<BrandModuleProps> = ({ activeClientId, client
   );
 };
 
-const AssetCard: React.FC<{ asset: BrandAsset, onClick: () => void }> = ({ asset, onClick }) => {
+const AssetCard: React.FC<{ asset: BrandAsset, onClick: () => void, onDeleted?: (id: string) => void }> = ({ asset, onClick, onDeleted }) => {
   const handleDelete = async (e: React.MouseEvent) => {
     e.stopPropagation();
     if (confirm('¿Eliminar este recurso?')) {
+      onDeleted?.(asset.id);
       await deleteDoc(doc(db, 'brand_assets', asset.id));
+      invalidateFsCache(`brand_assets_${asset.categoryId}`);
     }
   };
 
@@ -489,7 +515,7 @@ const AssetDetailModal: React.FC<{ asset: BrandAsset, onClose: () => void }> = (
   );
 };
 
-const CategoryModal: React.FC<{ onClose: () => void, clientId: string, order: number }> = ({ onClose, clientId, order }) => {
+const CategoryModal: React.FC<{ onClose: () => void, onCreated?: (cat: BrandCategory) => void, clientId: string, order: number }> = ({ onClose, onCreated, clientId, order }) => {
   const [name, setName] = useState('');
   const [cover, setCover] = useState(CATEGORY_DEFAULTS[0].cover);
   const [desc, setDesc] = useState('');
@@ -497,14 +523,17 @@ const CategoryModal: React.FC<{ onClose: () => void, clientId: string, order: nu
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     const id = Math.random().toString(36).substr(2, 9);
-    await setDoc(doc(db, 'brand_categories', id), {
+    const newCat: BrandCategory = {
       id,
       clientId,
       name,
       coverImage: cover,
       description: desc,
       order
-    });
+    };
+    await setDoc(doc(db, 'brand_categories', id), newCat);
+    invalidateFsCache(`brand_categories_${clientId}`);
+    onCreated?.(newCat);
     onClose();
   };
 
@@ -583,7 +612,7 @@ const CategoryModal: React.FC<{ onClose: () => void, clientId: string, order: nu
   );
 };
 
-const AssetModal: React.FC<{ onClose: () => void, categoryId: string, clientId: string }> = ({ onClose, categoryId, clientId }) => {
+const AssetModal: React.FC<{ onClose: () => void, onCreated?: (asset: BrandAsset) => void, categoryId: string, clientId: string }> = ({ onClose, onCreated, categoryId, clientId }) => {
   const [type, setType] = useState<BrandAssetType>('image');
   const [name, setName] = useState('');
   const [value, setValue] = useState('');
@@ -593,7 +622,7 @@ const AssetModal: React.FC<{ onClose: () => void, categoryId: string, clientId: 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     const id = Math.random().toString(36).substr(2, 9);
-    await setDoc(doc(db, 'brand_assets', id), {
+    const newAsset: BrandAsset = {
       id,
       categoryId,
       clientId,
@@ -603,7 +632,10 @@ const AssetModal: React.FC<{ onClose: () => void, categoryId: string, clientId: 
       description: desc,
       metadata: type === 'font' ? { family: fontFamily } : {},
       createdAt: new Date().toISOString()
-    });
+    };
+    await setDoc(doc(db, 'brand_assets', id), newAsset);
+    invalidateFsCache(`brand_assets_${categoryId}`);
+    onCreated?.(newAsset);
     onClose();
   };
 

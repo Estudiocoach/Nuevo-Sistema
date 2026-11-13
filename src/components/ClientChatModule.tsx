@@ -17,7 +17,6 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Client, User, Quarter, ClientChatRoom, ClientChatMessage, UserRole } from '../types';
-import { fetchCollectionFromMySQL, saveDocToMySQL } from '../services/mysqlData';
 import { collection, query, where, onSnapshot, doc, setDoc } from 'firebase/firestore';
 import { db } from '../services/firebase';
 
@@ -41,6 +40,7 @@ export const ClientChatModule: React.FC<ClientChatModuleProps> = ({
   allClients
 }) => {
   const [rooms, setRooms] = useState<ClientChatRoom[]>([]);
+  const [roomsLoaded, setRoomsLoaded] = useState(false);
   const [messages, setMessages] = useState<ClientChatMessage[]>([]);
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
   
@@ -90,6 +90,7 @@ export const ClientChatModule: React.FC<ClientChatModuleProps> = ({
     if (!currentClient) return;
 
     let isMounted = true;
+    setRoomsLoaded(false);
 
     const qRooms = query(
       collection(db, 'chat_rooms'),
@@ -101,20 +102,14 @@ export const ClientChatModule: React.FC<ClientChatModuleProps> = ({
       const docs = snap.docs.map(d => ({ id: d.id, ...d.data() }) as ClientChatRoom);
       if (isMounted) {
         setRooms(docs);
+        setRoomsLoaded(true);
         if (docs.length > 0 && (!activeRoomId || !docs.some(r => r.id === activeRoomId))) {
           setActiveRoomId(docs[0].id);
         }
       }
     }, (err) => {
-      console.warn("Firestore chat_rooms offline/quota error, fetching from MySQL API:", err);
-      fetchCollectionFromMySQL<ClientChatRoom>('chat_rooms').then(allR => {
-        if (!isMounted) return;
-        const filtered = allR.filter(r => r.clientId === currentClient.id && r.quarter === activeQuarter);
-        setRooms(filtered);
-        if (filtered.length > 0 && (!activeRoomId || !filtered.some(r => r.id === activeRoomId))) {
-          setActiveRoomId(filtered[0].id);
-        }
-      });
+      console.warn("Firestore chat_rooms error:", err);
+      if (isMounted) setRoomsLoaded(true);
     });
 
     return () => {
@@ -123,9 +118,9 @@ export const ClientChatModule: React.FC<ClientChatModuleProps> = ({
     };
   }, [currentClient?.id, activeQuarter]);
 
-  // Ensure at least 1 default general room exists when no rooms are present
+  // Ensure at least 1 default general room exists ONLY after Firestore confirms none exist
   useEffect(() => {
-    if (rooms.length === 0 && currentClient) {
+    if (roomsLoaded && rooms.length === 0 && currentClient) {
       const defaultRoomId = `room_${currentClient.id}_${activeQuarter}_general`;
       const defaultRoom: ClientChatRoom = {
         id: defaultRoomId,
@@ -139,12 +134,13 @@ export const ClientChatModule: React.FC<ClientChatModuleProps> = ({
         isPinned: true
       };
 
-      saveDocToMySQL('chat_rooms', defaultRoomId, defaultRoom).catch(() => {});
-      setDoc(doc(db, 'chat_rooms', defaultRoomId), defaultRoom).catch(() => {});
+      setDoc(doc(db, 'chat_rooms', defaultRoomId), defaultRoom).catch((err) => {
+        console.warn("Could not create default chat room:", err);
+      });
       setRooms([defaultRoom]);
       setActiveRoomId(defaultRoomId);
     }
-  }, [rooms.length, currentClient?.id, activeQuarter]);
+  }, [roomsLoaded, rooms.length, currentClient?.id, activeQuarter]);
 
   // Load Messages for Active Room
   useEffect(() => {
@@ -164,13 +160,7 @@ export const ClientChatModule: React.FC<ClientChatModuleProps> = ({
         setMessages(docs);
       }
     }, (err) => {
-      console.warn("Firestore chat_messages offline/quota error, fetching from MySQL API:", err);
-      fetchCollectionFromMySQL<ClientChatMessage>('chat_messages').then(allM => {
-        if (!isMounted) return;
-        const filtered = allM.filter(m => m.roomId === activeRoomId);
-        filtered.sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
-        setMessages(filtered);
-      });
+      console.warn("Firestore chat_messages error:", err);
     });
 
     return () => {
@@ -245,7 +235,6 @@ export const ClientChatModule: React.FC<ClientChatModuleProps> = ({
     setReplyingTo(null);
 
     try {
-      await saveDocToMySQL('chat_messages', msgId, newMsg);
       await setDoc(doc(db, 'chat_messages', msgId), newMsg);
 
       const roomUpdate: Partial<ClientChatRoom> = {
@@ -253,8 +242,7 @@ export const ClientChatModule: React.FC<ClientChatModuleProps> = ({
         lastMessageAt: now,
         lastMessageSender: newMsg.senderName
       };
-      await saveDocToMySQL('chat_rooms', activeRoom.id, { ...activeRoom, ...roomUpdate });
-      await setDoc(doc(db, 'chat_rooms', activeRoom.id), { ...activeRoom, ...roomUpdate }, { merge: true });
+      await setDoc(doc(db, 'chat_rooms', activeRoom.id), roomUpdate, { merge: true });
     } catch (err) {
       console.error("Error sending chat message:", err);
     }
@@ -278,7 +266,6 @@ export const ClientChatModule: React.FC<ClientChatModuleProps> = ({
     };
 
     try {
-      await saveDocToMySQL('chat_rooms', roomId, newRoom);
       await setDoc(doc(db, 'chat_rooms', roomId), newRoom);
 
       setRooms(prev => [...prev, newRoom]);
@@ -312,7 +299,6 @@ export const ClientChatModule: React.FC<ClientChatModuleProps> = ({
     setMessages(prev => prev.map(m => m.id === msg.id ? updatedMsg : m));
 
     try {
-      await saveDocToMySQL('chat_messages', msg.id, updatedMsg);
       await setDoc(doc(db, 'chat_messages', msg.id), { reactions: updatedReactions }, { merge: true });
     } catch (err) {
       console.error("Error updating reaction:", err);

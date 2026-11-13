@@ -22,7 +22,8 @@ import {
 import { AgentLandingPage, Client, FeaturedLink, SocialLink, ShowcaseProperty, PropertyFormField } from '../types';
 import PublicLandingView from './PublicLandingView';
 import { db } from '../services/firebase';
-import { collection, onSnapshot, query, where, setDoc, doc } from 'firebase/firestore';
+import { getDocsSmart, invalidateFsCache, FS_TTL_OPERATIONAL } from '../services/firestoreCache';
+import { collection, query, where, setDoc, doc } from 'firebase/firestore';
 import { toast } from 'sonner';
 import { uploadFile } from '../lib/storage';
 import { AGENT_LANDING_DEFAULT_CONFIG } from '../constants/landingDefaults';
@@ -56,27 +57,30 @@ export default function LandingModule({ clients, activeClientId }: LandingModule
 
   useEffect(() => {
     if (!selectedClientId) return;
+    let isMounted = true;
     const q = query(collection(db, 'landings'), where('clientId', '==', selectedClientId));
-    const unsub = onSnapshot(q, (snap) => {
-      if (!snap.empty) {
-        const data = snap.docs[0].data();
-        setLandingConfig(prev => ({
-          ...prev,
-          ...AGENT_LANDING_DEFAULT_CONFIG,
-          ...data,
-          // Ensure nested objects are also merged if they exist in defaults but not in data
-          hero: { ...AGENT_LANDING_DEFAULT_CONFIG.hero, ...data.hero },
-          propertyCatalog: { ...AGENT_LANDING_DEFAULT_CONFIG.propertyCatalog, ...data.propertyCatalog },
-          ctaBar: { ...AGENT_LANDING_DEFAULT_CONFIG.ctaBar, ...data.ctaBar },
-          agentProfile: { ...AGENT_LANDING_DEFAULT_CONFIG.agentProfile, ...data.agentProfile },
-          promotionalVideo: { ...AGENT_LANDING_DEFAULT_CONFIG.promotionalVideo, ...data.promotionalVideo },
-          footer: { ...AGENT_LANDING_DEFAULT_CONFIG.footer, ...data.footer }
-        }) as AgentLandingPage);
-      }
-    }, (error) => {
-      console.warn("Firestore error fetching landings in LandingModule:", error);
-    });
-    return () => unsub();
+    getDocsSmart<AgentLandingPage>(q, `landings_${selectedClientId}`, { ttlMs: FS_TTL_OPERATIONAL })
+      .then((docs) => {
+        if (!isMounted) return;
+        if (docs.length > 0) {
+          const data = docs[0];
+          setLandingConfig(prev => ({
+            ...prev,
+            ...AGENT_LANDING_DEFAULT_CONFIG,
+            ...data,
+            hero: { ...AGENT_LANDING_DEFAULT_CONFIG.hero, ...data.hero },
+            propertyCatalog: { ...AGENT_LANDING_DEFAULT_CONFIG.propertyCatalog, ...data.propertyCatalog },
+            ctaBar: { ...AGENT_LANDING_DEFAULT_CONFIG.ctaBar, ...data.ctaBar },
+            agentProfile: { ...AGENT_LANDING_DEFAULT_CONFIG.agentProfile, ...data.agentProfile },
+            promotionalVideo: { ...AGENT_LANDING_DEFAULT_CONFIG.promotionalVideo, ...data.promotionalVideo },
+            footer: { ...AGENT_LANDING_DEFAULT_CONFIG.footer, ...data.footer }
+          }) as AgentLandingPage);
+        }
+      })
+      .catch((error) => {
+        console.warn("Firestore error fetching landings in LandingModule:", error);
+      });
+    return () => { isMounted = false; };
   }, [selectedClientId]);
 
   const handleSave = async () => {
@@ -89,6 +93,7 @@ export default function LandingModule({ clients, activeClientId }: LandingModule
         slug: landingConfig.slug || `agente-${selectedClientId.split('-')[0]}`
       };
       await setDoc(doc(db, 'landings', id), fullConfig);
+      invalidateFsCache(`landings_${selectedClientId}`);
       toast.success('Configuración de la Landing Page guardada correctamente');
     } catch (error) {
       console.error('Error al guardar la configuración:', error);

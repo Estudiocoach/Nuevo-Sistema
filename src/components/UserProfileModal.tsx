@@ -2,7 +2,9 @@ import React, { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, User, Mail, Shield, Camera, Save, LogOut, Upload, CheckCircle2, Calendar, Loader2 } from 'lucide-react';
 import { User as UserType } from '../types';
-import { updateDoc } from '../services/realtimeDb';
+import { doc, updateDoc } from 'firebase/firestore';
+import { db } from '../services/firebase';
+import { invalidateFsCache } from '../services/firestoreCache';
 import { toast } from 'react-hot-toast';
 
 export const UserProfileModal = ({ isOpen, onClose, user, onUpdate, hasCalendar, handleConnectCalendar, isConnecting }: any) => {
@@ -14,7 +16,8 @@ export const UserProfileModal = ({ isOpen, onClose, user, onUpdate, hasCalendar,
   const handleSave = async () => {
     setIsSaving(true);
     try {
-      await updateDoc('users', user.id, formData);
+      await updateDoc(doc(db, 'users', user.id), formData);
+      invalidateFsCache(['users', `user_self_${user.id}`]);
       toast.success("Datos guardados correctamente");
       onUpdate(formData);
       setSaveSuccess(true);

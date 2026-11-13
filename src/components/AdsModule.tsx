@@ -5,7 +5,8 @@ import Papa from 'papaparse';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { db } from '../services/firebase';
-import { collection, onSnapshot, setDoc, doc, deleteDoc } from 'firebase/firestore';
+import { getDocsSmart, invalidateFsCache, FS_TTL_OPERATIONAL } from '../services/firestoreCache';
+import { collection, setDoc, doc, deleteDoc } from 'firebase/firestore';
 import { BarChart, Bar, LineChart, Line, ComposedChart, CartesianGrid, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from 'recharts';
 import { 
   Megaphone, Plus, Search, Filter, Calendar as CalendarIcon, Target, Users, MapPin, 
@@ -164,6 +165,7 @@ export const AdsModule: React.FC<AdsModuleProps> = ({
         }
       }
 
+      invalidateFsCache(['adCampaigns', 'weeklyReports', 'farmingLeads']);
       setCloudStatus('connected');
       setLastSyncDate(new Date());
 
@@ -184,6 +186,7 @@ export const AdsModule: React.FC<AdsModuleProps> = ({
     const updated = campaigns.filter(c => c.id !== campaignId);
     setCampaigns(updated);
     localStorage.setItem('adCampaignsLocal', JSON.stringify(updated));
+    invalidateFsCache('adCampaigns');
     await deleteDoc(doc(db, 'adCampaigns', campaignId))
       .catch(err => console.warn('Firestore deletion failed, saved locally:', err));
     setCampaignToDelete(null);
@@ -220,65 +223,45 @@ export const AdsModule: React.FC<AdsModuleProps> = ({
     const localReports = loadLocalWeekly();
     if (localReports.length > 0) setWeeklyReports(localReports);
 
-    // 2. Identificar datos locales y subirlos automáticamente a la base de datos en la nube
-    scanAndUploadLocalData(false);
+    // Fetch once from Firestore (with IndexedDB cache) instead of keeping 2 full-collection real-time listeners + mass auto-upload on every mount
+    let isMounted = true;
+    const fetchAdsData = async () => {
+      try {
+        const [camps, reports] = await Promise.all([
+          getDocsSmart<AdCampaign>(collection(db, 'adCampaigns'), 'adCampaigns', { ttlMs: FS_TTL_OPERATIONAL }),
+          getDocsSmart<WeeklyReport>(collection(db, 'weeklyReports'), 'weeklyReports', { ttlMs: FS_TTL_OPERATIONAL })
+        ]);
+        if (!isMounted) return;
 
-    // 3. Suscribirse a cambios en Firestore en tiempo real con respaldo local
-    const unsubscribe = onSnapshot(
-      collection(db, 'adCampaigns'),
-      (snapshot) => {
-        const camps: AdCampaign[] = [];
-        snapshot.forEach((doc) => {
-          camps.push(doc.data() as AdCampaign);
-        });
-        
-        // Fusionamos datos locales y remotos
         setCampaigns(prev => {
           const merged = [...camps];
           prev.forEach(localCamp => {
-            if (!merged.some(c => c.id === localCamp.id)) {
-              merged.push(localCamp);
-            }
+            if (!merged.some(c => c.id === localCamp.id)) merged.push(localCamp);
           });
           localStorage.setItem('adCampaignsLocal', JSON.stringify(merged));
           return merged;
         });
-        setCloudStatus('connected');
-      },
-      (error) => {
-        console.warn("Firestore error in onSnapshot adCampaigns, using local storage:", error);
-        setCloudStatus('error');
-      }
-    );
 
-    const unsubscribeWeekly = onSnapshot(
-      collection(db, 'weeklyReports'),
-      (snapshot) => {
-        const reports: WeeklyReport[] = [];
-        snapshot.forEach((doc) => {
-          reports.push(doc.data() as WeeklyReport);
-        });
         setWeeklyReports(prev => {
           const merged = [...reports];
           prev.forEach(localReport => {
-            if (!merged.some(r => r.id === localReport.id)) {
-              merged.push(localReport);
-            }
+            if (!merged.some(r => r.id === localReport.id)) merged.push(localReport);
           });
           localStorage.setItem('weeklyReportsLocal', JSON.stringify(merged));
           return merged;
         });
+
         setCloudStatus('connected');
-      },
-      (error) => {
-        console.warn("Firestore error in weeklyReports onSnapshot, using local storage:", error);
-        setCloudStatus('error');
+      } catch (error) {
+        console.warn("Firestore error fetching AdsModule data, using local storage:", error);
+        if (isMounted) setCloudStatus('error');
       }
-    );
+    };
+
+    fetchAdsData();
 
     return () => {
-      unsubscribe();
-      unsubscribeWeekly();
+      isMounted = false;
     };
   }, []);
 
@@ -295,6 +278,7 @@ export const AdsModule: React.FC<AdsModuleProps> = ({
                    });
                    await setDoc(doc(db, 'adCampaigns', c.id), cleaned, { merge: true })
                        .catch(err => console.warn('Firestore update failed, saved locally:', err));
+                   invalidateFsCache('adCampaigns');
                    setSelectedCampaign(c);
                    toast.success("Campaña guardada y sincronizada en la nube");
                }} 
@@ -328,6 +312,7 @@ export const AdsModule: React.FC<AdsModuleProps> = ({
                    });
                    await setDoc(doc(db, 'weeklyReports', r.id), cleaned, { merge: true })
                        .catch(err => console.warn('Firestore update failed, saved locally:', err));
+                   invalidateFsCache('weeklyReports');
                    setSelectedWeeklyReport(r);
                    toast.success("Informe semanal guardado y sincronizado en la nube");
                }}
@@ -426,6 +411,7 @@ export const AdsModule: React.FC<AdsModuleProps> = ({
                 });
                 await setDoc(doc(db, 'adCampaigns', newCamp.id), cleaned, { merge: true })
                     .catch(err => console.warn('Firestore write error, saved locally:', err));
+                invalidateFsCache('adCampaigns');
                 toast.success("Campaña guardada y sincronizada en la base de datos");
                 setIsCreating(false);
             }} 
@@ -443,6 +429,7 @@ export const AdsModule: React.FC<AdsModuleProps> = ({
                 localStorage.setItem('weeklyReportsLocal', JSON.stringify(updated));
                 await setDoc(doc(db, 'weeklyReports', newReport.id), cleaned, { merge: true })
                     .catch(err => console.warn('Firestore write error, saved locally:', err));
+                invalidateFsCache('weeklyReports');
                 toast.success("Gestión semanal guardada y sincronizada en la base de datos");
                 setIsCreatingWeekly(false);
             }} 
@@ -480,6 +467,7 @@ export const AdsModule: React.FC<AdsModuleProps> = ({
             const updated = weeklyReports.filter(r => r.id !== id);
             setWeeklyReports(updated);
             localStorage.setItem('weeklyReportsLocal', JSON.stringify(updated));
+            invalidateFsCache('weeklyReports');
             await deleteDoc(doc(db, 'weeklyReports', id))
               .catch(err => console.warn('Firestore delete err:', err));
             toast.success("Informe semanal eliminado");
@@ -2761,6 +2749,7 @@ const CreativesTab: React.FC<{
     const [pickedFarmingLeadIds, setPickedFarmingLeadIds] = useState<string[]>([]);
 
     useEffect(() => {
+        let isMounted = true;
         const local = localStorage.getItem('farmingLeadsLocal');
         if (local) {
             try {
@@ -2768,15 +2757,16 @@ const CreativesTab: React.FC<{
                 if (Array.isArray(parsed)) setFarmingLeadsList(parsed);
             } catch (e) {}
         }
-        const unsubscribe = onSnapshot(collection(db, 'farmingLeads'), (snapshot) => {
-            const list: any[] = [];
-            snapshot.forEach(doc => list.push({ id: doc.id, ...doc.data() }));
-            if (list.length > 0) {
-                setFarmingLeadsList(list);
-                localStorage.setItem('farmingLeadsLocal', JSON.stringify(list));
-            }
-        }, err => console.warn('Farming leads snapshot err:', err));
-        return () => unsubscribe();
+        getDocsSmart<any>(collection(db, 'farmingLeads'), 'farmingLeads', { ttlMs: FS_TTL_OPERATIONAL })
+            .then((list) => {
+                if (!isMounted) return;
+                if (list.length > 0) {
+                    setFarmingLeadsList(list);
+                    localStorage.setItem('farmingLeadsLocal', JSON.stringify(list));
+                }
+            })
+            .catch(err => console.warn('Farming leads fetch err:', err));
+        return () => { isMounted = false; };
     }, []);
 
     const handleAssignFarmingLeads = (creativeId: string) => {

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { collection, query, orderBy, onSnapshot } from 'firebase/firestore';
+import { collection, query, orderBy, limit } from 'firebase/firestore';
 import { db } from '../services/firebase';
+import { getDocsSmart, FS_TTL_SHORT } from '../services/firestoreCache';
 import { Clock, RefreshCcw, Edit3, AlertCircle, CheckCircle2 } from 'lucide-react';
 
 interface ActivityLog {
@@ -19,22 +20,48 @@ export const ActivityLogsReport = () => {
   const [logs, setLogs] = useState<ActivityLog[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Fetch Activity Logs
-  useEffect(() => {
-    const q = query(
-      collection(db, 'activity_logs'),
-      orderBy('timestamp', 'asc') // Fetch chronologically for easier processing
-    );
-    
-    const unsub = onSnapshot(q, (snap) => {
-      setLogs(snap.docs.map(d => ({ id: d.id, ...d.data() } as ActivityLog)));
-      setLoading(false);
-    }, (error) => {
+  const loadLogs = async (forceRefresh = false) => {
+    setLoading(true);
+    try {
+      const q = query(
+        collection(db, 'activity_logs'),
+        orderBy('timestamp', 'desc'),
+        limit(120)
+      );
+      const rawDocs = await getDocsSmart<ActivityLog>(q, 'activity_logs_120', {
+        ttlMs: FS_TTL_SHORT,
+        forceRefresh,
+      });
+      setLogs([...rawDocs].reverse());
+    } catch (error) {
       console.error("Error fetching activity logs:", error);
+    } finally {
       setLoading(false);
-    });
+    }
+  };
 
-    return () => unsub();
+  // Fetch bounded Activity Logs once on mount using IndexedDB cache
+  useEffect(() => {
+    let active = true;
+    const init = async () => {
+      try {
+        const q = query(
+          collection(db, 'activity_logs'),
+          orderBy('timestamp', 'desc'),
+          limit(120)
+        );
+        const rawDocs = await getDocsSmart<ActivityLog>(q, 'activity_logs_120', {
+          ttlMs: FS_TTL_SHORT,
+        });
+        if (active) setLogs([...rawDocs].reverse());
+      } catch (error) {
+        console.error("Error fetching activity logs:", error);
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    init();
+    return () => { active = false; };
   }, []);
 
   const metrics = useMemo(() => {
@@ -235,7 +262,18 @@ export const ActivityLogsReport = () => {
        </div>
 
        <div className="mt-8">
-         <h5 className="text-xs font-black text-slate-400 uppercase tracking-widest mb-4">Registro Histórico Detallado</h5>
+         <div className="flex items-center justify-between mb-4">
+           <h5 className="text-xs font-black text-slate-400 uppercase tracking-widest">Registro Histórico Detallado (Últimos 120)</h5>
+           <button
+             type="button"
+             onClick={() => loadLogs(true)}
+             disabled={loading}
+             className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all disabled:opacity-50"
+           >
+             <RefreshCcw size={12} className={loading ? 'animate-spin' : ''} />
+             Actualizar
+           </button>
+         </div>
          <div className="h-64 overflow-y-auto pr-2 space-y-2 custom-scrollbar">
            {loading ? <p className="text-xs text-slate-400">Cargando logs...</p> : 
             displayLogs.length === 0 ? <p className="text-xs text-slate-400">No hay registros aún.</p> :

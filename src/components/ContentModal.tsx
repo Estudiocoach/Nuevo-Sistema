@@ -6,7 +6,8 @@ import {
 } from 'lucide-react';
 import { CalendarContent, Property, ContentMetrics, Shooting, ElementValue, User, CampaignStatus, ContentComment } from '../types';
 import { getStatusColor } from '../lib/statusStyles';
-import { addDoc } from '../services/realtimeDb';
+import { collection, addDoc } from 'firebase/firestore';
+import { db } from '../services/firebase';
 
 interface ContentModalProps {
   selectedContent: CalendarContent;
@@ -192,7 +193,7 @@ export function ContentModal({
     setNewCommentText('');
 
     try {
-      await addDoc('notifications', {
+      await addDoc(collection(db, 'notifications'), {
         title: `Nuevo comentario en ${localTitle || selectedContent.title}`,
         body: `${author}: "${newCommentText}"`,
         type: 'comment',

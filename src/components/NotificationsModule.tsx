@@ -209,6 +209,8 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
     const commentsList: CardCommentItem[] = [];
     const alertsList: any[] = [];
 
+    const CUTOFF_MS = new Date('2026-10-15T00:00:00Z').getTime();
+
     filteredCampaigns.forEach(camp => {
       const campClient = clients.find(c => c.id === camp.clientId);
       const clientName = campClient?.fantasyName || campClient?.name || 'Cliente';
@@ -220,6 +222,9 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
             (content.comments || []).forEach((comm, idx) => {
               const isSys = isSystemAlertComment(comm);
               const itemId = comm.id || `${content.id}-c-${idx}-${comm.timestamp}`;
+              const ts = parseTimestamp(comm.timestamp);
+              const isPreCutoff = ts > 0 && ts < CUTOFF_MS;
+              const resolved = comm.isResolved === true || isPreCutoff;
 
               if (isSys) {
                 alertsList.push({
@@ -232,8 +237,8 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                   title: `${clientName} • ${content.title || 'Tarjeta'}`,
                   body: comm.text || '',
                   type: 'sistema',
-                  read: comm.isResolved === true,
-                  isResolved: comm.isResolved === true,
+                  read: resolved,
+                  isResolved: resolved,
                   createdAt: comm.timestamp || new Date().toISOString(),
                   author: comm.author || 'Sistema',
                   target: content.id,
@@ -255,7 +260,7 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                   timestamp: comm.timestamp || new Date().toISOString(),
                   format: content.format,
                   status: content.status,
-                  isResolved: comm.isResolved === true,
+                  isResolved: resolved,
                   source: 'comment'
                 });
               }
@@ -265,6 +270,9 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
             (content.feedbackHistory || []).forEach((comm, idx) => {
               const isSys = isSystemAlertComment(comm);
               const itemId = comm.id || `${content.id}-fb-${idx}-${comm.timestamp}`;
+              const ts = parseTimestamp(comm.timestamp);
+              const isPreCutoff = ts > 0 && ts < CUTOFF_MS;
+              const resolved = comm.isResolved === true || isPreCutoff;
 
               if (isSys) {
                 const isDupe = alertsList.some(it => it.contentId === content.id && (it.id === itemId || it.body === comm.text));
@@ -279,8 +287,8 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                     title: `${clientName} • ${content.title || 'Tarjeta'}`,
                     body: comm.text || '',
                     type: 'sistema',
-                    read: comm.isResolved === true,
-                    isResolved: comm.isResolved === true,
+                    read: resolved,
+                    isResolved: resolved,
                     createdAt: comm.timestamp || new Date().toISOString(),
                     author: comm.author || 'Sistema',
                     target: content.id,
@@ -305,7 +313,7 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                     timestamp: comm.timestamp || new Date().toISOString(),
                     format: content.format,
                     status: content.status,
-                    isResolved: comm.isResolved === true,
+                    isResolved: resolved,
                     source: 'feedback'
                   });
                 }
@@ -316,6 +324,8 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
             if (content.feedbackNotes && content.feedbackNotes.trim() !== '') {
               const isDupe = commentsList.some(it => it.contentId === content.id && it.text === content.feedbackNotes);
               if (!isDupe) {
+                const noteTs = parseTimestamp(content.createdAt);
+                const isNotePreCutoff = noteTs > 0 && noteTs < CUTOFF_MS;
                 commentsList.push({
                   id: `${content.id}-note`,
                   campaignId: camp.id,
@@ -329,7 +339,7 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                   timestamp: content.createdAt || new Date().toISOString(),
                   format: content.format,
                   status: content.status,
-                  isResolved: content.feedbackResolved === true,
+                  isResolved: content.feedbackResolved === true || isNotePreCutoff,
                   source: 'note'
                 });
               }

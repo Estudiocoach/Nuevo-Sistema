@@ -30,7 +30,6 @@
     "lucide-react": "^1.22.0",
     "mammoth": "^1.12.0",
     "motion": "^12.42.1",
-    "mysql2": "^3.24.6",
     "papaparse": "^5.5.4",
     "pdfjs-dist": "^6.1.200",
     "react": "^19.2.7",

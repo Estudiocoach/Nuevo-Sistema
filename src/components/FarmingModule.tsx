@@ -7,7 +7,8 @@ import {
   Tag, Clock, Layers, Sparkles, ChevronRight, Share2, FileSpreadsheet, Send
 } from 'lucide-react';
 import { db } from '../services/firebase';
-import { collection, onSnapshot, setDoc, doc, deleteDoc } from 'firebase/firestore';
+import { getDocSmart, getDocsSmart, invalidateFsCache, FS_TTL_STATIC, FS_TTL_OPERATIONAL } from '../services/firestoreCache';
+import { collection, setDoc, doc, deleteDoc, writeBatch } from 'firebase/firestore';
 import { WeeklyReport, AdCampaign, Property, User as UserType, ManualLead } from '../types';
 
 export interface FarmingLeadItem extends ManualLead {
@@ -62,31 +63,29 @@ export const FarmingModule: React.FC<FarmingModuleProps> = ({
     return [];
   });
 
-  // Sync deleted lead IDs from Firestore
+  // Load deleted lead IDs once from Firestore (with IndexedDB cache)
   useEffect(() => {
-    const unsubscribeDeleted = onSnapshot(
-      doc(db, 'settings', 'deletedFarmingLeadIds'),
-      (snapshot) => {
-        if (snapshot.exists()) {
-          const data = snapshot.data();
-          if (Array.isArray(data?.ids)) {
-            setDeletedLeadIds(prev => {
-              const combined = Array.from(new Set([...prev, ...data.ids]));
-              localStorage.setItem('deletedFarmingLeadIdsLocal', JSON.stringify(combined));
-              return combined;
-            });
-          }
+    let isMounted = true;
+    getDocSmart<{ ids?: string[] }>(doc(db, 'settings', 'deletedFarmingLeadIds'), 'settings_deletedFarmingLeadIds', { ttlMs: FS_TTL_STATIC })
+      .then((data) => {
+        if (!isMounted || !data) return;
+        if (Array.isArray(data?.ids)) {
+          setDeletedLeadIds(prev => {
+            const combined = Array.from(new Set([...prev, ...data.ids!]));
+            localStorage.setItem('deletedFarmingLeadIdsLocal', JSON.stringify(combined));
+            return combined;
+          });
         }
-      },
-      (err) => console.warn('Firestore deletedFarmingLeadIds read error:', err)
-    );
-    return () => unsubscribeDeleted();
+      })
+      .catch((err) => console.warn('Firestore deletedFarmingLeadIds read error:', err));
+    return () => { isMounted = false; };
   }, []);
 
   const addDeletedLeadIds = async (idsToAdd: string[]) => {
     const newDeleted = Array.from(new Set([...deletedLeadIds, ...idsToAdd]));
     setDeletedLeadIds(newDeleted);
     localStorage.setItem('deletedFarmingLeadIdsLocal', JSON.stringify(newDeleted));
+    invalidateFsCache('settings_deletedFarmingLeadIds');
     await setDoc(doc(db, 'settings', 'deletedFarmingLeadIds'), { ids: newDeleted }, { merge: true })
       .catch(err => console.warn('Firestore set deleted ids error:', err));
   };
@@ -100,8 +99,9 @@ export const FarmingModule: React.FC<FarmingModuleProps> = ({
     status: 'Nuevo' as FarmingLeadItem['status']
   });
 
-  // Load weekly reports fallback
+  // Load weekly reports & custom farming leads once from Firestore (with IndexedDB cache)
   useEffect(() => {
+    let isMounted = true;
     const loadLocalWeekly = () => {
       const local = localStorage.getItem('weeklyReportsLocal');
       if (local) {
@@ -113,29 +113,6 @@ export const FarmingModule: React.FC<FarmingModuleProps> = ({
       return [];
     };
 
-    setInternalWeeklyReports(loadLocalWeekly());
-
-    const unsubscribeWeekly = onSnapshot(
-      collection(db, 'weeklyReports'),
-      (snapshot) => {
-        const reports: WeeklyReport[] = [];
-        snapshot.forEach((doc) => {
-          reports.push({ id: doc.id, ...doc.data() } as WeeklyReport);
-        });
-        setInternalWeeklyReports(reports);
-      },
-      (error) => {
-        console.warn('Firestore weeklyReports error in FarmingModule, using local storage:', error);
-      }
-    );
-
-    return () => unsubscribeWeekly();
-  }, []);
-
-  const activeReports = (weeklyReports && weeklyReports.length > 0) ? weeklyReports : internalWeeklyReports;
-
-  // 1. Load custom farming leads from localStorage and Firestore
-  useEffect(() => {
     const loadLocal = () => {
       const local = localStorage.getItem('farmingLeadsLocal');
       if (local) {
@@ -147,32 +124,31 @@ export const FarmingModule: React.FC<FarmingModuleProps> = ({
       return [];
     };
 
+    setInternalWeeklyReports(loadLocalWeekly());
     setCustomFarmingLeads(loadLocal());
 
-    const unsubscribe = onSnapshot(
-      collection(db, 'farmingLeads'),
-      (snapshot) => {
-        const leads: FarmingLeadItem[] = [];
-        snapshot.forEach((doc) => {
-          leads.push({ id: doc.id, ...doc.data() } as FarmingLeadItem);
-        });
+    Promise.all([
+      getDocsSmart<WeeklyReport>(collection(db, 'weeklyReports'), 'weeklyReports', { ttlMs: FS_TTL_OPERATIONAL }),
+      getDocsSmart<FarmingLeadItem>(collection(db, 'farmingLeads'), 'farmingLeads', { ttlMs: FS_TTL_OPERATIONAL })
+    ])
+      .then(([reports, leads]) => {
+        if (!isMounted) return;
+        setInternalWeeklyReports(reports);
+
         setCustomFarmingLeads(prev => {
           const merged = [...leads];
           prev.forEach(p => {
-            if (!merged.some(m => m.id === p.id)) {
-              merged.push(p);
-            }
+            if (!merged.some(m => m.id === p.id)) merged.push(p);
           });
           localStorage.setItem('farmingLeadsLocal', JSON.stringify(merged));
           return merged;
         });
-      },
-      (error) => {
-        console.warn('Firestore farmingLeads error, using local storage:', error);
-      }
-    );
+      })
+      .catch((error) => {
+        console.warn('Firestore FarmingModule fetch error, using local storage:', error);
+      });
 
-    return () => unsubscribe();
+    return () => { isMounted = false; };
   }, []);
 
   // 2. Extract leads from Weekly Reports
@@ -280,11 +256,13 @@ export const FarmingModule: React.FC<FarmingModuleProps> = ({
       setCustomFarmingLeads(updatedCustom);
       localStorage.setItem('farmingLeadsLocal', JSON.stringify(updatedCustom));
 
-      // Delete custom leads from Firestore
-      const deletePromises = selectedLeadIds.map(id => 
-        deleteDoc(doc(db, 'farmingLeads', id)).catch(err => console.warn('Firestore delete err:', err))
-      );
-      await Promise.all(deletePromises);
+      // Delete custom leads from Firestore in chunks via writeBatch
+      for (let i = 0; i < selectedLeadIds.length; i += 400) {
+        const batch = writeBatch(db);
+        selectedLeadIds.slice(i, i + 400).forEach(id => batch.delete(doc(db, 'farmingLeads', id)));
+        await batch.commit().catch(err => console.warn('Firestore delete err:', err));
+      }
+      invalidateFsCache('farmingLeads');
 
       toast.success(`Se han eliminado ${selectedLeadIds.length} contactos de Farming correctamente`);
       setSelectedLeadIds([]);
@@ -332,6 +310,7 @@ export const FarmingModule: React.FC<FarmingModuleProps> = ({
 
     await setDoc(doc(db, 'farmingLeads', leadId), newLead, { merge: true })
       .catch(err => console.warn('Firestore update failed, saved locally:', err));
+    invalidateFsCache('farmingLeads');
 
     toast.success(editingLead ? 'Lead actualizado en Farming' : 'Nuevo lead agregado a Farming');
     setIsAddModalOpen(false);
@@ -348,6 +327,7 @@ export const FarmingModule: React.FC<FarmingModuleProps> = ({
 
     await setDoc(doc(db, 'farmingLeads', lead.id), updatedLead, { merge: true })
       .catch(err => console.warn('Firestore update failed, saved locally:', err));
+    invalidateFsCache('farmingLeads');
 
     toast.success(`Estado de ${lead.fullName} cambiado a ${newStatus}`);
   };
@@ -363,6 +343,7 @@ export const FarmingModule: React.FC<FarmingModuleProps> = ({
 
     await deleteDoc(doc(db, 'farmingLeads', leadId))
       .catch(err => console.warn('Firestore delete failed, removed locally:', err));
+    invalidateFsCache('farmingLeads');
 
     toast.success('Lead eliminado de Farming');
   };
@@ -383,14 +364,17 @@ export const FarmingModule: React.FC<FarmingModuleProps> = ({
       await addDeletedLeadIds(allIds);
 
       // Clear custom farming leads in state and localStorage
+      const previousCustom = [...customFarmingLeads];
       setCustomFarmingLeads([]);
       localStorage.setItem('farmingLeadsLocal', JSON.stringify([]));
 
-      // Delete custom leads from Firestore
-      const deletePromises = customFarmingLeads.map(l => 
-        deleteDoc(doc(db, 'farmingLeads', l.id)).catch(err => console.warn('Err deleting lead:', err))
-      );
-      await Promise.all(deletePromises);
+      // Delete custom leads from Firestore in batch chunks
+      for (let i = 0; i < previousCustom.length; i += 400) {
+        const batch = writeBatch(db);
+        previousCustom.slice(i, i + 400).forEach(l => batch.delete(doc(db, 'farmingLeads', l.id)));
+        await batch.commit().catch(err => console.warn('Err deleting lead batch:', err));
+      }
+      invalidateFsCache('farmingLeads');
 
       toast.success('Todos los contactos de Farming han sido eliminados correctamente.');
     } catch (error) {
@@ -499,9 +483,12 @@ export const FarmingModule: React.FC<FarmingModuleProps> = ({
           setCustomFarmingLeads(updated);
           localStorage.setItem('farmingLeadsLocal', JSON.stringify(updated));
 
-          for (const l of newLeads) {
-            await setDoc(doc(db, 'farmingLeads', l.id), l, { merge: true }).catch(err => console.warn('Firestore err:', err));
+          for (let i = 0; i < newLeads.length; i += 400) {
+            const batch = writeBatch(db);
+            newLeads.slice(i, i + 400).forEach(l => batch.set(doc(db, 'farmingLeads', l.id), l, { merge: true }));
+            await batch.commit().catch(err => console.warn('Firestore err:', err));
           }
+          invalidateFsCache('farmingLeads');
 
           toast.success(`¡Se importaron ${newLeads.length} contactos correctamente desde el CSV!`);
           setIsImportCsvModalOpen(false);

@@ -8,7 +8,8 @@ import {
 } from 'lucide-react';
 import { Follower, InteractionType, Quarter } from '../types';
 import { db } from '../services/firebase';
-import { collection, onSnapshot, doc, setDoc } from 'firebase/firestore';
+import { getDocsSmart, invalidateFsCache, FS_TTL_STATIC } from '../services/firestoreCache';
+import { collection, doc, setDoc } from 'firebase/firestore';
 import { toast } from 'sonner';
 
 interface OrganicStatsModuleProps {
@@ -102,18 +103,26 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({
     }
   }, [followers]);
 
-  // Sync demographic overrides from Firestore in real-time
+  // Fetch demographic overrides once from Firestore (with IndexedDB cache)
   useEffect(() => {
-    const unsubscribe = onSnapshot(collection(db, 'demographicOverrides'), (snapshot) => {
-      const overrides: Record<string, 'B2B' | 'Mujer' | 'Hombre' | 'Ambiguo'> = {};
-      snapshot.forEach(doc => {
-        overrides[doc.id] = doc.data().category;
+    let isMounted = true;
+    getDocsSmart<{ category: 'B2B' | 'Mujer' | 'Hombre' | 'Ambiguo' }>(
+      collection(db, 'demographicOverrides'),
+      'demographicOverrides',
+      { ttlMs: FS_TTL_STATIC }
+    )
+      .then((docs) => {
+        if (!isMounted) return;
+        const overrides: Record<string, 'B2B' | 'Mujer' | 'Hombre' | 'Ambiguo'> = {};
+        docs.forEach(d => {
+          overrides[d.id] = d.category;
+        });
+        setManualOverrides(overrides);
+      })
+      .catch((error) => {
+        console.error('Error fetching demographic overrides:', error);
       });
-      setManualOverrides(overrides);
-    }, (error) => {
-      console.error('Error fetching demographic overrides:', error);
-    });
-    return () => unsubscribe();
+    return () => { isMounted = false; };
   }, []);
 
   // Save manual override to Firebase and update local state
@@ -132,6 +141,7 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({
         category: category,
         updatedAt: new Date().toISOString()
       });
+      invalidateFsCache('demographicOverrides');
       toast.success(`Clasificado manual: @${cleanKey} ahora es ${category === 'B2B' ? 'Empresa' : category}`);
     } catch (error) {
       console.error('Error saving override:', error);

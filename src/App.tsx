@@ -5,7 +5,7 @@ import { RoleManagement } from "./components/RoleManagement";
  */
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { collection, onSnapshot, setDoc, doc, query, where, updateDoc, addDoc, deleteDoc, getDoc, getDocs, limit, writeBatch } from 'firebase/firestore';
+import { collection, onSnapshot, setDoc, doc, query, where, updateDoc, addDoc, deleteDoc, getDoc, getDocs, getDocFromServer, getDocsFromServer, limit, writeBatch } from 'firebase/firestore';
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut, signInWithPopup, GoogleAuthProvider } from 'firebase/auth';
 import { Toaster, toast } from 'sonner';
 import { getMessaging, onMessage } from 'firebase/messaging';
@@ -362,7 +362,7 @@ import { UserProfileModal } from './components/UserProfileModal';
 import Logo from './components/ui/Logo';
 import AgencyLanding from './components/AgencyLanding';
 import { generateScriptSuggestion } from './services/aiService';
-import { getNotificationForStatusChange, getPropertyCreatedNotification, getStatsUpdatedNotification, getPropertyChecklistItemValidatedNotification, getPropertyChecklistCompletedNotification } from './lib/notificationService';
+import { getNotificationForStatusChange, getPropertyCreatedNotification, getStatsUpdatedNotification, getPropertyChecklistItemValidatedNotification, getPropertyChecklistCompletedNotification, buildPropertySystemAlerts } from './lib/notificationService';
 import { logCalendarActivity } from './lib/activityLogger';
 import { LANDING_DEFAULT_CONFIG, AGENT_LANDING_DEFAULT_CONFIG } from './constants/landingDefaults';
 
@@ -573,7 +573,7 @@ export default function App() {
   const isProduction = activeTab === 'production';
   const isStats = activeTab === 'stats';
   
-  const [currentUser, setCurrentUser] = useState<User>({ id: '', name: 'Cargando...', email: '', role: 'editor', allowedModules: [] });
+  const [currentUser, setCurrentUser] = useState<User>({ id: '', name: 'Cargando...', email: '', role: 'guest' as UserRole, allowedModules: [] });
 
   const currentUserRole = (currentUser?.role || 'guest').toLowerCase();
   const isAdmin = currentUserRole === 'admin';
@@ -604,11 +604,110 @@ export default function App() {
   // Function to handle property updates and log them
   const handlePropertyUpdateWithLogging = async (updated: Property, propertiesList: Property[],  selectPropAsWell: boolean = false) => {
       const oldProp = propertiesList.find(p => p.id === updated.id);
-      setAllProperties(prev => prev.map(p => p.id === updated.id ? updated : p));
-      if (selectPropAsWell) setSelectedProperty(updated);
+      let finalUpdated = { ...updated };
+
+      // Ensure changeHistory records "Fuera de comercialización" and "Vendido" transitions automatically
+      if (
+        oldProp &&
+        finalUpdated.status === 'Fuera de comercialización' &&
+        oldProp.status !== 'Fuera de comercialización' &&
+        !finalUpdated.isDecommissioned
+      ) {
+        const existingHistory = finalUpdated.changeHistory || oldProp.changeHistory || [];
+        const alreadyLoggedNow =
+          existingHistory[0]?.type === 'fuera_comercializacion' &&
+          Date.now() - new Date(existingHistory[0].timestamp).getTime() < 5000;
+        if (!alreadyLoggedNow) {
+          finalUpdated = {
+            ...finalUpdated,
+            changeHistory: [
+              {
+                id: Math.random().toString(36).substr(2, 9),
+                type: 'fuera_comercializacion',
+                title: 'Fuera de comercialización',
+                description: 'La propiedad pasó a estado Fuera de comercialización.',
+                timestamp: new Date().toISOString(),
+                user: currentUser?.name || 'Admin',
+              },
+              ...existingHistory,
+            ],
+          };
+        }
+      }
+
+      if (
+        oldProp &&
+        finalUpdated.status === 'Reservado' &&
+        oldProp.status !== 'Reservado' &&
+        !finalUpdated.isDecommissioned
+      ) {
+        const existingHistory = finalUpdated.changeHistory || oldProp.changeHistory || [];
+        const alreadyLoggedReservation =
+          existingHistory[0]?.type === 'reservado' &&
+          Date.now() - new Date(existingHistory[0].timestamp).getTime() < 5000;
+        const todayStr = new Date().toISOString().split('T')[0];
+        finalUpdated = {
+          ...finalUpdated,
+          reservedAt: finalUpdated.reservedAt || todayStr,
+          ...(alreadyLoggedReservation
+            ? {}
+            : {
+                changeHistory: [
+                  {
+                    id: Math.random().toString(36).substr(2, 9),
+                    type: 'reservado',
+                    title: 'Propiedad Reservada · En Negociación',
+                    description: finalUpdated.negotiationNotes
+                      ? `En negociación: ${finalUpdated.negotiationNotes}`
+                      : 'La propiedad fue marcada como Reservada y pasó a En Negociación.',
+                    timestamp: new Date().toISOString(),
+                    user: currentUser?.name || 'Admin',
+                  },
+                  ...existingHistory,
+                ],
+              }),
+        };
+      }
+
+      if (
+        oldProp &&
+        finalUpdated.status === 'Vendido' &&
+        oldProp.status !== 'Vendido' &&
+        !finalUpdated.isDecommissioned
+      ) {
+        const existingHistory = finalUpdated.changeHistory || oldProp.changeHistory || [];
+        const alreadyLoggedSale =
+          existingHistory[0]?.type === 'vendido' &&
+          Date.now() - new Date(existingHistory[0].timestamp).getTime() < 5000;
+        const todayStr = new Date().toISOString().split('T')[0];
+        finalUpdated = {
+          ...finalUpdated,
+          soldAt: finalUpdated.soldAt || todayStr,
+          ...(alreadyLoggedSale
+            ? {}
+            : {
+                changeHistory: [
+                  {
+                    id: Math.random().toString(36).substr(2, 9),
+                    type: 'vendido',
+                    title: 'Propiedad Vendida · Operación Cerrada',
+                    description: finalUpdated.saleNotes
+                      ? `Operación cerrada: ${finalUpdated.saleNotes}`
+                      : 'La propiedad fue marcada como Vendida y pasó a Operaciones Cerradas.',
+                    timestamp: new Date().toISOString(),
+                    user: currentUser?.name || 'Admin',
+                  },
+                  ...existingHistory,
+                ],
+              }),
+        };
+      }
+
+      setAllProperties(prev => prev.map(p => p.id === finalUpdated.id ? finalUpdated : p));
+      if (selectPropAsWell) setSelectedProperty(finalUpdated);
       
       const { setDoc, doc } = await import('firebase/firestore');
-      await setDoc(doc(db, "properties", updated.id), updated, { merge: true });
+      await setDoc(doc(db, "properties", finalUpdated.id), cleanObject(finalUpdated), { merge: true });
       invalidateFsCache('properties');
       toast.success("Propiedad actualizada");
       
@@ -763,12 +862,19 @@ export default function App() {
   }, [allCampaigns, allClients, currentUser, belongsToAnyClient, activeQuarter]);
 
   const properties = useMemo(() => {
-    const filtered = !currentUser.id ? allProperties : allProperties.filter(p => belongsToAnyClient(p.clientId, allClients));
-    return filtered.filter(p => p.quarter === activeQuarter);
-  }, [allProperties, allClients, currentUser, belongsToAnyClient, activeQuarter]);
+    // La cartera activa es anual: no depende del filtro de Q
+    return !currentUser.id ? allProperties : allProperties.filter(p => belongsToAnyClient(p.clientId, allClients));
+  }, [allProperties, allClients, currentUser, belongsToAnyClient]);
 
   const tasks = useMemo(() => {
-    const filtered = !currentUser.id ? allTasks : allTasks.filter(t => belongsToAnyClient(t.clientId, allClients));
+    const filtered = !currentUser.id
+      ? allTasks
+      : allTasks.filter(t =>
+          t.createdBy === currentUser.id ||
+          t.sharedWithIds?.includes(currentUser.id) ||
+          t.assigneeIds?.includes(currentUser.id) ||
+          belongsToAnyClient(t.clientId, allClients)
+        );
     return filtered.filter(t => t.quarter === activeQuarter);
   }, [allTasks, allClients, currentUser, belongsToAnyClient, activeQuarter]);
 
@@ -795,7 +901,7 @@ export default function App() {
   });
   
   const DEFAULT_ROLE_PERMISSIONS: Record<UserRole, AppModule[]> = {
-    admin: ['prioridades', 'calendar', 'tasks', 'properties', 'anuncios', 'seguimiento_organico', 'estadisticas_organico', 'community_manager', 'editor', 'filmmaker', 'diseno', 'publicador', 'cliente', 'chat_cliente', 'cercania', 'landing', 'brand', 'pixel_guide', 'finance', 'users', 'admin', 'stats', 'help', 'notifications'],
+    admin: ['prioridades', 'calendar', 'tasks', 'properties', 'anuncios', 'seguimiento_organico', 'estadisticas_organico', 'community_manager', 'editor', 'filmmaker', 'diseno', 'publicador', 'cliente', 'chat_cliente', 'cercania', 'landing', 'brand', 'pixel_guide', 'finance', 'agency-web', 'users', 'admin', 'stats', 'help', 'notifications'],
     editor: ['prioridades', 'calendar', 'tasks', 'properties', 'editor', 'filmmaker', 'brand', 'notifications', 'help'],
     designer: ['prioridades', 'calendar', 'tasks', 'properties', 'diseno', 'brand', 'notifications', 'help'],
     cm: ['prioridades', 'calendar', 'tasks', 'properties', 'publicador', 'community_manager', 'seguimiento_organico', 'estadisticas_organico', 'chat_cliente', 'cercania', 'stats', 'brand', 'notifications', 'help'],
@@ -882,6 +988,13 @@ export default function App() {
 
     return count;
   }, [campaigns, isMatchCurrentClient]);
+
+  const pendingPropertyAlertsCount = useMemo(() => {
+    const clientProps = properties.filter(p => isMatchCurrentClient(p.clientId));
+    return buildPropertySystemAlerts(clientProps, allClients).filter(a => !a.isResolved).length;
+  }, [properties, allClients, isMatchCurrentClient]);
+
+  const pendingNotificationsBadge = pendingCommentsCount + pendingPropertyAlertsCount;
 
   const [sprints, setSprints] = useState<CalendarSprint[]>([]);
   const [loading, setLoading] = useState(true);
@@ -1022,15 +1135,19 @@ export default function App() {
   }, [campaigns, activeClientId, activeQuarter]);
 
   const isMigratingRef = React.useRef(false);
+  const authResolveLockRef = React.useRef<Map<string, Promise<User | null>>>(new Map());
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       setAuthUser(user);
       setIsAuthenticated(!!user);
       if (!user) {
+        setCurrentUser({ id: '', name: '', email: '', role: 'guest' as UserRole, allowedModules: [] });
         setIsAuthChecking(false);
         setIsDataLoaded(false);
         isMigratingRef.current = false;
+        authResolveLockRef.current.clear();
+        invalidateFsCache(['users', 'user_self_']);
       }
     });
     return () => unsubscribe();
@@ -1203,6 +1320,174 @@ export default function App() {
     }
   }, [currentUser, rolePermissions, activeTab]);
 
+  const PRIMARY_ADMIN_EMAIL = 'administracion@estudiocoach.com';
+
+  // Single-flight atomic resolver for authenticated users (prevents login/onAuthStateChanged race and unsafe admin fallback)
+  const resolveAuthUserDocument = useCallback(async (
+    fbUser: { uid: string; email?: string | null; displayName?: string | null },
+    preferredName?: string
+  ): Promise<User | null> => {
+    const inFlight = authResolveLockRef.current.get(fbUser.uid);
+    if (inFlight) return inFlight;
+
+    const promise = (async (): Promise<User | null> => {
+      const uidRef = doc(db, 'users', fbUser.uid);
+      const normalizedEmail = (fbUser.email || '').toLowerCase().trim();
+      const isPrimaryAdminEmail = normalizedEmail === PRIMARY_ADMIN_EMAIL;
+
+      // 1. Always verify directly against server first so stale localStorage flags cannot hide an existing editor/designer profile
+      let directSnap;
+      try {
+        directSnap = await getDocFromServer(uidRef);
+      } catch {
+        directSnap = await getDoc(uidRef);
+      }
+
+      if (directSnap.exists()) {
+        const data = directSnap.data() as User;
+        const resolvedRole = (isPrimaryAdminEmail ? 'admin' : (data.role || 'editor')) as UserRole;
+        const resolvedUser: User = {
+          ...data,
+          id: fbUser.uid,
+          email: (data.email || normalizedEmail).toLowerCase().trim(),
+          role: resolvedRole,
+          assignedClientIds: data.assignedClientIds || []
+        };
+        if (isPrimaryAdminEmail && data.role !== 'admin') {
+          await setDoc(uidRef, { role: 'admin', email: normalizedEmail }, { merge: true });
+        }
+        return resolvedUser;
+      }
+
+      if (!normalizedEmail) {
+        await signOut(auth);
+        throw new Error('Tu cuenta no tiene un correo electrónico válido.');
+      }
+
+      // 2. Look up pre-created team profile by normalized email (no limit(1) so duplicates are detected too)
+      const emailQuery = query(collection(db, 'users'), where('email', '==', normalizedEmail));
+      let preUserSnap;
+      try {
+        preUserSnap = await getDocsFromServer(emailQuery);
+      } catch {
+        preUserSnap = await getDocs(emailQuery);
+      }
+
+      if (!preUserSnap.empty) {
+        // Pick canonical doc deterministically (prefer non-uid pre-created doc with explicit non-admin/assigned role if duplicates exist)
+        const preDocs = [...preUserSnap.docs];
+        const canonicalDoc =
+          preDocs.find(d => d.id !== fbUser.uid && (d.data() as any)?.role && (d.data() as any)?.role !== 'admin') ||
+          preDocs.find(d => d.id !== fbUser.uid) ||
+          preDocs[0];
+
+        const preData = canonicalDoc.data() as User;
+        const roleToAssign = (isPrimaryAdminEmail ? 'admin' : (preData.role || 'editor')) as UserRole;
+        const nameToAssign = (preData.name || preferredName || fbUser.displayName || normalizedEmail.split('@')[0] || 'Usuario').trim();
+        const allowedMods = preData.allowedModules;
+        const mergedAssignedClients = Array.from(
+          new Set(preDocs.flatMap(d => (d.data() as any)?.assignedClientIds || []))
+        );
+
+        const newUserObj: User = {
+          id: fbUser.uid,
+          name: nameToAssign,
+          email: normalizedEmail,
+          role: roleToAssign,
+          assignedClientIds: mergedAssignedClients,
+          ...(preData.avatar ? { avatar: preData.avatar } : {}),
+          ...(allowedMods ? { allowedModules: allowedMods } : {})
+        };
+
+        // Atomic migration: reassign references, create users/{uid}, and delete legacy pre-created docs in ONE batch
+        const batch = writeBatch(db);
+        const idsToMigrate = preDocs.map(d => d.id).filter(id => id !== fbUser.uid);
+
+        for (const oldId of idsToMigrate) {
+          try {
+            const clientsSnap = await getDocs(query(collection(db, 'clients'), where('assignedUsers', 'array-contains', oldId)));
+            for (const cDoc of clientsSnap.docs) {
+              const cData = cDoc.data();
+              batch.set(doc(db, 'clients', cDoc.id), {
+                assignedUsers: Array.from(new Set([...(cData.assignedUsers || []).filter((id: string) => id !== oldId), fbUser.uid]))
+              }, { merge: true });
+            }
+          } catch (refErr) {
+            console.warn('Client migration skipped for ref:', refErr);
+          }
+
+          for (const taskField of ['assigneeIds', 'sharedWithIds', 'acceptedByIds'] as const) {
+            try {
+              const tasksSnap = await getDocs(query(collection(db, 'tasks'), where(taskField, 'array-contains', oldId)));
+              for (const tDoc of tasksSnap.docs) {
+                const tData = tDoc.data();
+                batch.set(doc(db, 'tasks', tDoc.id), {
+                  [taskField]: Array.from(new Set([...(tData[taskField] || []).filter((id: string) => id !== oldId), fbUser.uid]))
+                }, { merge: true });
+              }
+            } catch (refErr) {
+              console.warn(`Task migration (${taskField}) skipped for ref:`, refErr);
+            }
+          }
+
+          try {
+            const createdTasksSnap = await getDocs(query(collection(db, 'tasks'), where('createdBy', '==', oldId)));
+            for (const tDoc of createdTasksSnap.docs) {
+              batch.set(doc(db, 'tasks', tDoc.id), { createdBy: fbUser.uid }, { merge: true });
+            }
+          } catch (refErr) {
+            console.warn('Task createdBy migration skipped for ref:', refErr);
+          }
+
+          batch.delete(doc(db, 'users', oldId));
+        }
+
+        batch.set(uidRef, cleanObject(newUserObj));
+        await batch.commit();
+
+        invalidateFsCache(['users', `user_self_${fbUser.uid}`, 'clients', 'tasks']);
+        return newUserObj;
+      }
+
+      // 3. No pre-created doc found: ONLY allow admin creation if primary admin email OR server confirms users collection is genuinely empty
+      let isEmptyWorkspace = false;
+      if (!isPrimaryAdminEmail) {
+        try {
+          const firstUserServerCheck = await getDocsFromServer(query(collection(db, 'users'), limit(1)));
+          isEmptyWorkspace = firstUserServerCheck.empty;
+        } catch (serverErr) {
+          console.error('Could not verify workspace initialization against server:', serverErr);
+          await signOut(auth);
+          throw new Error('No se pudo verificar tu cuenta en el servidor. Intenta nuevamente.');
+        }
+      }
+
+      if (isPrimaryAdminEmail || isEmptyWorkspace) {
+        const adminObj: User = {
+          id: fbUser.uid,
+          name: (preferredName || fbUser.displayName || normalizedEmail.split('@')[0] || 'Admin').trim(),
+          email: normalizedEmail,
+          role: 'admin',
+          assignedClientIds: []
+        };
+        await setDoc(uidRef, cleanObject(adminObj));
+        invalidateFsCache(['users', `user_self_${fbUser.uid}`]);
+        return adminObj;
+      }
+
+      console.warn('Unauthorized attempt to self-register:', normalizedEmail);
+      await signOut(auth);
+      throw new Error('Tu cuenta no ha sido autorizada por el administrador.');
+    })();
+
+    authResolveLockRef.current.set(fbUser.uid, promise);
+    try {
+      return await promise;
+    } finally {
+      authResolveLockRef.current.delete(fbUser.uid);
+    }
+  }, []);
+
   // Resolve currentUser directly + fetch users via cache-first IndexedDB strategy
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -1210,112 +1495,22 @@ export default function App() {
 
     const loadUserAndDirectory = async () => {
       try {
-        if (authUser) {
-          const directUser = await getDocSmart<User>(
-            doc(db, 'users', authUser.uid),
-            `user_self_${authUser.uid}`,
-            { ttlMs: FS_TTL_SHORT }
-          );
-          if (directUser) {
-            if (!cancelled) {
-              setCurrentUser(directUser);
+        if (authUser && !isMigratingRef.current) {
+          isMigratingRef.current = true;
+          try {
+            const resolvedUser = await resolveAuthUserDocument(authUser);
+            if (!cancelled && resolvedUser) {
+              setCurrentUser(resolvedUser);
               setLoginError('');
-              isMigratingRef.current = false;
             }
-          } else if (!isMigratingRef.current) {
-            isMigratingRef.current = true;
-            try {
-              const email = authUser.email?.toLowerCase();
-              if (email) {
-                const q = query(collection(db, 'users'), where('email', '==', email), limit(1));
-                const snapMigrate = await getDocs(q);
-
-                let roleToAssign = 'editor';
-                let nameToAssign = authUser.displayName || email.split('@')[0];
-                let allowedMods = undefined;
-                let assignedClients: string[] = [];
-
-                if (!snapMigrate.empty) {
-                  const preUserDoc = snapMigrate.docs[0];
-                  const preData = preUserDoc.data();
-                  roleToAssign = preData.role || 'editor';
-                  nameToAssign = preData.name || nameToAssign;
-                  allowedMods = preData.allowedModules;
-                  assignedClients = preData.assignedClientIds || [];
-
-                  if (preUserDoc.id !== authUser.uid) {
-                    const batch = writeBatch(db);
-                    try {
-                      const clientsSnap = await getDocs(query(collection(db, 'clients'), where('assignedUsers', 'array-contains', preUserDoc.id)));
-                      for (const cDoc of clientsSnap.docs) {
-                        const cData = cDoc.data();
-                        batch.set(doc(db, 'clients', cDoc.id), {
-                          assignedUsers: Array.from(new Set([...(cData.assignedUsers || []).filter((id: string) => id !== preUserDoc.id), authUser.uid]))
-                        }, { merge: true });
-                      }
-                    } catch (refErr) {
-                      console.warn("Client migration inhibited during auth flow:", refErr);
-                    }
-
-                    try {
-                      const tasksSnap = await getDocs(query(collection(db, 'tasks'), where('assigneeIds', 'array-contains', preUserDoc.id)));
-                      for (const tDoc of tasksSnap.docs) {
-                        const tData = tDoc.data();
-                        batch.set(doc(db, 'tasks', tDoc.id), {
-                          assigneeIds: Array.from(new Set([...(tData.assigneeIds || []).filter((id: string) => id !== preUserDoc.id), authUser.uid]))
-                        }, { merge: true });
-                      }
-                    } catch (refErr) {
-                      console.warn("Task migration inhibited during auth flow:", refErr);
-                    }
-
-                    batch.delete(doc(db, 'users', preUserDoc.id));
-                    await batch.commit();
-                  }
-
-                  const newUserObj: User = {
-                    id: authUser.uid,
-                    name: nameToAssign,
-                    email,
-                    role: roleToAssign as UserRole,
-                    assignedClientIds: assignedClients,
-                    ...(allowedMods ? { allowedModules: allowedMods } : {})
-                  };
-                  await setDoc(doc(db, 'users', authUser.uid), newUserObj);
-                  invalidateFsCache(['users', `user_self_${authUser.uid}`, 'clients']);
-                  if (!cancelled) {
-                    setCurrentUser(newUserObj);
-                    setLoginError('');
-                  }
-                } else {
-                  const firstUserCheck = await getDocs(query(collection(db, 'users'), limit(1)));
-                  if (firstUserCheck.empty) {
-                    const adminObj: User = {
-                      id: authUser.uid,
-                      name: nameToAssign,
-                      email,
-                      role: 'admin',
-                      assignedClientIds: []
-                    };
-                    await setDoc(doc(db, 'users', authUser.uid), adminObj);
-                    invalidateFsCache(['users', `user_self_${authUser.uid}`]);
-                    if (!cancelled) {
-                      setCurrentUser(adminObj);
-                      setLoginError('');
-                    }
-                  } else {
-                    console.warn("Unauthorized attempt to self-register:", email);
-                    await signOut(auth);
-                    if (!cancelled) {
-                      setLoginError('Tu cuenta no ha sido autorizada por el administrador.');
-                    }
-                    return;
-                  }
-                }
-              }
-            } catch (err) {
-              console.error("Migration error during auth boot:", err);
+          } catch (err: any) {
+            console.error('Migration/resolution error during auth boot:', err);
+            if (!cancelled) {
+              setLoginError(err?.message || 'Error al verificar perfil de usuario.');
             }
+            return;
+          } finally {
+            isMigratingRef.current = false;
           }
         }
 
@@ -1337,7 +1532,28 @@ export default function App() {
 
     loadUserAndDirectory();
     return () => { cancelled = true; };
-  }, [isAuthenticated, authUser, syncTick]);
+  }, [isAuthenticated, authUser, syncTick, resolveAuthUserDocument]);
+
+  // Keep Equipo y Roles fresh from Firestore whenever entering the users tab
+  useEffect(() => {
+    if (!isAuthenticated || !currentUser.id || activeTab !== 'users') return;
+    let cancelled = false;
+    getDocsSmart<User>(collection(db, 'users'), 'users', { forceRefresh: true })
+      .then((freshUsers) => {
+        if (!cancelled && freshUsers.length > 0) {
+          setAllUsers(freshUsers);
+          const refreshedSelf = freshUsers.find(u => u.id === currentUser.id);
+          if (refreshedSelf) {
+            setCurrentUser(prev => ({
+              ...refreshedSelf,
+              role: (refreshedSelf.email || '').toLowerCase().trim() === PRIMARY_ADMIN_EMAIL ? 'admin' : refreshedSelf.role
+            }));
+          }
+        }
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [isAuthenticated, currentUser.id, activeTab]);
 
   // Cache-first fetch of core reference collections (clients, roles, settings)
   useEffect(() => {
@@ -1434,25 +1650,16 @@ export default function App() {
       }
     };
 
-    const needsProperties =
-      ['properties', 'admin', 'stats', 'crm', 'filmmaker', 'anuncios', 'calendar', 'cliente', 'prioridades'].includes(activeTab) ||
-      Boolean(selectedContent);
-
-    if (needsProperties) {
-      ensureCollection(`properties_${activeQuarter}`, async () => {
-        const quarterProps = await getDocsSmart<Property>(
-          query(collection(db, 'properties'), where('quarter', '==', activeQuarter)),
-          `properties_${activeQuarter}`,
-          { ttlMs: FS_TTL_OPERATIONAL }
-        );
-        if (!cancelled) {
-          setAllProperties(prev => {
-            const otherQuarters = prev.filter(p => p.quarter !== activeQuarter);
-            return [...otherQuarters, ...quarterProps];
-          });
-        }
-      });
-    }
+    ensureCollection('properties', async () => {
+      const allProps = await getDocsSmart<Property>(
+        collection(db, 'properties'),
+        'properties',
+        { ttlMs: FS_TTL_OPERATIONAL }
+      );
+      if (!cancelled) {
+        setAllProperties(allProps);
+      }
+    });
 
     if (['tasks', 'cliente'].includes(activeTab) || Boolean(selectedTask)) {
       ensureCollection(`minutes_${activeQuarter}`, async () => {
@@ -1769,12 +1976,12 @@ export default function App() {
 
   // --- 3. HELPER FUNCTIONS ---
   const isModuleAllowed = useCallback((module: AppModule) => {
-    if (module === 'help' || module === 'notifications') return true;
-    if (currentUser.role === 'admin' || currentUser.email === 'administracion@estudiocoach.com') return true;
+    if (!currentUser?.id) return false;
+    if (currentUser.role === 'admin' || (currentUser.email || '').toLowerCase().trim() === 'administracion@estudiocoach.com') return true;
     
-    // 1. Check direct user permissions
-    if (currentUser.allowedModules !== undefined && Array.isArray(currentUser.allowedModules)) {
-        if (currentUser.allowedModules.includes(module)) return true;
+    // 1. Direct custom per-user permissions override role defaults when configured
+    if (Array.isArray(currentUser.allowedModules) && currentUser.allowedModules.length > 0) {
+      return currentUser.allowedModules.includes(module);
     }
 
     // 2. Check custom dynamic roles
@@ -2144,6 +2351,19 @@ export default function App() {
       toast.success("Datos guardados correctamente");
   };
 
+  const handleUpdateTasks = async (tasksToUpdate: Task[]) => {
+    if (tasksToUpdate.length === 0) return;
+    const map = new Map(tasksToUpdate.map(t => [t.id, t]));
+    setAllTasks(prev => prev.map(t => map.get(t.id) || t));
+    const { doc, writeBatch } = await import('firebase/firestore');
+    const batch = writeBatch(db);
+    tasksToUpdate.forEach(t => {
+      batch.set(doc(db, 'tasks', t.id), t, { merge: true });
+    });
+    await batch.commit();
+    toast.success("Tareas actualizadas correctamente");
+  };
+
   const handleAddMinute = async (minute: MeetingMinute) => {
     setAllMinutes(prev => [...prev, minute]);
     await setDoc(doc(db, 'minutes', minute.id), minute);
@@ -2183,21 +2403,34 @@ export default function App() {
       let cred;
       try {
         cred = await signInWithEmailAndPassword(auth, normalizedEmail, loginPassword);
-      } catch (signInErr: unknown) {
-        // Fallback: If user is not found or has invalid credentials (due to freshly reconnected Auth),
-        // let's try to register them automatically.
-        if (
-          signInErr.code === 'auth/user-not-found' || 
-          signInErr.code === 'auth/invalid-credential' || 
-          signInErr.message?.includes('user-not-found') || 
-          signInErr.message?.includes('INVALID_LOGIN_CREDENTIALS') ||
-          normalizedEmail === 'administracion@estudiocoach.com'
-        ) {
+      } catch (signInErr: any) {
+        // Only auto-provision Firebase Auth credentials if the email is pre-authorized in Firestore (or primary admin / empty workspace)
+        const shouldAttemptProvision =
+          signInErr?.code === 'auth/user-not-found' ||
+          signInErr?.code === 'auth/invalid-credential' ||
+          signInErr?.message?.includes('user-not-found') ||
+          signInErr?.message?.includes('INVALID_LOGIN_CREDENTIALS') ||
+          normalizedEmail === PRIMARY_ADMIN_EMAIL;
+
+        if (shouldAttemptProvision) {
+          let isAuthorizedToCreateAuth = normalizedEmail === PRIMARY_ADMIN_EMAIL;
+          if (!isAuthorizedToCreateAuth) {
+            const [preSnap, anyUserSnap] = await Promise.all([
+              getDocs(query(collection(db, 'users'), where('email', '==', normalizedEmail), limit(1))),
+              getDocsFromServer(query(collection(db, 'users'), limit(1))).catch(() => null)
+            ]);
+            isAuthorizedToCreateAuth = !preSnap.empty || (!!anyUserSnap && anyUserSnap.empty);
+          }
+
+          if (!isAuthorizedToCreateAuth) {
+            throw new Error('Tu cuenta no ha sido autorizada por el administrador.');
+          }
+
           try {
             cred = await createUserWithEmailAndPassword(auth, normalizedEmail, loginPassword);
-          } catch (signUpErr: unknown) {
-            if (signUpErr.code === 'auth/email-already-in-use') {
-              throw new Error("Contraseña incorrecta. Por favor, verifica tus datos de acceso.");
+          } catch (signUpErr: any) {
+            if (signUpErr?.code === 'auth/email-already-in-use') {
+              throw new Error('Contraseña incorrecta. Por favor, verifica tus datos de acceso.');
             }
             throw signUpErr;
           }
@@ -2206,157 +2439,40 @@ export default function App() {
         }
       }
 
-      if (!cred || !cred.user) throw new Error("No se pudo establecer la sesión.");
+      if (!cred || !cred.user) throw new Error('No se pudo establecer la sesión.');
 
-      const { getDocs, query, limit, collection, doc, setDoc, getDoc, where, deleteDoc } = await import('firebase/firestore');
-
-      // Check if user document exists
-      const userRef = doc(db, 'users', cred.user.uid);
-      const userSnap = await getDoc(userRef);
-
-      if (!userSnap.exists()) {
-        const preUserSnap = await getDocs(query(collection(db, 'users'), where('email', '==', normalizedEmail), limit(1)));
-        const preUserDoc = preUserSnap.docs[0];
-          
-        if (preUserDoc) {
-          const preData = preUserDoc.data() as User;
-          const roleToAssign = preData.role || 'editor';
-          const allowedMods = preData.allowedModules;
-          const nameToAssign = preData.name || loginEmail.split('@')[0];
-          const assignedClients = preData.assignedClientIds || [];
-
-          if (preUserDoc.id !== cred.user.uid) {
-            const batch = writeBatch(db);
-            const clientsSnap = await getDocs(query(collection(db, 'clients'), where('assignedUsers', 'array-contains', preUserDoc.id)));
-            for (const cDoc of clientsSnap.docs) {
-              const cData = cDoc.data();
-              batch.set(doc(db, 'clients', cDoc.id), {
-                assignedUsers: Array.from(new Set([...(cData.assignedUsers || []).filter((id: string) => id !== preUserDoc.id), cred.user.uid]))
-              }, { merge: true });
-            }
-
-            const tasksSnap = await getDocs(query(collection(db, 'tasks'), where('assigneeIds', 'array-contains', preUserDoc.id)));
-            for (const tDoc of tasksSnap.docs) {
-              const tData = tDoc.data();
-              batch.set(doc(db, 'tasks', tDoc.id), {
-                assigneeIds: Array.from(new Set([...(tData.assigneeIds || []).filter((id: string) => id !== preUserDoc.id), cred.user.uid]))
-              }, { merge: true });
-            }
-
-            batch.delete(doc(db, 'users', preUserDoc.id));
-            await batch.commit();
-          }
-
-          await setDoc(doc(db, 'users', cred.user.uid), {
-            id: cred.user.uid,
-            name: nameToAssign,
-            email: normalizedEmail,
-            role: roleToAssign,
-            assignedClientIds: assignedClients,
-            ...(allowedMods ? { allowedModules: allowedMods } : {})
-          });
-        } else {
-          // Check if it's the first user EVER (to allow initialization of the first admin)
-          // Or if it's the primary administrator email
-          const firstUserCheck = await getDocs(query(collection(db, 'users'), limit(1)));
-          if (firstUserCheck.empty || normalizedEmail === 'administracion@estudiocoach.com') {
-            await setDoc(doc(db, 'users', cred.user.uid), {
-              id: cred.user.uid,
-              name: loginEmail.split('@')[0],
-              email: normalizedEmail,
-              role: 'admin',
-              assignedClientIds: []
-            });
-          } else {
-            await auth.signOut();
-            throw new Error('Tu cuenta no ha sido autorizada. Contacta al administrador.');
-          }
-        }
+      const resolvedUser = await resolveAuthUserDocument(cred.user, normalizedEmail.split('@')[0]);
+      if (resolvedUser) {
+        setCurrentUser(resolvedUser);
+        setLoginError('');
       }
-    } catch (err: unknown) {
-      console.error("Login Error:", err);
-      setLoginError(err.message || 'Error al iniciar sesión');
+    } catch (err: any) {
+      console.error('Login Error:', err);
+      setLoginError(err?.message || 'Error al iniciar sesión');
       setIsAuthChecking(false);
     }
   };
 
   const handleGoogleLogin = async () => {
+    setLoginError('');
     try {
       const provider = new GoogleAuthProvider();
       provider.addScope('https://www.googleapis.com/auth/calendar.events');
       const result = await signInWithPopup(auth, provider);
-      
+
       const credential = GoogleAuthProvider.credentialFromResult(result);
       if (credential?.accessToken) {
         localStorage.setItem('google_calendar_token', credential.accessToken);
       }
-      
-      const { getDocs, query, limit, collection, doc, setDoc, getDoc, where, deleteDoc } = await import('firebase/firestore');
-      const userRef = doc(db, 'users', result.user.uid);
-      const userSnap = await getDoc(userRef);
-      
-      if (!userSnap.exists()) {
-        const email = (result.user.email || '').toLowerCase();
-        const preUserSnap = await getDocs(query(collection(db, 'users'), where('email', '==', email), limit(1)));
-        const preUserDoc = preUserSnap.docs[0];
 
-        if (preUserDoc) {
-          const preData = preUserDoc.data() as User;
-          const roleToAssign = preData.role || 'editor';
-          const allowedMods = preData.allowedModules;
-          const nameToAssign = preData.name || result.user.displayName || email.split('@')[0] || 'Usuario';
-          const assignedClients = preData.assignedClientIds || [];
-          
-          if (preUserDoc.id !== result.user.uid) {
-            const batch = writeBatch(db);
-            const clientsSnap = await getDocs(query(collection(db, 'clients'), where('assignedUsers', 'array-contains', preUserDoc.id)));
-            for (const cDoc of clientsSnap.docs) {
-              const cData = cDoc.data();
-              batch.set(doc(db, 'clients', cDoc.id), {
-                assignedUsers: Array.from(new Set([...(cData.assignedUsers || []).filter((id: string) => id !== preUserDoc.id), result.user.uid]))
-              }, { merge: true });
-            }
-
-            const tasksSnap = await getDocs(query(collection(db, 'tasks'), where('assigneeIds', 'array-contains', preUserDoc.id)));
-            for (const tDoc of tasksSnap.docs) {
-              const tData = tDoc.data();
-              batch.set(doc(db, 'tasks', tDoc.id), {
-                assigneeIds: Array.from(new Set([...(tData.assigneeIds || []).filter((id: string) => id !== preUserDoc.id), result.user.uid]))
-              }, { merge: true });
-            }
-            batch.delete(doc(db, 'users', preUserDoc.id));
-            await batch.commit();
-          }
-          
-          await setDoc(userRef, {
-            id: result.user.uid,
-            name: nameToAssign,
-            email: email,
-            role: roleToAssign,
-            assignedClientIds: assignedClients,
-            ...(allowedMods ? { allowedModules: allowedMods } : {})
-          });
-        } else {
-          // Check if it's the first user ever or the primary administrator email
-          const firstUserCheck = await getDocs(query(collection(db, 'users'), limit(1)));
-          if (firstUserCheck.empty || email === 'administracion@estudiocoach.com') {
-            await setDoc(userRef, {
-              id: result.user.uid,
-              name: result.user.displayName || email.split('@')[0] || 'Admin',
-              email: email,
-              role: 'admin',
-              assignedClientIds: []
-            });
-          } else {
-            await auth.signOut();
-            setLoginError('Tu cuenta no ha sido autorizada por el administrador.');
-            return;
-          }
-        }
+      const resolvedUser = await resolveAuthUserDocument(result.user, result.user.displayName || undefined);
+      if (resolvedUser) {
+        setCurrentUser(resolvedUser);
+        setLoginError('');
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      setLoginError('Error al iniciar sesión con Google.');
+      setLoginError(err?.message || 'Error al iniciar sesión con Google.');
     }
   };
 
@@ -3923,6 +4039,30 @@ export default function App() {
     }
   };
 
+  const handleResolvePropertyAlert = async (
+    propertyId: string,
+    alertKind: 'exclusivity_15d' | 'market_15d',
+    resolutionKey: string,
+    resolved: boolean
+  ) => {
+    const fieldName =
+      alertKind === 'exclusivity_15d'
+        ? 'exclusivity15DaysAlertResolvedEnd'
+        : 'market15DaysAlertResolvedStart';
+    const nextVal = resolved ? resolutionKey : '';
+
+    setAllProperties(prev =>
+      prev.map(p => (p.id === propertyId ? { ...p, [fieldName]: nextVal } : p))
+    );
+
+    try {
+      await updateDoc(doc(db, 'properties', propertyId), { [fieldName]: nextVal });
+      invalidateFsCache('properties');
+    } catch (err) {
+      console.warn('Could not persist property alert resolution:', err);
+    }
+  };
+
   const handleAddCommentToCard = async (campaignId: string, contentId: string, text: string, authorName?: string) => {
     try {
       const campaign = allCampaigns.find(c => c.id === campaignId) || campaigns.find(c => c.id === campaignId);
@@ -4127,11 +4267,10 @@ export default function App() {
     if (!isSelectingQuickAccess) return null;
     
     const availableModules: AppModule[] = [
-      'prioridades', 'calendar', 'tasks', 'properties', 'anuncios',
-      'seguimiento_organico', 'estadisticas_organico', 'community_manager',
-      'editor', 'filmmaker', 'diseno', 'publicador', 'cliente',
-      'chat_cliente', 'cercania', 'landing', 'brand',
-      'pixel_guide', 'finance', 'users', 'admin', 'stats', 'help'
+      'prioridades', 'tasks', 'notifications', 'calendar', 'filmmaker', 'editor', 'diseno',
+      'publicador', 'stats', 'community_manager', 'estadisticas_organico', 'cercania',
+      'seguimiento_organico', 'landing', 'pixel_guide', 'anuncios', 'chat_cliente',
+      'cliente', 'brand', 'properties', 'admin', 'finance', 'agency-web', 'users', 'help'
     ].filter(m => isModuleAllowed(m as AppModule)) as AppModule[];
 
     return (
@@ -4952,6 +5091,7 @@ export default function App() {
       case 'prioridades': return { label: 'Prioridades', icon: <Zap size={20} /> };
       case 'admin': return { label: 'Administración', icon: <LayoutDashboard size={20} /> };
       case 'finance': return { label: 'Contable', icon: <DollarSign size={20} /> };
+      case 'agency-web': return { label: 'Web Agencia', icon: <Globe size={18} /> };
       case 'users': return { label: 'Equipo y Roles', icon: <Users size={20} /> };
       default: return { label: String(module), icon: <Activity size={20} /> };
     }
@@ -5062,7 +5202,7 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                 icon={<Bell size={20} />} 
                 label="Notificaciones" 
                 active={activeTab === 'notifications'} 
-                badge={pendingCommentsCount > 0 ? pendingCommentsCount : undefined}
+                badge={pendingNotificationsBadge > 0 ? pendingNotificationsBadge : undefined}
                 onClick={() => { setActiveTab('notifications'); setIsMobileMenuOpen(false); }} 
               />
             )}
@@ -5119,13 +5259,13 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
       </div>
       )}
 
-      {(isModuleAllowed('admin') || isModuleAllowed('finance') || isModuleAllowed('users') || currentUser?.role === 'admin') && (
+      {(isModuleAllowed('admin') || isModuleAllowed('finance') || isModuleAllowed('agency-web') || isModuleAllowed('users') || currentUser?.role === 'admin') && (
       <div className="mb-10 pt-2">
           <label className="text-[9px] font-black text-slate-400 uppercase mb-4 block tracking-[0.3em] italic pl-3 opacity-50">Administración</label>
           <div className="space-y-1">
               {isModuleAllowed('admin') && <NavItem icon={<LayoutDashboard size={20} />} label="Administración" active={activeTab === 'admin'} onClick={() => { setActiveTab('admin'); setIsMobileMenuOpen(false); }} />}
               {isModuleAllowed('finance') && <NavItem icon={<DollarSign size={20} />} label="Contable" active={activeTab === 'finance'} onClick={() => { setActiveTab('finance'); setIsMobileMenuOpen(false); }} />}
-              {currentUser?.role === 'admin' && <NavItem icon={<Globe size={18} />} label="Web Agencia" active={activeTab === 'agency-web'} onClick={() => { setActiveTab('agency-web'); setIsMobileMenuOpen(false); }} />}
+              {isModuleAllowed('agency-web') && <NavItem icon={<Globe size={18} />} label="Web Agencia" active={activeTab === 'agency-web'} onClick={() => { setActiveTab('agency-web'); setIsMobileMenuOpen(false); }} />}
               {isModuleAllowed('users') && <NavItem icon={<Users size={20} />} label="Equipo y Roles" active={activeTab === 'users'} onClick={() => { setActiveTab('users'); setIsMobileMenuOpen(false); }} />}
               <NavItem icon={<UserIcon size={18} />} label="Mi Cuenta" active={activeTab === 'profile'} onClick={() => { setActiveTab('profile'); setIsMobileMenuOpen(false); }} />
           </div>
@@ -5469,9 +5609,9 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
               className="relative p-2 text-slate-400 hover:text-blue-600 transition-colors ml-2 cursor-pointer"
             >
               <Bell size={24} />
-              {pendingCommentsCount > 0 && (
+              {pendingNotificationsBadge > 0 && (
                 <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 bg-red-500 text-white text-[9px] font-black rounded-full border-2 border-white flex items-center justify-center">
-                  {pendingCommentsCount > 99 ? '99+' : pendingCommentsCount}
+                  {pendingNotificationsBadge > 99 ? '99+' : pendingNotificationsBadge}
                 </span>
               )}
             </button>
@@ -7806,24 +7946,63 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                   setQuarterSettings(settings);
                 }}
                 onUpdateUser={async (u) => {
+                  const canManageUsers = isAdmin || isModuleAllowed('users');
+                  if (!canManageUsers && u.id !== currentUser.id) {
+                    toast.error('No tienes permisos para editar otros usuarios.');
+                    throw new Error('Permisos insuficientes.');
+                  }
                   try {
-                    const { setDoc, doc, deleteField } = await import('firebase/firestore');
-                    // Filter out undefined values as Firestore doesn't support them
-                    const toSave = cleanObject(u);
-                    
-                    if (u.allowedModules === undefined) {
+                    const { setDoc, doc, deleteField, getDoc } = await import('firebase/firestore');
+                    let existingUser = allUsers.find(old => old.id === u.id);
+                    if (!existingUser) {
+                      const snap = await getDoc(doc(db, 'users', u.id));
+                      if (snap.exists()) existingUser = snap.data() as User;
+                    }
+
+                    const normalizedEmail = (u.email || existingUser?.email || '').toLowerCase().trim();
+                    const isPrimaryAdmin = normalizedEmail === PRIMARY_ADMIN_EMAIL;
+                    const sanitizedUser: User = {
+                      ...u,
+                      name: (u.name || existingUser?.name || '').trim(),
+                      email: normalizedEmail,
+                      role: isPrimaryAdmin
+                        ? 'admin'
+                        : (!canManageUsers && existingUser ? existingUser.role : ((u.role || existingUser?.role || 'editor') as UserRole)),
+                      allowedModules: !canManageUsers && existingUser ? existingUser.allowedModules : u.allowedModules
+                    };
+
+                    const toSave = cleanObject(sanitizedUser);
+                    if (sanitizedUser.allowedModules === undefined) {
                       toSave.allowedModules = deleteField();
                     }
-                    
-                    await setDoc(doc(db, 'users', u.id), toSave, { merge: true });
-                    invalidateFsCache(['users', `user_self_${u.id}`]);
-                    toast.success("Datos guardados correctamente");
-                    setAllUsers(prev => prev.map(old => old.id === u.id ? u : old));
-                    if (u.id === currentUser.id) {
-                      setCurrentUser(u);
+
+                    await setDoc(doc(db, 'users', sanitizedUser.id), toSave, { merge: true });
+                    invalidateFsCache(['users', `user_self_${sanitizedUser.id}`]);
+
+                    if (existingUser && existingUser.role !== sanitizedUser.role) {
+                      logCalendarActivity(
+                        'UPDATE',
+                        'user',
+                        sanitizedUser.id,
+                        sanitizedUser.name,
+                        {
+                          oldValue: existingUser.role,
+                          newValue: sanitizedUser.role,
+                          email: sanitizedUser.email
+                        },
+                        currentUser.id,
+                        currentUser.name
+                      );
+                    }
+
+                    toast.success('Datos guardados correctamente');
+                    setAllUsers(prev => prev.map(old => old.id === sanitizedUser.id ? sanitizedUser : old));
+                    if (sanitizedUser.id === currentUser.id) {
+                      setCurrentUser(sanitizedUser);
                     }
                   } catch (error) {
                     handleFirestoreError(error, OperationType.WRITE, `users/${u.id}`);
+                    throw error;
                   }
                 }}
                 onUpdateClient={async (c) => {
@@ -7836,13 +8015,53 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                   setAllClients(prev => prev.map(old => old.id === c.id ? c : old));
                 }}
                 onAddUser={async (u) => {
-                  const { setDoc, doc } = await import('firebase/firestore');
-                  // Filter out undefined values
-                  const toSave = cleanObject(u);
-                  await setDoc(doc(db, 'users', u.id), toSave);
+                  const canManageUsers = isAdmin || isModuleAllowed('users');
+                  if (!canManageUsers) {
+                    throw new Error('No tienes permisos para crear miembros.');
+                  }
+                  const normalizedEmail = (u.email || '').toLowerCase().trim();
+                  if (!normalizedEmail) {
+                    throw new Error('El correo electrónico es obligatorio.');
+                  }
+
+                  const localDuplicate = allUsers.find(existing => (existing.email || '').toLowerCase().trim() === normalizedEmail);
+                  if (localDuplicate) {
+                    throw new Error(`Ya existe un usuario con el email ${normalizedEmail} (${localDuplicate.name}).`);
+                  }
+
+                  const { setDoc, doc, getDocs, query, collection, where, limit } = await import('firebase/firestore');
+                  const existingSnap = await getDocs(query(collection(db, 'users'), where('email', '==', normalizedEmail), limit(1)));
+                  if (!existingSnap.empty) {
+                    const existingDoc = existingSnap.docs[0].data() as User;
+                    throw new Error(`Ya existe un usuario en la base de datos con el email ${normalizedEmail} (${existingDoc.name}).`);
+                  }
+
+                  const sanitizedUser: User = {
+                    ...u,
+                    name: (u.name || '').trim(),
+                    email: normalizedEmail,
+                    role: (normalizedEmail === PRIMARY_ADMIN_EMAIL ? 'admin' : (u.role || 'editor')) as UserRole
+                  };
+
+                  const toSave = cleanObject(sanitizedUser);
+                  await setDoc(doc(db, 'users', sanitizedUser.id), toSave);
                   invalidateFsCache('users');
-                  toast.success("Datos guardados correctamente");
-                  setAllUsers(prev => [u, ...prev]);
+
+                  logCalendarActivity(
+                    'CREATE',
+                    'user',
+                    sanitizedUser.id,
+                    sanitizedUser.name,
+                    {
+                      newValue: sanitizedUser.role,
+                      email: sanitizedUser.email
+                    },
+                    currentUser.id,
+                    currentUser.name
+                  );
+
+                  toast.success('Datos guardados correctamente');
+                  setAllUsers(prev => [sanitizedUser, ...prev]);
                 }}
                 onAddClient={async (c) => {
                   const { setDoc, doc } = await import('firebase/firestore');
@@ -7930,16 +8149,16 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                   <StatCard 
                     label="DISPONIBILIDAD TOTAL" 
-                    value={`${properties.filter(p => (!activeClientId || activeClientId === 'all' || p.clientId === activeClientId) && ['Producido', 'Reservado', 'Vendido'].includes(p.status)).length}/${properties.filter(p => !activeClientId || activeClientId === 'all' || p.clientId === activeClientId).length}`} 
+                    value={`${properties.filter(p => !p.isDecommissioned && (!activeClientId || activeClientId === 'all' || p.clientId === activeClientId) && ['Producido', 'Reservado', 'Vendido'].includes(p.status)).length}/${properties.filter(p => !p.isDecommissioned && (!activeClientId || activeClientId === 'all' || p.clientId === activeClientId)).length}`} 
                     detail="Unidades con Producción Completa" 
-                    progress={(properties.filter(p => (!activeClientId || activeClientId === 'all' || p.clientId === activeClientId) && ['Producido', 'Reservado', 'Vendido'].includes(p.status)).length / Math.max(1, properties.filter(p => !activeClientId || activeClientId === 'all' || p.clientId === activeClientId).length)) * 100} 
+                    progress={(properties.filter(p => !p.isDecommissioned && (!activeClientId || activeClientId === 'all' || p.clientId === activeClientId) && ['Producido', 'Reservado', 'Vendido'].includes(p.status)).length / Math.max(1, properties.filter(p => !p.isDecommissioned && (!activeClientId || activeClientId === 'all' || p.clientId === activeClientId)).length)) * 100} 
                     color="#2563EB" 
                   />
                   <StatCard 
                     label="PROCESO DE CARGA" 
-                    value={`${properties.filter(p => (!activeClientId || activeClientId === 'all' || p.clientId === activeClientId) && Object.values(p.checklist).every(v => v)).length}/${properties.filter(p => !activeClientId || activeClientId === 'all' || p.clientId === activeClientId).length}`} 
+                    value={`${properties.filter(p => !p.isDecommissioned && (!activeClientId || activeClientId === 'all' || p.clientId === activeClientId) && Object.values(p.checklist).every(v => v)).length}/${properties.filter(p => !p.isDecommissioned && (!activeClientId || activeClientId === 'all' || p.clientId === activeClientId)).length}`} 
                     detail="Listas para Comercialización" 
-                    progress={(properties.filter(p => (!activeClientId || activeClientId === 'all' || p.clientId === activeClientId) && Object.values(p.checklist).every(v => v)).length / Math.max(1, properties.filter(p => !activeClientId || activeClientId === 'all' || p.clientId === activeClientId).length)) * 100} 
+                    progress={(properties.filter(p => !p.isDecommissioned && (!activeClientId || activeClientId === 'all' || p.clientId === activeClientId) && Object.values(p.checklist).every(v => v)).length / Math.max(1, properties.filter(p => !p.isDecommissioned && (!activeClientId || activeClientId === 'all' || p.clientId === activeClientId)).length)) * 100} 
                     color="#10B981" 
                   />
                   
@@ -8022,7 +8241,7 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                         <h4 className="font-black text-sm text-emerald-900 uppercase">Propiedades Listas</h4>
                       </div>
                       <p className="text-4xl font-black text-emerald-600 italic tracking-tighter">
-                        {properties.filter(p => p.quarter === activeQuarter && (!activeClientId || activeClientId === 'all' || p.clientId === activeClientId) && ['Producido', 'Reservado', 'Vendido'].includes(p.status) && Object.values(p.checklist).every(v => v)).length}
+                        {properties.filter(p => !p.isDecommissioned && (!activeClientId || activeClientId === 'all' || p.clientId === activeClientId) && ['Producido', 'Reservado', 'Vendido'].includes(p.status) && Object.values(p.checklist).every(v => v)).length}
                       </p>
                       <p className="text-xs text-emerald-700 font-medium">Contenido producido y entregado al 100%.</p>
                     </div>
@@ -8032,7 +8251,7 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                         <h4 className="font-black text-sm text-amber-900 uppercase">Pendientes Críticos</h4>
                       </div>
                       <p className="text-4xl font-black text-amber-600 italic tracking-tighter">
-                        {properties.filter(p => p.quarter === activeQuarter && (!activeClientId || activeClientId === 'all' || p.clientId === activeClientId) && (!['Producido', 'Reservado', 'Vendido'].includes(p.status) || !Object.values(p.checklist).every(v => v))).length}
+                        {properties.filter(p => !p.isDecommissioned && (!activeClientId || activeClientId === 'all' || p.clientId === activeClientId) && (!['Producido', 'Reservado', 'Vendido'].includes(p.status) || !Object.values(p.checklist).every(v => v))).length}
                       </p>
                       <p className="text-xs text-amber-700 font-medium">Expedientes en Prelisting o con activos faltantes.</p>
                     </div>
@@ -8049,7 +8268,7 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
 
                   <div className="bg-white rounded-2xl border border-[#E2E8F0] table-shadow overflow-hidden overflow-x-auto">
                     <div className="px-6 py-4 border-b border-[#E2E8F0] bg-[#F8FAFC] flex justify-between items-center">
-                      <h4 className="font-bold text-xs uppercase text-[#64748B]">Estado de Propiedades ({activeQuarter})</h4>
+                      <h4 className="font-bold text-xs uppercase text-[#64748B]">Estado de Propiedades (Anual)</h4>
                       <div className="flex gap-2 items-center">
                          <span className="text-[10px] text-[#94A3B8]">Filtrar por Cliente:</span>
                          <select 
@@ -8073,7 +8292,7 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#F1F5F9]">
-                        {properties.filter(p => (!activeClientId || activeClientId === 'all' || p.clientId === activeClientId)).map((p) => {
+                        {properties.filter(p => !p.isDecommissioned && (!activeClientId || activeClientId === 'all' || p.clientId === activeClientId)).map((p) => {
                           const isProduced = ['Producido', 'Reservado', 'Vendido'].includes(p.status);
                           const totalChecklist = Object.values(p.checklist).length;
                           const completedChecklist = Object.values(p.checklist).filter(Boolean).length;
@@ -8316,17 +8535,14 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
             {(activeTab === 'tasks' || !!selectedTask) && (
               <div className={`space-y-10 pb-20 ${activeTab === 'tasks' ? '' : 'hidden'}`}>
                 <TaskModule 
-                  tasks={tasks.filter(t => isMatchCurrentClient(t.clientId))}
+                  tasks={tasks}
                   clients={clients}
                   minutes={minutes.filter(m => isMatchCurrentClient(m.clientId))}
-                  users={activeClientId === 'all' ? allUsers : allUsers.filter(u => 
-                    u.role === 'admin' || 
-                    clients.find(c => c.id === activeClientId)?.assignedUsers?.includes(u.id) ||
-                    u.assignedClientIds?.includes(activeClientId || '')
-                  )}
-                  activeClientId={activeClientId || ''}
+                  users={users.filter(u => u.role !== 'client')}
+                  activeClientId={(!activeClientId || activeClientId === 'all') ? (selectedClientObj?.id || '') : activeClientId}
                   activeQuarter={activeQuarter}
                   onUpdateTask={handleUpdateTask}
+                  onUpdateTasks={handleUpdateTasks}
                   onAddTask={handleAddTask}
                   onDeleteTask={handleDeleteTask}
                   onDeleteTasks={handleDeleteTasks}
@@ -9556,6 +9772,7 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                 client={selectedClientObj || undefined}
                 campaigns={(allCampaigns.length > 0 ? allCampaigns : campaigns).filter(c => isMatchCurrentClient(c.clientId))}
                 tasks={tasks.filter(t => isMatchCurrentClient(t.clientId))}
+                properties={properties.filter(p => isMatchCurrentClient(p.clientId))}
                 currentUser={currentUser}
                 activeQuarter={activeQuarter}
                 onUpdateNotification={(id, update) => {
@@ -9573,6 +9790,13 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                     setSelectedContent(content);
                   }
                 }}
+                onSelectProperty={(prop) => {
+                  if (prop.clientId && prop.clientId !== activeClientId && activeClientId !== 'all') {
+                    setActiveClientId(prop.clientId);
+                  }
+                  setSelectedProperty(prop);
+                }}
+                onResolvePropertyAlert={handleResolvePropertyAlert}
                 onToggleResolveComment={handleToggleResolveComment}
                 onAddCommentToContent={handleAddCommentToCard}
                 onResolveAllComments={handleResolveAllComments}

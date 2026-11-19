@@ -9,7 +9,7 @@ export interface ActivityDetail {
 
 export const logCalendarActivity = async (
   action: 'CREATE' | 'UPDATE' | 'DELETE' | 'STATUS_CHANGE' | 'VALIDATE' | 'ASSOCIATE_CONTENT' | 'ACTION_DONE',
-  entityType: 'content' | 'sprint' | 'week' | 'story' | 'campaign' | 'property',
+  entityType: 'content' | 'sprint' | 'week' | 'story' | 'campaign' | 'property' | 'user',
   targetId: string,
   targetName: string, // title of content or sprint name
   details: ActivityDetail,

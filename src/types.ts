@@ -97,13 +97,36 @@ export interface PropertyChecklist {
   foto?: boolean;
 }
 
+export interface PropertyMonthlyReport {
+  monthNumber: number;
+  monthLabel: string;
+  ready: boolean;
+  createdAt: string;
+  views?: number;
+  interactions?: number;
+  clicks?: number;
+  leads?: number;
+  notes?: string;
+  metricId?: string;
+}
+
+export interface PropertyChangeEvent {
+  id: string;
+  type: 'baja' | 'renovacion' | 'fuera_comercializacion' | 'reactivacion' | 'informe' | 'vendido' | 'reservado';
+  title: string;
+  description: string;
+  timestamp: string;
+  user: string;
+}
+
 export interface Property {
   id: string;
   name: string;
   category: PropertyCategory;
   status: PropertyStatus;
   loadingDate: string; // Fecha de Carga
-  exclusivityDays: number; // 30, 60, 90, 120
+  exclusivityDays: number; // Días totales de exclusividad
+  exclusivityEndDate?: string; // Fecha real exacta de cierre/vencimiento (YYYY-MM-DD)
   checklist: PropertyChecklist;
   marketingChecklist?: MarketingChecklist;
   checklistLinks?: Record<string, string>;
@@ -116,6 +139,17 @@ export interface Property {
   quarter: Quarter;
   publicLink?: string;
   imageUrl?: string;
+  isDecommissioned?: boolean;
+  decommissionedAt?: string;
+  decommissionReason?: string;
+  soldAt?: string;
+  saleNotes?: string;
+  reservedAt?: string;
+  negotiationNotes?: string;
+  monthlyReports?: PropertyMonthlyReport[];
+  changeHistory?: PropertyChangeEvent[];
+  market15DaysAlertResolvedStart?: string;
+  exclusivity15DaysAlertResolvedEnd?: string;
 }
 
 export interface CampaignPost {
@@ -373,7 +407,7 @@ export interface CustomRole {
   createdAt: string;
 }
 
-export type AppModule = 'admin' | 'calendar' | 'users' | 'editor' | 'diseno' | 'publicador' | 'cliente' | 'stats' | 'properties' | 'tasks' | 'filmmaker' | 'help' | 'finance' | 'landing' | 'brand' | 'community_manager' | 'seguimiento_organico' | 'cercania' | 'anuncios' | 'estadisticas_organico' | 'notifications' | 'pixel_guide' | 'prioridades' | 'chat_cliente';
+export type AppModule = 'admin' | 'calendar' | 'users' | 'editor' | 'diseno' | 'publicador' | 'cliente' | 'stats' | 'properties' | 'tasks' | 'filmmaker' | 'help' | 'finance' | 'landing' | 'brand' | 'community_manager' | 'seguimiento_organico' | 'cercania' | 'anuncios' | 'estadisticas_organico' | 'notifications' | 'pixel_guide' | 'prioridades' | 'chat_cliente' | 'agency-web';
 
 export interface ClientChatMessage {
   id: string;
@@ -615,6 +649,11 @@ export interface Task {
   description?: string;
   status: TaskStatus;
   assigneeIds: string[];
+  createdBy?: string;
+  createdByName?: string;
+  createdAtMs?: number;
+  sharedWithIds?: string[];
+  acceptedByIds?: string[];
   clientId: string;
   quarter: Quarter;
   createdAt: string;

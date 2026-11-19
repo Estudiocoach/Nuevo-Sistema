@@ -53,51 +53,18 @@ export const UserManagement: React.FC<UserManagementProps> = ({
   const [modalUserRole, setModalUserRole] = useState<UserRole>('editor');
   const [tempRoleModules, setTempRoleModules] = useState<AppModule[]>([]);
   const [isSaving, setIsSaving] = useState(false);
-
-  // Update modules when opening modal
-  React.useEffect(() => {
-    if (selectedRoleForPermissions) {
-        // Find in static role permissions first
-        let modules = rolePermissions[selectedRoleForPermissions] || [];
-        // If not found in static, check custom roles
-        if (modules.length === 0) {
-            const custom = customRoles.find(r => r.id === selectedRoleForPermissions);
-            if (custom) modules = custom.permissions;
-        }
-        setTempRoleModules(modules);
-    }
-  }, [selectedRoleForPermissions, rolePermissions, customRoles]);
-
-  React.useEffect(() => {
-    if (editingUser) {
-        const hasCustom = !!(editingUser.allowedModules && editingUser.allowedModules.length > 0);
-        setModalUserRole(editingUser.role);
-        setIsUsingDefaults(!hasCustom);
-        
-        let modules = rolePermissions[editingUser.role] || [];
-        if (modules.length === 0) {
-            const custom = customRoles.find(r => r.id === editingUser.role);
-            if (custom) modules = custom.permissions;
-        }
-        
-        setUserModalModules(hasCustom ? editingUser.allowedModules! : modules);
-    } else if (isAddingUser) {
-        setModalUserRole('editor');
-        setIsUsingDefaults(true);
-        setUserModalModules(rolePermissions['editor'] || []); 
-    }
-  }, [editingUser, isAddingUser, rolePermissions, customRoles]);
+  const [pendingAdminConfirm, setPendingAdminConfirm] = useState(false);
 
   const staticRoles: {id: UserRole, label: string, color: string}[] = [
-    { id: 'admin', label: 'Administrador', color: 'bg-red-50 text-red-600 border-red-100' },
     { id: 'editor', label: 'Editor', color: 'bg-blue-50 text-blue-600 border-blue-100' },
     { id: 'designer', label: 'Diseñador', color: 'bg-purple-50 text-purple-600 border-purple-100' },
     { id: 'cm', label: 'Community Manager', color: 'bg-amber-50 text-amber-600 border-amber-100' },
-    { id: 'client', label: 'Cliente', color: 'bg-emerald-50 text-emerald-600 border-emerald-100' },
     { id: 'filmmaker', label: 'Producción Video', color: 'bg-indigo-50 text-indigo-600 border-indigo-100' },
     { id: 'director', label: 'Director Creativo', color: 'bg-orange-50 text-orange-600 border-orange-100' },
     { id: 'asistente', label: 'Asistente', color: 'bg-teal-50 text-teal-600 border-teal-100' },
     { id: 'administrativo', label: 'Administrativo', color: 'bg-cyan-50 text-cyan-600 border-cyan-100' },
+    { id: 'client', label: 'Cliente', color: 'bg-emerald-50 text-emerald-600 border-emerald-100' },
+    { id: 'admin', label: 'Administrador', color: 'bg-red-50 text-red-600 border-red-100' },
   ];
 
   const roles = [
@@ -109,48 +76,142 @@ export const UserManagement: React.FC<UserManagementProps> = ({
     }))
   ];
 
+  const resolveValidRoleId = (rawRole?: string): UserRole => {
+    const cleaned = (rawRole || 'editor').trim();
+    if (!cleaned) return 'editor';
+    const staticMatch = staticRoles.find(r => r.id.toLowerCase() === cleaned.toLowerCase());
+    if (staticMatch) return staticMatch.id;
+    const customMatch = customRoles.find(r => r.id.toLowerCase() === cleaned.toLowerCase());
+    if (customMatch) return customMatch.id as UserRole;
+    return cleaned as UserRole;
+  };
+
+  const openEditUserModal = (userToEdit: User) => {
+    const resolvedRole = resolveValidRoleId(userToEdit.role);
+    const hasCustom = !!(userToEdit.allowedModules && userToEdit.allowedModules.length > 0);
+    let modules = rolePermissions[resolvedRole] || [];
+    if (modules.length === 0) {
+      const custom = customRoles.find(r => r.id === resolvedRole);
+      if (custom) modules = custom.permissions;
+    }
+    setModalUserRole(resolvedRole);
+    setIsUsingDefaults(!hasCustom);
+    setUserModalModules(hasCustom ? userToEdit.allowedModules! : modules);
+    setTempAvatar('');
+    setPendingAdminConfirm(false);
+    setEditingUser(userToEdit);
+  };
+
+  const openAddUserModal = () => {
+    setModalUserRole('editor');
+    setIsUsingDefaults(true);
+    setUserModalModules(rolePermissions['editor'] || []);
+    setTempAvatar('');
+    setPendingAdminConfirm(false);
+    setIsAddingUser(true);
+  };
+
+  // Update modules when opening role permissions modal
+  React.useEffect(() => {
+    if (selectedRoleForPermissions) {
+        let modules = rolePermissions[selectedRoleForPermissions] || [];
+        if (modules.length === 0) {
+            const custom = customRoles.find(r => r.id === selectedRoleForPermissions);
+            if (custom) modules = custom.permissions;
+        }
+        setTempRoleModules(modules);
+    }
+  }, [selectedRoleForPermissions, rolePermissions, customRoles]);
+
+  React.useEffect(() => {
+    if (editingUser) {
+        const resolvedRole = resolveValidRoleId(editingUser.role);
+        const hasCustom = !!(editingUser.allowedModules && editingUser.allowedModules.length > 0);
+        setModalUserRole(resolvedRole);
+        setIsUsingDefaults(!hasCustom);
+        setPendingAdminConfirm(false);
+        
+        let modules = rolePermissions[resolvedRole] || [];
+        if (modules.length === 0) {
+            const custom = customRoles.find(r => r.id === resolvedRole);
+            if (custom) modules = custom.permissions;
+        }
+        
+        setUserModalModules(hasCustom ? editingUser.allowedModules! : modules);
+    } else if (isAddingUser) {
+        setModalUserRole('editor');
+        setIsUsingDefaults(true);
+        setPendingAdminConfirm(false);
+        setUserModalModules(rolePermissions['editor'] || []); 
+    }
+  }, [editingUser?.id, isAddingUser]);
+
   const availableModules: {id: AppModule, label: string}[] = [
     { id: 'prioridades', label: 'Prioridades' },
-    { id: 'calendar', label: 'Calendario de Contenidos' },
     { id: 'tasks', label: 'To do List (Tareas)' },
-    { id: 'properties', label: 'Cartera Activa (Propiedades)' },
-    { id: 'anuncios', label: 'Meta Ads (Anuncios)' },
-    { id: 'seguimiento_organico', label: 'Seguimiento Orgánico' },
-    { id: 'estadisticas_organico', label: 'Estadísticas Orgánico' },
-    { id: 'community_manager', label: 'Community Manager' },
-    { id: 'editor', label: 'Edición de Video' },
+    { id: 'notifications', label: 'Notificaciones' },
+    { id: 'calendar', label: 'Calendario de Contenidos' },
     { id: 'filmmaker', label: 'Producciones (Filmmaker)' },
+    { id: 'editor', label: 'Edición de Video' },
     { id: 'diseno', label: 'Diseño Gráfico' },
     { id: 'publicador', label: 'Publicación' },
-    { id: 'cliente', label: 'Plan de MKT (Portal)' },
-    { id: 'chat_cliente', label: 'Chat Cliente / Interacciones' },
-    { id: 'cercania', label: 'Estrategia Cercanía' },
-    { id: 'landing', label: 'Landing Pages' },
-    { id: 'brand', label: 'ADN de Marca' },
-    { id: 'pixel_guide', label: 'Guía Pixel & Reseñas' },
-    { id: 'finance', label: 'Contable' },
-    { id: 'users', label: 'Equipo y Roles' },
-    { id: 'admin', label: 'Administración' },
     { id: 'stats', label: 'Reportes y Métricas' },
+    { id: 'community_manager', label: 'Sobre la audiencia (CM)' },
+    { id: 'estadisticas_organico', label: 'Estadísticas Orgánico' },
+    { id: 'cercania', label: 'Estrategia Cercanía' },
+    { id: 'seguimiento_organico', label: 'Seguimiento Orgánico' },
+    { id: 'landing', label: 'Landing Pages' },
+    { id: 'pixel_guide', label: 'Guía Pixel & Reseñas' },
+    { id: 'anuncios', label: 'Ads & Campañas (Meta Ads)' },
+    { id: 'chat_cliente', label: 'Chat del Cliente' },
+    { id: 'cliente', label: 'Plan de MKT (Portal)' },
+    { id: 'brand', label: 'ADN de Marca' },
+    { id: 'properties', label: 'Cartera Activa (Propiedades)' },
+    { id: 'admin', label: 'Administración' },
+    { id: 'finance', label: 'Contable' },
+    { id: 'agency-web', label: 'Web Agencia' },
+    { id: 'users', label: 'Equipo y Roles' },
     { id: 'help', label: 'Centro de Ayuda' },
   ];
 
   const handleCreateUser = async (form: any) => {
+    const normalizedEmail = (form.email || '').toLowerCase().trim();
+    const normalizedName = (form.name || '').trim();
+    const targetRole = resolveValidRoleId(form.role);
+
+    if (!normalizedEmail || !normalizedName) {
+      toast.error('Completa nombre y correo electrónico.');
+      return;
+    }
+
+    const duplicate = users.find(u => (u.email || '').toLowerCase().trim() === normalizedEmail);
+    if (duplicate) {
+      toast.error(`Ya existe un miembro con el email ${normalizedEmail} (${duplicate.name}). Edita ese perfil en lugar de crear uno duplicado.`);
+      return;
+    }
+
+    if (targetRole === 'admin' && !pendingAdminConfirm) {
+      toast.error('Confirma la casilla de seguridad para crear un usuario Administrador.');
+      return;
+    }
+
     try {
       setIsSaving(true);
       await onAddUser({
         id: Math.random().toString(36).substr(2, 9),
-        name: form.name,
-        email: form.email.toLowerCase(),
+        name: normalizedName,
+        email: normalizedEmail,
         password: form.password,
-        role: form.role,
+        role: targetRole,
         avatar: form.avatar || '',
         allowedModules: isUsingDefaults ? undefined : userModalModules
       });
       setIsAddingUser(false);
-    } catch (err) {
+      setPendingAdminConfirm(false);
+      setTempAvatar('');
+    } catch (err: any) {
       console.error(err);
-      toast.error('Error al crear usuario');
+      toast.error(err?.message || 'Error al crear usuario');
     } finally {
       setIsSaving(false);
     }
@@ -158,22 +219,46 @@ export const UserManagement: React.FC<UserManagementProps> = ({
 
   const handleUpdateUser = async (form: any) => {
     if (!editingUser) return;
+    const normalizedEmail = (form.email || editingUser.email || '').toLowerCase().trim();
+    const normalizedName = (form.name || '').trim();
+    const isPrimaryAdmin = (editingUser.email || '').toLowerCase().trim() === 'administracion@estudiocoach.com';
+    const targetRole = isPrimaryAdmin ? 'admin' : resolveValidRoleId(form.role);
+
+    if (!normalizedEmail || !normalizedName) {
+      toast.error('Nombre y correo electrónico son obligatorios.');
+      return;
+    }
+
+    const emailCollision = users.find(
+      u => u.id !== editingUser.id && (u.email || '').toLowerCase().trim() === normalizedEmail
+    );
+    if (emailCollision) {
+      toast.error(`Otro miembro (${emailCollision.name}) ya usa el email ${normalizedEmail}.`);
+      return;
+    }
+
+    if (targetRole === 'admin' && editingUser.role !== 'admin' && !pendingAdminConfirm) {
+      toast.error('Marca la casilla de confirmación para otorgar rol de Administrador.');
+      return;
+    }
+
     try {
       setIsSaving(true);
       await onUpdateUser({
         ...editingUser,
-        name: form.name,
-        email: form.email,
+        name: normalizedName,
+        email: normalizedEmail,
         password: form.password || editingUser.password,
-        role: form.role,
+        role: targetRole,
         avatar: form.avatar,
         allowedModules: isUsingDefaults ? undefined : userModalModules
       });
       setEditingUser(null);
+      setPendingAdminConfirm(false);
       setTempAvatar('');
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      toast.error('Error al actualizar usuario');
+      toast.error(err?.message || 'Error al actualizar usuario');
     } finally {
       setIsSaving(false);
     }
@@ -231,12 +316,8 @@ export const UserManagement: React.FC<UserManagementProps> = ({
 
     try {
       setIsUploading(true);
-      // Local preview
       const localUrl = URL.createObjectURL(file);
-      if (userId) {
-        const user = users.find(u => u.id === userId);
-        if (user) onUpdateUser({ ...user, avatar: localUrl });
-      } else {
+      if (!userId) {
         setTempAvatar(localUrl);
       }
 
@@ -244,7 +325,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
       
       if (userId) {
         const user = users.find(u => u.id === userId);
-        if (user) onUpdateUser({ ...user, avatar: url });
+        if (user) await onUpdateUser({ ...user, avatar: url });
       } else {
         setTempAvatar(url);
       }
@@ -409,7 +490,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
             </div>
           </div>
           <button 
-            onClick={() => setIsAddingUser(true)}
+            onClick={openAddUserModal}
             className="flex items-center gap-3 bg-[#0F172A] text-white px-8 py-5 rounded-[24px] font-black uppercase tracking-[0.1em] text-xs hover:scale-105 transition-all shadow-xl shadow-slate-900/10 active:scale-95"
           >
             <Plus size={18} /> Crear nuevo miembro
@@ -429,44 +510,47 @@ export const UserManagement: React.FC<UserManagementProps> = ({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {users.map(user => {
-              const userContents = calendarContents.filter(c => c.memberId === user.id);
-              const approvedCount = userContents.filter(c => ['Aprobado', 'Publicado', 'Hecho'].includes(c.status)).length;
-              const editingCount = userContents.filter(c => ['En Edición', 'Review', 'Revisar', 'Modificando'].includes(c.status)).length;
-              const pendingCount = userContents.filter(c => ['Pendiente', 'Crudo'].includes(c.status)).length;
+            {users
+              .filter(user => ['editor', 'designer', 'diseñador', 'director', 'director creativo', 'cm'].includes((user.role || '').toLowerCase()))
+              .map(user => {
+                const userContents = calendarContents.filter(c => c.memberId === user.id);
+                const approvedCount = userContents.filter(c => ['Aprobado', 'Publicado', 'Hecho'].includes(c.status)).length;
+                const editingCount = userContents.filter(c => ['En Edición', 'Review', 'Revisar', 'Modificando'].includes(c.status)).length;
+                const pendingCount = userContents.filter(c => ['Pendiente', 'Crudo'].includes(c.status)).length;
+                const roleLabel = roles.find(r => r.id === user.role)?.label || user.role;
 
-              return (
-                <div key={user.id} className="p-5 bg-[#F8FAFC] border border-[#F1F5F9] rounded-[28px] space-y-3 hover:border-blue-200 transition-all">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 shadow-xs flex items-center justify-center font-black text-slate-700 text-xs overflow-hidden uppercase">
-                      {user.avatar ? <img src={user.avatar} className="w-full h-full object-cover" /> : user.name[0]}
+                return (
+                  <div key={user.id} className="p-5 bg-[#F8FAFC] border border-[#F1F5F9] rounded-[28px] space-y-3 hover:border-blue-200 transition-all">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 shadow-xs flex items-center justify-center font-black text-slate-700 text-xs overflow-hidden uppercase">
+                        {user.avatar ? <img src={user.avatar} className="w-full h-full object-cover" /> : user.name[0]}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <h4 className="text-xs font-black text-[#0F172A] uppercase italic truncate">{user.name}</h4>
+                        <p className="text-[9px] font-bold text-slate-500 uppercase tracking-wider">{roleLabel}</p>
+                      </div>
+                      <span className="text-xs font-black text-blue-600 bg-white px-3 py-1.5 rounded-xl border border-blue-100 shadow-2xs">
+                        {userContents.length} {userContents.length === 1 ? 'pieza' : 'piezas'}
+                      </span>
                     </div>
-                    <div className="flex-1 min-w-0">
-                      <h4 className="text-xs font-black text-[#0F172A] uppercase italic truncate">{user.name}</h4>
-                      <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">{user.role}</p>
-                    </div>
-                    <span className="text-xs font-black text-blue-600 bg-white px-3 py-1.5 rounded-xl border border-blue-100 shadow-2xs">
-                      {userContents.length} {userContents.length === 1 ? 'pieza' : 'piezas'}
-                    </span>
-                  </div>
 
-                  <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-200/50 text-center">
-                    <div className="bg-emerald-50 p-2 rounded-xl border border-emerald-100">
-                      <p className="text-[8px] font-black text-emerald-600 uppercase italic">Aprobados</p>
-                      <p className="text-xs font-black text-emerald-700">{approvedCount}</p>
-                    </div>
-                    <div className="bg-amber-50 p-2 rounded-xl border border-amber-100">
-                      <p className="text-[8px] font-black text-amber-600 uppercase italic">En Proceso</p>
-                      <p className="text-xs font-black text-amber-700">{editingCount}</p>
-                    </div>
-                    <div className="bg-slate-100 p-2 rounded-xl border border-slate-200">
-                      <p className="text-[8px] font-black text-slate-500 uppercase italic">Pendientes</p>
-                      <p className="text-xs font-black text-slate-700">{pendingCount}</p>
+                    <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-200/50 text-center">
+                      <div className="bg-emerald-50 p-2 rounded-xl border border-emerald-100">
+                        <p className="text-[8px] font-black text-emerald-600 uppercase italic">Aprobados</p>
+                        <p className="text-xs font-black text-emerald-700">{approvedCount}</p>
+                      </div>
+                      <div className="bg-amber-50 p-2 rounded-xl border border-amber-100">
+                        <p className="text-[8px] font-black text-amber-600 uppercase italic">En Proceso</p>
+                        <p className="text-xs font-black text-amber-700">{editingCount}</p>
+                      </div>
+                      <div className="bg-slate-100 p-2 rounded-xl border border-slate-200">
+                        <p className="text-[8px] font-black text-slate-600 uppercase italic">Pendientes</p>
+                        <p className="text-xs font-black text-slate-800">{pendingCount}</p>
+                      </div>
                     </div>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })}
           </div>
         </div>
 
@@ -511,7 +595,10 @@ export const UserManagement: React.FC<UserManagementProps> = ({
               <tbody className="divide-y divide-[#F1F5F9]">
                 {users.filter(u => roleFilter === 'all' || u.role === roleFilter).map(user => {
                   const roleInfo = roles.find(r => r.id === user.role) || roles[1];
-                  const userModules = user.allowedModules || rolePermissions[user.role] || [];
+                  const rawModules = (user.allowedModules && user.allowedModules.length > 0)
+                    ? user.allowedModules
+                    : (rolePermissions[user.role]?.length ? rolePermissions[user.role] : customRoles.find(cr => cr.id === user.role)?.permissions || []);
+                  const userModules = rawModules.filter(m => availableModules.some(am => am.id === m));
                   return (
                     <tr key={user.id} className="hover:bg-slate-50/50 transition-colors group">
                       <td className="px-10 py-8">
@@ -533,12 +620,12 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                       <td className="px-10 py-8">
                         <div className="flex flex-wrap gap-1 max-w-[300px]">
                             {userModules.slice(0, 3).map(m => (
-                                <span key={m} className="px-2 py-0.5 bg-slate-100 text-[#64748B] text-[8px] font-black uppercase rounded-md border border-slate-200">
+                                <span key={m} className="px-2 py-0.5 bg-slate-100 text-[#0F172A] text-[8px] font-black uppercase rounded-md border border-slate-200">
                                     {availableModules.find(am => am.id === m)?.label || m}
                                 </span>
                             ))}
                             {userModules.length > 3 && (
-                                <span className="px-2 py-0.5 bg-slate-50 text-[#64748B] text-[8px] font-black uppercase rounded-md border border-slate-200">
+                                <span className="px-2 py-0.5 bg-slate-50 text-[#0F172A] text-[8px] font-black uppercase rounded-md border border-slate-200">
                                     +{userModules.length - 3}
                                 </span>
                             )}
@@ -547,7 +634,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                       <td className="px-10 py-8">
                         <div className="flex items-center justify-center gap-2">
                            <button 
-                            onClick={() => { setEditingUser(user); setTempAvatar(''); }}
+                            onClick={() => openEditUserModal(user)}
                             className="p-3 text-slate-400 hover:text-blue-600 hover:bg-white transition-all shadow-sm rounded-xl border border-transparent hover:border-slate-100"
                             title="Editar Perfil y Permisos"
                            >
@@ -595,7 +682,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                    </span>
                    <div className="flex gap-2">
                       <button 
-                        onClick={() => setEditingUser(user)}
+                        onClick={() => openEditUserModal(user)}
                         className="p-4 bg-slate-50 text-blue-600 rounded-2xl"
                       >
                         <Edit2 size={18} />
@@ -636,36 +723,40 @@ export const UserManagement: React.FC<UserManagementProps> = ({
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {roles.map(role => {
-                const modules = rolePermissions[role.id] || [];
+                const modules = (rolePermissions[role.id] && rolePermissions[role.id].length > 0)
+                  ? rolePermissions[role.id]
+                  : (customRoles.find(cr => cr.id === role.id)?.permissions || []);
                 return (
                     <button 
                         key={role.id}
                         onClick={() => setSelectedRoleForPermissions(role.id)}
-                        className="bg-white p-8 rounded-[40px] border border-[#E2E8F0] shadow-sm hover:shadow-xl transition-all text-left group"
+                        className="bg-white p-8 rounded-[40px] border border-[#E2E8F0] shadow-sm hover:shadow-xl transition-all text-left group cursor-pointer"
                     >
                         <div className="flex items-center justify-between mb-6">
                             <span className={`px-4 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-widest border shadow-sm ${role.color}`}>
                                 {role.label}
                             </span>
-                            <Settings className="text-slate-300 group-hover:text-blue-500 transition-colors" size={20} />
+                            <Settings className="text-slate-400 group-hover:text-blue-500 transition-colors" size={20} />
                         </div>
                         
                         <div className="space-y-2">
-                            <p className="text-[10px] font-bold text-[#64748B] uppercase tracking-widest mb-3">Módulos predeterminados:</p>
+                            <p className="text-[10px] font-black text-[#0F172A] uppercase tracking-widest mb-3">Módulos predeterminados:</p>
                             <div className="flex flex-wrap gap-2">
                                 {modules.length === 0 ? (
-                                    <p className="text-xs text-slate-400 italic">Ningún módulo asignado</p>
+                                    <p className="text-xs text-[#0F172A] italic font-bold">Ningún módulo asignado</p>
                                 ) : (
-                                    modules.map(module => (
-                                        <div key={module} className="px-3 py-1 bg-slate-50 border border-slate-100 rounded-lg text-[9px] font-bold text-slate-600 uppercase">
+                                    modules
+                                      .filter(module => availableModules.some(am => am.id === module))
+                                      .map(module => (
+                                        <div key={module} className="px-3 py-1 bg-slate-100 border border-slate-200 rounded-lg text-[9px] font-black text-[#0F172A] uppercase">
                                             {availableModules.find(am => am.id === module)?.label}
                                         </div>
-                                    ))
+                                      ))
                                 )}
                             </div>
                         </div>
                         
-                        <div className="mt-8 pt-6 border-t border-slate-50 flex items-center gap-2 text-blue-600 font-bold text-xs uppercase tracking-widest italic group-hover:translate-x-2 transition-transform">
+                        <div className="mt-8 pt-6 border-t border-slate-100 flex items-center gap-2 text-blue-600 font-black text-xs uppercase tracking-widest italic group-hover:translate-x-2 transition-transform">
                            Personalizar funciones <ChevronRight size={14} />
                         </div>
                     </button>
@@ -712,25 +803,25 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                   <h4 className="text-sm font-black text-[#0F172A] uppercase italic mb-4">{q}</h4>
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-2">
-                      <label className="block text-[10px] font-black text-[#64748B] uppercase tracking-widest">Fecha Inicio</label>
+                      <label className="block text-[10px] font-black text-[#0F172A] uppercase tracking-widest">Fecha Inicio</label>
                       <input 
                         name={`${q.toLowerCase()}_start`} 
                         type="date" 
                         required
                         defaultValue={quarterSettings[q]?.start}
                         onClick={(e) => (e.target as any).showPicker?.()}
-                        className="w-full bg-white border-2 border-slate-100 rounded-2xl px-4 py-3 outline-none font-bold text-sm focus:border-blue-200 transition-all cursor-pointer"
+                        className="w-full bg-white border-2 border-slate-200 rounded-2xl px-4 py-3 outline-none font-bold text-sm text-[#0F172A] [color-scheme:light] focus:border-blue-400 transition-all cursor-pointer"
                       />
                     </div>
                     <div className="space-y-2">
-                      <label className="block text-[10px] font-black text-[#64748B] uppercase tracking-widest">Fecha Fin</label>
+                      <label className="block text-[10px] font-black text-[#0F172A] uppercase tracking-widest">Fecha Fin</label>
                       <input 
                         name={`${q.toLowerCase()}_end`} 
                         type="date" 
                         required
                         defaultValue={quarterSettings[q]?.end}
                         onClick={(e) => (e.target as any).showPicker?.()}
-                        className="w-full bg-white border-2 border-slate-100 rounded-2xl px-4 py-3 outline-none font-bold text-sm focus:border-blue-200 transition-all cursor-pointer"
+                        className="w-full bg-white border-2 border-slate-200 rounded-2xl px-4 py-3 outline-none font-bold text-sm text-[#0F172A] [color-scheme:light] focus:border-blue-400 transition-all cursor-pointer"
                       />
                     </div>
                   </div>
@@ -756,37 +847,87 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                     animate={{ y: 0, opacity: 1 }}
                     exit={{ y: "100%", opacity: 0 }}
                     transition={{ type: "spring", damping: 25, stiffness: 200 }}
-                    className="bg-white md:rounded-[48px] shadow-2xl w-full h-full md:h-auto md:max-h-[90vh] md:max-w-2xl p-6 md:p-12 flex flex-col"
+                    className="bg-white md:rounded-[40px] shadow-2xl w-full h-full md:h-auto md:max-h-[90vh] md:max-w-2xl p-6 md:p-10 flex flex-col"
                     onClick={e => e.stopPropagation()}
                 >
-                    <div className="flex items-center justify-between mb-10 sticky top-0 bg-white z-10 pb-4 border-b md:border-none">
+                    <div className="flex items-center justify-between mb-5 sticky top-0 bg-white z-10 pb-4 border-b border-slate-100">
                         <div>
                             <h3 className="text-2xl md:text-3xl font-black text-[#0F172A] italic uppercase tracking-tighter">Funciones del Equipo</h3>
-                            <p className="text-[10px] font-black text-blue-600 uppercase tracking-widest mt-1">Configuración del Rol: {roles.find(r => r.id === selectedRoleForPermissions)?.label}</p>
+                            <p className="text-[11px] font-black text-blue-600 uppercase tracking-widest mt-1">
+                              Rol: {roles.find(r => r.id === selectedRoleForPermissions)?.label}
+                            </p>
                         </div>
-                        <button onClick={() => setSelectedRoleForPermissions(null)} className="p-4 bg-slate-100 text-[#0F172A] rounded-full">
-                            <X size={24} />
+                        <button onClick={() => setSelectedRoleForPermissions(null)} className="p-3 bg-slate-100 text-[#0F172A] hover:bg-slate-200 rounded-full cursor-pointer">
+                            <X size={22} />
                         </button>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-10 flex-1 overflow-y-auto custom-scrollbar pr-2">
+                    <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                        <span className="text-xs font-black text-[#0F172A] uppercase tracking-wider">
+                            {availableModules.filter(m => tempRoleModules.includes(m.id)).length} de {availableModules.length} módulos habilitados
+                        </span>
+                        <div className="flex items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() => setTempRoleModules(availableModules.map(m => m.id))}
+                                className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#0F172A] text-[10px] font-black uppercase tracking-wider cursor-pointer"
+                            >
+                                Todos Sí
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setTempRoleModules([])}
+                                className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#0F172A] text-[10px] font-black uppercase tracking-wider cursor-pointer"
+                            >
+                                Todos No
+                            </button>
+                        </div>
+                    </div>
+
+                    <div className="flex-1 overflow-y-auto custom-scrollbar border border-slate-200 rounded-2xl divide-y divide-slate-200 mb-6 bg-white">
                         {availableModules.map(module => {
                             const isSelected = tempRoleModules.includes(module.id);
                             return (
-                                <button 
+                                <div 
                                     key={module.id}
-                                    onClick={() => {
-                                        setTempRoleModules(prev => 
-                                            isSelected ? prev.filter(m => m !== module.id) : [...prev, module.id]
-                                        );
-                                    }}
-                                    className={`flex items-center justify-between p-6 rounded-[28px] border-2 transition-all ${isSelected ? 'bg-blue-50 border-blue-600 text-blue-700' : 'bg-slate-50 border-transparent hover:border-slate-200'}`}
+                                    className={`flex items-center justify-between gap-4 px-4 py-3 transition-colors ${isSelected ? 'bg-blue-50/40' : 'bg-white hover:bg-slate-50'}`}
                                 >
-                                    <span className="text-xs font-black uppercase italic tracking-tight">{module.label}</span>
-                                    <div className={`w-8 h-8 rounded-xl border-2 flex items-center justify-center transition-all ${isSelected ? 'bg-blue-600 border-blue-600 text-white shadow-lg shadow-blue-200' : 'border-slate-200'}`}>
-                                        {isSelected && <CheckCircle2 size={16} />}
+                                    <span className="text-xs font-black text-[#0F172A] uppercase tracking-wide">
+                                        {module.label}
+                                    </span>
+                                    <div className="inline-flex items-center rounded-xl border border-slate-300 bg-slate-100 p-0.5 shrink-0">
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                if (!isSelected) {
+                                                    setTempRoleModules(prev => [...prev, module.id]);
+                                                }
+                                            }}
+                                            className={`px-3.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                                                isSelected
+                                                    ? 'bg-emerald-600 text-white shadow-xs'
+                                                    : 'bg-transparent text-[#0F172A] hover:bg-white'
+                                            }`}
+                                        >
+                                            Sí
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                if (isSelected) {
+                                                    setTempRoleModules(prev => prev.filter(m => m !== module.id));
+                                                }
+                                            }}
+                                            className={`px-3.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                                                !isSelected
+                                                    ? 'bg-[#0F172A] text-white shadow-xs'
+                                                    : 'bg-transparent text-[#0F172A] hover:bg-white'
+                                            }`}
+                                        >
+                                            No
+                                        </button>
                                     </div>
-                                </button>
+                                </div>
                             );
                         })}
                     </div>
@@ -804,7 +945,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                                 setIsSaving(false);
                             }
                         }}
-                        className="w-full py-5 bg-[#0F172A] text-white rounded-[24px] font-black uppercase tracking-widest text-[10px] hover:bg-blue-600 transition-all shadow-xl shadow-slate-200 flex items-center justify-center gap-3 disabled:opacity-50"
+                        className="w-full py-4 bg-[#0F172A] text-white rounded-[20px] font-black uppercase tracking-widest text-xs hover:bg-blue-600 transition-all shadow-xl shadow-slate-200 flex items-center justify-center gap-3 disabled:opacity-50 cursor-pointer"
                     >
                         {isSaving && <Loader2 size={16} className="animate-spin text-white" />}
                         Consolidar Configuración
@@ -912,35 +1053,37 @@ export const UserManagement: React.FC<UserManagementProps> = ({
 
         {/* USER MODAL (New/Edit) */}
         {(editingUser || isAddingUser) && (
-          <div className="fixed inset-0 z-[140] flex items-center justify-center p-0 md:p-6 bg-[#0F172A]/90 backdrop-blur-xl" onClick={() => { setEditingUser(null); setIsAddingUser(false); setTempAvatar(''); }}>
+          <div className="fixed inset-0 z-[140] flex items-center justify-center p-0 md:p-6 bg-[#0F172A]/90 backdrop-blur-xl" onClick={() => { setEditingUser(null); setIsAddingUser(false); setTempAvatar(''); setPendingAdminConfirm(false); }}>
             <motion.div 
               initial={{ y: "100%", opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: "100%", opacity: 0 }}
               transition={{ type: "spring", damping: 25, stiffness: 200 }}
-              className="bg-white md:rounded-[48px] shadow-2xl w-full h-full md:h-auto md:max-h-[90vh] md:max-w-2xl p-6 md:p-12 flex flex-col overflow-hidden"
+              className="bg-white md:rounded-[40px] shadow-2xl w-full h-full md:h-auto md:max-h-[90vh] md:max-w-4xl p-6 md:p-10 flex flex-col overflow-hidden"
               onClick={e => e.stopPropagation()}
             >
-               <div className="flex items-center justify-between mb-10 sticky top-0 bg-white z-10 pb-4 border-b md:border-none">
+               <div className="flex items-center justify-between mb-6 sticky top-0 bg-white z-10 pb-4 border-b border-slate-100">
                  <div>
                     <h3 className="text-2xl md:text-3xl font-black text-[#0F172A] italic uppercase tracking-tighter">
                       {editingUser ? 'Gestión de Perfil' : 'Nuevo Integrante'}
                     </h3>
                     <p className="text-[10px] font-black text-blue-600 uppercase tracking-widest mt-1">Configuración Interna del Equipo</p>
                  </div>
-                 <button onClick={() => { setEditingUser(null); setIsAddingUser(false); setTempAvatar(''); }} className="p-4 bg-slate-100 text-[#0F172A] rounded-full">
-                    <X size={24} />
+                 <button onClick={() => { setEditingUser(null); setIsAddingUser(false); setTempAvatar(''); setPendingAdminConfirm(false); }} className="p-3 bg-slate-100 text-[#0F172A] hover:bg-slate-200 rounded-full cursor-pointer">
+                    <X size={22} />
                  </button>
                </div>
 
                <form 
+                key={editingUser?.id || 'new-user'}
+                autoComplete="off"
                 onSubmit={(e: any) => {
                   e.preventDefault();
                   const form = {
                     name: e.target.userName.value,
                     email: e.target.email.value,
                     password: e.target.password.value,
-                    role: e.target.role.value,
+                    role: modalUserRole,
                     avatar: e.target.avatar.value,
                     allowedModules: userModalModules
                   };
@@ -950,22 +1093,23 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                 className="flex-1 overflow-y-auto custom-scrollbar pr-1 pb-4"
                >
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                    <div className="space-y-6">
-                      <div className="space-y-3">
-                          <label className="block text-[10px] font-black text-[#64748B] uppercase tracking-widest px-1">Nombre y Apellidos</label>
-                          <input name="userName" className="w-full bg-[#F8FAFC] border-2 border-[#F1F5F9] rounded-2xl px-6 py-5 outline-none font-bold text-sm focus:border-blue-200 transition-all" defaultValue={editingUser?.name} required />
+                    <div className="space-y-5">
+                      <div className="space-y-2">
+                          <label className="block text-[10px] font-black text-[#0F172A] uppercase tracking-widest px-1">Nombre y Apellidos</label>
+                          <input name="userName" autoComplete="off" className="w-full bg-[#F8FAFC] border-2 border-slate-200 rounded-2xl px-5 py-4 outline-none font-bold text-sm text-[#0F172A] placeholder:text-slate-400 focus:border-blue-500 transition-all" defaultValue={editingUser?.name} required />
                       </div>
-                      <div className="space-y-3">
-                          <label className="block text-[10px] font-black text-[#64748B] uppercase tracking-widest px-1">Email Corporativo</label>
-                          <input name="email" type="email" className="w-full bg-[#F8FAFC] border-2 border-[#F1F5F9] rounded-2xl px-6 py-5 outline-none font-bold text-sm focus:border-blue-200 transition-all" defaultValue={editingUser?.email} required />
+                      <div className="space-y-2">
+                          <label className="block text-[10px] font-black text-[#0F172A] uppercase tracking-widest px-1">Email Corporativo</label>
+                          <input name="email" type="email" autoComplete="off" className="w-full bg-[#F8FAFC] border-2 border-slate-200 rounded-2xl px-5 py-4 outline-none font-bold text-sm text-[#0F172A] placeholder:text-slate-400 focus:border-blue-500 transition-all" defaultValue={editingUser?.email} required />
                       </div>
-                      <div className="space-y-3">
-                          <label className="block text-[10px] font-black text-[#64748B] uppercase tracking-widest px-1">Credencial de Acceso</label>
+                      <div className="space-y-2">
+                          <label className="block text-[10px] font-black text-[#0F172A] uppercase tracking-widest px-1">Credencial de Acceso</label>
                           <div className="relative">
                               <input 
                                   name="password" 
                                   type={showPassword ? "text" : "password"} 
-                                  className="w-full bg-[#F8FAFC] border-2 border-[#F1F5F9] rounded-2xl pl-6 pr-14 py-5 outline-none font-bold text-sm focus:border-blue-200 transition-all italic" 
+                                  autoComplete="new-password"
+                                  className="w-full bg-[#F8FAFC] border-2 border-slate-200 rounded-2xl pl-5 pr-14 py-4 outline-none font-bold text-sm text-[#0F172A] placeholder:text-slate-400 focus:border-blue-500 transition-all italic" 
                                   defaultValue={editingUser?.password} 
                                   placeholder={editingUser ? "Mantener actual" : "Asignar provisoria"} 
                                   required={!editingUser}
@@ -973,39 +1117,58 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                               <button 
                                   type="button"
                                   onClick={() => setShowPassword(!showPassword)}
-                                  className="absolute right-4 top-1/2 -translate-y-1/2 p-3 text-slate-400 hover:text-blue-600 transition-colors"
+                                  className="absolute right-4 top-1/2 -translate-y-1/2 p-2.5 text-[#0F172A] hover:text-blue-600 transition-colors cursor-pointer"
                               >
-                                  {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
+                                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                               </button>
                           </div>
                       </div>
-                      <div className="space-y-3">
-                          <label className="block text-[10px] font-black text-[#64748B] uppercase tracking-widest px-1">Responsabilidad / Rol</label>
+                      <div className="space-y-2">
+                          <label className="block text-[10px] font-black text-[#0F172A] uppercase tracking-widest px-1">Responsabilidad / Rol</label>
                           <select 
                               name="role" 
-                              className="w-full bg-[#F8FAFC] border-2 border-[#F1F5F9] rounded-2xl px-6 py-5 outline-none font-black text-xs uppercase tracking-widest appearance-none" 
+                              disabled={(editingUser?.email || '').toLowerCase().trim() === 'administracion@estudiocoach.com'}
+                              className="w-full bg-[#F8FAFC] border-2 border-slate-200 rounded-2xl px-5 py-4 outline-none font-black text-xs text-[#0F172A] uppercase tracking-widest focus:border-blue-500 cursor-pointer disabled:opacity-60" 
                               value={modalUserRole}
                               onChange={(e) => {
-                                  const newRole = e.target.value as UserRole;
+                                  const newRole = resolveValidRoleId(e.target.value);
                                   setModalUserRole(newRole);
+                                  if (newRole !== 'admin') setPendingAdminConfirm(false);
                                   if (isUsingDefaults) {
-                                      setUserModalModules(rolePermissions[newRole] || []);
+                                      const defaults = rolePermissions[newRole] || customRoles.find(cr => cr.id === newRole)?.permissions || [];
+                                      setUserModalModules(defaults);
                                   }
                               }}
                           >
-                          {roles.map(r => <option key={r.id} value={r.id}>{r.label}</option>)}
+                            {!roles.some(r => r.id === modalUserRole) && (
+                              <option value={modalUserRole} className="bg-white text-[#0F172A]">{modalUserRole}</option>
+                            )}
+                            {roles.map(r => <option key={r.id} value={r.id} className="bg-white text-[#0F172A]">{r.label}</option>)}
                           </select>
+                          {modalUserRole === 'admin' && (!editingUser || editingUser.role !== 'admin') && (
+                            <label className="mt-2 flex items-start gap-2.5 p-3 rounded-xl bg-red-50 border border-red-200 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={pendingAdminConfirm}
+                                onChange={(e) => setPendingAdminConfirm(e.target.checked)}
+                                className="mt-0.5 rounded border-red-300 text-red-600 focus:ring-red-500"
+                              />
+                              <span className="text-[11px] font-bold text-red-700 leading-snug">
+                                Confirmar que deseas otorgar permisos totales de <strong>Administrador</strong> a este usuario.
+                              </span>
+                            </label>
+                          )}
                       </div>
-                      <div className="space-y-4">
-                          <label className="block text-[10px] font-black text-[#64748B] uppercase tracking-widest px-1">Imagen de Perfil</label>
+                      <div className="space-y-3">
+                          <label className="block text-[10px] font-black text-[#0F172A] uppercase tracking-widest px-1">Imagen de Perfil</label>
                           <div className="flex items-center gap-6">
-                              <div className="w-24 h-24 rounded-[32px] bg-slate-50 border-2 border-dashed border-slate-200 flex items-center justify-center overflow-hidden relative group/avt shadow-sm">
+                              <div className="w-24 h-24 rounded-[28px] bg-slate-50 border-2 border-dashed border-slate-200 flex items-center justify-center overflow-hidden relative group/avt shadow-sm">
                                   {isUploading ? (
                                     <Loader2 size={32} className="text-blue-600 animate-spin" />
                                   ) : (tempAvatar || editingUser?.avatar) ? (
                                       <img src={tempAvatar || editingUser?.avatar} className="w-full h-full object-cover" />
                                   ) : (
-                                      <Camera size={32} strokeWidth={1} className="text-slate-300" />
+                                      <Camera size={32} strokeWidth={1} className="text-slate-400" />
                                   )}
                                   <label className="absolute inset-0 bg-blue-600/10 opacity-0 group-hover/avt:opacity-100 transition-all flex items-center justify-center cursor-pointer">
                                       <Plus size={24} className="text-blue-600" />
@@ -1027,62 +1190,91 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                                   </label>
                               </div>
                               <div className="flex-1">
-                                <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest leading-relaxed">Retrato profesional recomendado para la identidad de equipo. Ratio 1:1.</p>
+                                <p className="text-[10px] font-bold text-[#0F172A] uppercase tracking-wider leading-relaxed">Retrato profesional recomendado para la identidad de equipo. Ratio 1:1.</p>
                               </div>
                               <input name="avatar" type="hidden" value={tempAvatar || editingUser?.avatar || ''} />
                           </div>
                       </div>
                     </div>
 
-                    <div className="space-y-6">
-                      <div className="flex items-center justify-between px-1">
-                        <label className="block text-[10px] font-black text-blue-600 uppercase tracking-widest italic">Personalización de Acceso</label>
+                    <div className="space-y-4 flex flex-col">
+                      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                        <div>
+                          <label className="block text-[10px] font-black text-[#0F172A] uppercase tracking-widest italic">Módulos Asignados al Usuario</label>
+                          <p className="text-[10px] font-bold text-blue-600 uppercase tracking-wider mt-0.5">
+                            {availableModules.filter(m => userModalModules.includes(m.id)).length} de {availableModules.length} activos
+                          </p>
+                        </div>
                         <button 
                           type="button"
                           onClick={() => {
                             const newDefaults = !isUsingDefaults;
                             setIsUsingDefaults(newDefaults);
                             if (newDefaults) {
-                                // Revert to role defaults
-                                setUserModalModules(rolePermissions[modalUserRole] || []);
+                                const defaults = rolePermissions[modalUserRole] || customRoles.find(cr => cr.id === modalUserRole)?.permissions || [];
+                                setUserModalModules(defaults);
                             }
                           }}
-                          className={`text-[9px] font-black uppercase tracking-tighter px-3 py-1 rounded-lg border transition-all ${isUsingDefaults ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-400 border-slate-200'}`}
+                          className={`text-[9px] font-black uppercase tracking-wider px-3 py-1.5 rounded-lg border transition-all cursor-pointer ${isUsingDefaults ? 'bg-blue-600 text-white border-blue-600' : 'bg-[#0F172A] text-white border-[#0F172A]'}`}
                         >
-                          {isUsingDefaults ? 'Siguiendo Predeterminados' : 'Personalizado'}
+                          {isUsingDefaults ? 'Siguiendo Rol (Clic p/ Personalizar)' : 'Personalizado (Restaurar Rol)'}
                         </button>
                       </div>
                       
-                      <div className={`grid grid-cols-1 gap-2 max-h-[450px] overflow-y-auto pr-2 custom-scrollbar transition-opacity ${isUsingDefaults ? 'opacity-50 pointer-events-none' : 'opacity-100'}`}>
+                      <div className="flex-1 max-h-[420px] overflow-y-auto custom-scrollbar border border-slate-200 rounded-2xl divide-y divide-slate-200 bg-white">
                           {availableModules.map(module => {
                               const isSelected = userModalModules.includes(module.id);
                               return (
-                                  <button 
+                                  <div 
                                       key={module.id}
-                                      type="button"
-                                      disabled={isUsingDefaults}
-                                      onClick={() => {
-                                          setUserModalModules(prev => 
-                                              isSelected ? prev.filter(m => m !== module.id) : [...prev, module.id]
-                                          );
-                                      }}
-                                      className={`w-full flex items-center justify-between p-5 rounded-2xl border-2 transition-all ${isSelected ? 'bg-blue-50 border-blue-600' : 'bg-slate-50 border-transparent hover:border-slate-100'}`}
+                                      className={`flex items-center justify-between gap-3 px-4 py-2.5 transition-colors ${isSelected ? 'bg-blue-50/40' : 'bg-white hover:bg-slate-50'}`}
                                   >
-                                      <span className={`text-[10px] font-black uppercase tracking-widest ${isSelected ? 'text-blue-700' : 'text-slate-500'}`}>
+                                      <span className="text-[11px] font-black uppercase tracking-wide text-[#0F172A]">
                                           {module.label}
                                       </span>
-                                      <div className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-all ${isSelected ? 'bg-blue-600 border-blue-600 text-white shadow-lg shadow-blue-200' : 'border-slate-200'}`}>
-                                          {isSelected && <CheckCircle2 size={12} />}
+                                      <div className="inline-flex items-center rounded-xl border border-slate-300 bg-slate-100 p-0.5 shrink-0">
+                                          <button
+                                              type="button"
+                                              onClick={() => {
+                                                  setIsUsingDefaults(false);
+                                                  if (!isSelected) {
+                                                      setUserModalModules(prev => [...prev, module.id]);
+                                                  }
+                                              }}
+                                              className={`px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                                                  isSelected
+                                                      ? 'bg-emerald-600 text-white shadow-xs'
+                                                      : 'bg-transparent text-[#0F172A] hover:bg-white'
+                                              }`}
+                                          >
+                                              Sí
+                                          </button>
+                                          <button
+                                              type="button"
+                                              onClick={() => {
+                                                  setIsUsingDefaults(false);
+                                                  if (isSelected) {
+                                                      setUserModalModules(prev => prev.filter(m => m !== module.id));
+                                                  }
+                                              }}
+                                              className={`px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                                                  !isSelected
+                                                      ? 'bg-[#0F172A] text-white shadow-xs'
+                                                      : 'bg-transparent text-[#0F172A] hover:bg-white'
+                                              }`}
+                                          >
+                                              No
+                                          </button>
                                       </div>
-                                  </button>
+                                  </div>
                               );
                           })}
                       </div>
-                      <div className="pt-6">
+                      <div className="pt-2">
                            <button 
                              type="submit" 
                              disabled={isSaving}
-                             className="w-full py-5 bg-[#0F172A] text-white rounded-[24px] font-black uppercase tracking-widest text-[10px] shadow-xl shadow-slate-200 hover:bg-blue-600 transition-all active:scale-95 flex items-center justify-center gap-3 disabled:opacity-50"
+                             className="w-full py-4 bg-[#0F172A] text-white rounded-[20px] font-black uppercase tracking-widest text-xs shadow-xl shadow-slate-200 hover:bg-blue-600 transition-all active:scale-95 flex items-center justify-center gap-3 disabled:opacity-50 cursor-pointer"
                            >
                                {isSaving && <Loader2 size={16} className="animate-spin text-white" />}
                                {editingUser ? 'Actualizar Credencial de Miembro' : 'Vincular Invitado al Equipo'}

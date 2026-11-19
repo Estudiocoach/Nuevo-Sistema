@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Home, Clock, ClipboardCheck, Activity, MessageSquare, Plus, Trash2, Calendar, AlertCircle, FileText, TrendingUp, Save, CheckCircle2, ChevronRight, ChevronLeft, ChevronDown, ChevronUp, Search, ExternalLink, X as XIcon, Loader2, Edit2, ClipboardList, Folder, Info, Users, Download, Check, Star } from 'lucide-react';
+import { Home, Clock, ClipboardCheck, Activity, MessageSquare, Plus, Trash2, Calendar, AlertCircle, FileText, TrendingUp, Save, CheckCircle2, ChevronRight, ChevronLeft, ChevronDown, ChevronUp, Search, ExternalLink, X as XIcon, Loader2, Edit2, ClipboardList, Folder, Info, Users, Download, Check, Star, History, RefreshCw, Archive, DollarSign, Handshake } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { addLogoToPDF } from '../lib/pdfUtils';
-import { Property, PropertyStatus, PropertyCategory, PropertyMetric, PropertyLog, CalendarContent, Platform, DocumentRef, MarketingChecklist, User, PropertyChecklist, Contact, ContentFormat } from '../types';
+import { Property, PropertyStatus, PropertyCategory, PropertyMetric, PropertyLog, PropertyMonthlyReport, PropertyChangeEvent, CalendarContent, Platform, DocumentRef, MarketingChecklist, User, PropertyChecklist, Contact, ContentFormat } from '../types';
 import { googleCalendarService, GoogleCalendarEvent } from '../services/googleCalendarService';
 import { toast } from 'sonner';
 
@@ -23,21 +23,135 @@ export const RECIPE_BY_CATEGORY: Record<PropertyCategory, (keyof PropertyCheckli
   'Tipo C': ['historia', 'videoHorizontal', 'expedienteDrive']
 };
 
+const parsePropertyDate = (dateStr?: string): Date => {
+  if (dateStr) {
+    const m = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) {
+      const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+      d.setHours(0, 0, 0, 0);
+      return d;
+    }
+    const parsed = new Date(dateStr);
+    if (!isNaN(parsed.getTime())) {
+      parsed.setHours(0, 0, 0, 0);
+      return parsed;
+    }
+  }
+  const fallback = new Date();
+  fallback.setHours(0, 0, 0, 0);
+  return fallback;
+};
+
+const formatLocalDate = (d: Date = new Date()): string => {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+};
+
+const getExactCalendarDaysDiff = (from: Date, to: Date): number => {
+  const utcFrom = Date.UTC(from.getFullYear(), from.getMonth(), from.getDate());
+  const utcTo = Date.UTC(to.getFullYear(), to.getMonth(), to.getDate());
+  return Math.round((utcTo - utcFrom) / (1000 * 60 * 60 * 24));
+};
+
+const getExclusivityClosingDate = (
+  p: Pick<Property, 'loadingDate' | 'exclusivityDays' | 'exclusivityEndDate'>
+): Date => {
+  if (p.exclusivityEndDate) {
+    return parsePropertyDate(p.exclusivityEndDate);
+  }
+  const start = parsePropertyDate(p.loadingDate);
+  const closing = new Date(start.getFullYear(), start.getMonth(), start.getDate() + (p.exclusivityDays || 0));
+  closing.setHours(0, 0, 0, 0);
+  return closing;
+};
+
 export const getEffectivePropertyStatus = (p: Property): PropertyStatus => {
   if (p.status === 'Fuera de comercialización') return p.status;
-  
-  const loadingDate = new Date(p.loadingDate);
-  const closingDate = new Date(loadingDate);
-  closingDate.setDate(loadingDate.getDate() + p.exclusivityDays);
+
+  const closingDate = getExclusivityClosingDate(p);
   const today = new Date();
-  const diffTime = closingDate.getTime() - today.getTime();
-  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-  
+  today.setHours(0, 0, 0, 0);
+  const diffDays = getExactCalendarDaysDiff(today, closingDate);
+
   if (diffDays <= 0 && p.status !== 'Vendido' && p.status !== 'Reservado') {
     return 'Fuera de comercialización';
   }
-  
+
   return p.status;
+};
+
+// Estilo de contador idéntico al de "Prioridades"
+const getExclusivityCountdown = (
+  p: Pick<Property, 'loadingDate' | 'exclusivityDays' | 'exclusivityEndDate'>
+) => {
+  const closing = getExclusivityClosingDate(p);
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  const diffDays = getExactCalendarDaysDiff(today, closing);
+  const closingStr = `${String(closing.getDate()).padStart(2, '0')}/${String(closing.getMonth() + 1).padStart(2, '0')}/${closing.getFullYear()}`;
+
+  if (diffDays < 0) {
+    return {
+      diffDays,
+      label: `${diffDays}d`,
+      tooltip: `Vencido hace ${Math.abs(diffDays)} día(s) (${closingStr})`,
+      colorClass: 'bg-red-100 text-red-700 border border-red-300 font-black',
+    };
+  }
+  if (diffDays === 0) {
+    return {
+      diffDays,
+      label: '0d',
+      tooltip: `Vence hoy (${closingStr})`,
+      colorClass: 'bg-orange-100 text-orange-700 border border-orange-300 font-black',
+    };
+  }
+  if (diffDays <= 15) {
+    return {
+      diffDays,
+      label: `${diffDays}d`,
+      tooltip: `Faltan ${diffDays} día(s) (${closingStr})`,
+      colorClass: 'bg-amber-100 text-amber-800 border border-amber-300 font-black',
+    };
+  }
+  return {
+    diffDays,
+    label: `${diffDays}d`,
+    tooltip: `Faltan ${diffDays} días (${closingStr})`,
+    colorClass: 'bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold',
+  };
+};
+
+// Calcula los meses de exclusividad a partir de los días (ej: 90 días -> 3 meses)
+const getExclusivityMonthlySlots = (p: Property) => {
+  const totalMonths = Math.max(1, Math.round((p.exclusivityDays || 30) / 30));
+  const start = parsePropertyDate(p.loadingDate);
+
+  return Array.from({ length: totalMonths }, (_, i) => {
+    const monthNumber = i + 1;
+    const monthDate = new Date(start.getFullYear(), start.getMonth() + i, 1);
+    const monthLabel = monthDate.toLocaleString('es-ES', { month: 'long', year: 'numeric' });
+    const shortMonth = monthDate.toLocaleString('es-ES', { month: 'short' }).replace('.', '').toUpperCase();
+
+    const savedReport = (p.monthlyReports || []).find((r) => r.monthNumber === monthNumber && r.ready);
+    const checklistReady =
+      (monthNumber === 1 && !!p.marketingChecklist?.reporteMensual1) ||
+      (monthNumber === 2 && !!p.marketingChecklist?.reporteMensual2) ||
+      (monthNumber === 3 && !!p.marketingChecklist?.reporteMensual3);
+    const metricReady = (p.metrics || []).some((m) => m.month?.toLowerCase() === monthLabel.toLowerCase());
+
+    return {
+      monthNumber,
+      monthLabel,
+      shortMonth,
+      ready: Boolean(savedReport || checklistReady || metricReady),
+      savedReport,
+    };
+  });
 };
 
 interface PropertyModuleProps {
@@ -78,6 +192,34 @@ export const PropertyModule: React.FC<PropertyModuleProps> = ({
   const [isNewPropertyModalOpen, setIsNewPropertyModalOpen] = useState(false);
   const [isExportingPortfolio, setIsExportingPortfolio] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [activeListTab, setActiveListTab] = useState<'active' | 'negotiation' | 'closed' | 'decommissioned'>('active');
+
+  // Marcar propiedad como reservada (En Negociación)
+  const [reservedTarget, setReservedTarget] = useState<Property | null>(null);
+  const [negotiationNotes, setNegotiationNotes] = useState('');
+
+  // Marcar propiedad como vendida (Operación Cerrada)
+  const [soldTarget, setSoldTarget] = useState<Property | null>(null);
+  const [saleNotes, setSaleNotes] = useState('');
+
+  // Baja de propiedad con motivo
+  const [decommissionTarget, setDecommissionTarget] = useState<Property | null>(null);
+  const [decommissionReason, setDecommissionReason] = useState('');
+
+  // Modal de Informe Mensual por mes de exclusividad
+  const [monthlyReportTarget, setMonthlyReportTarget] = useState<{
+    property: Property;
+    monthNumber: number;
+    monthLabel: string;
+  } | null>(null);
+  const [mrViews, setMrViews] = useState(0);
+  const [mrInteractions, setMrInteractions] = useState(0);
+  const [mrClicks, setMrClicks] = useState(0);
+  const [mrLeads, setMrLeads] = useState(0);
+  const [mrNotes, setMrNotes] = useState('');
+
+  // Modal de Historial de Cambios de una propiedad
+  const [historyPropertyId, setHistoryPropertyId] = useState<string | null>(null);
 
   const exportPortfolioReport = async () => {
     setIsExportingPortfolio(true);
@@ -111,7 +253,7 @@ export const PropertyModule: React.FC<PropertyModuleProps> = ({
         ['Propiedades Activas', activeCount.toString()],
         ['Total Interacciones', totalInteractions.toLocaleString()],
         ['Total Leads Generados', totalLeads.toString()],
-        ['Alcance Total (Vistas)', properties.reduce((acc, p) => acc + getPropertyTotal(p, 'views'), 0).toLocaleString()]
+        ['Alcance Total (Vistas)', activePortfolioProperties.reduce((acc, p) => acc + getPropertyTotal(p, 'views'), 0).toLocaleString()]
       ];
 
       autoTable(doc, {
@@ -130,7 +272,7 @@ export const PropertyModule: React.FC<PropertyModuleProps> = ({
       doc.setFont('helvetica', 'bold');
       doc.text('DESGLOSE POR PROPIEDAD', 20, currentY);
 
-      const perfData = properties.map(p => [
+      const perfData = activePortfolioProperties.map(p => [
         p.name,
         p.category,
         getEffectivePropertyStatus(p),
@@ -164,7 +306,7 @@ export const PropertyModule: React.FC<PropertyModuleProps> = ({
         doc.setFont('helvetica', 'bold');
         doc.text('CLIENTES E INTERESADOS ACTIVOS', 20, currentY);
 
-        const activeContacts = contacts.filter(c => properties.some(p => p.name === c.property));
+        const activeContacts = contacts.filter(c => activePortfolioProperties.some(p => p.name === c.property));
         
         autoTable(doc, {
           startY: currentY + 5,
@@ -238,16 +380,308 @@ export const PropertyModule: React.FC<PropertyModuleProps> = ({
     return () => window.removeEventListener('popstate', handlePopState);
   }, [selectedPropertyId, isNewPropertyModalOpen]);
 
-  // Global Dashboard: "Dashboard de Propiedades"
+  // Global Dashboard: "Dashboard de Propiedades" (Anual)
+  const activePortfolioProperties = properties.filter(
+    (p) =>
+      !p.isDecommissioned &&
+      getEffectivePropertyStatus(p) !== 'Vendido' &&
+      getEffectivePropertyStatus(p) !== 'Reservado'
+  );
+  const negotiationProperties = properties.filter(
+    (p) => !p.isDecommissioned && getEffectivePropertyStatus(p) === 'Reservado'
+  );
+  const closedOperationsProperties = properties.filter(
+    (p) => !p.isDecommissioned && getEffectivePropertyStatus(p) === 'Vendido'
+  );
+  const decommissionedProperties = properties.filter((p) => !!p.isDecommissioned);
+
   const getPropertyTotal = (p: Property, field: 'interactions' | 'leads' | 'clicks' | 'views' | 'shares' | 'saves') => {
     const platformSpecific = p.metrics.filter(m => m.platform && m.platform !== 'General');
     const source = platformSpecific.length > 0 ? platformSpecific : p.metrics.filter(m => m.platform === 'General' || !m.platform);
     return source.reduce((acc, m) => acc + ((m[field] ?? 0) as number), 0);
   };
 
-  const totalInteractions = properties.reduce((acc, p) => acc + getPropertyTotal(p, 'interactions'), 0);
+  const totalInteractions = activePortfolioProperties.reduce((acc, p) => acc + getPropertyTotal(p, 'interactions'), 0);
+  // Unificado: suma todos los leads generados en TODAS las etapas (activas, en negociación, cerradas y dadas de baja)
   const totalLeads = properties.reduce((acc, p) => acc + getPropertyTotal(p, 'leads'), 0);
-  const activeCount = properties.filter(p => getEffectivePropertyStatus(p) !== 'Vendido' && getEffectivePropertyStatus(p) !== 'Fuera de comercialización').length;
+  const activeCount = activePortfolioProperties.filter(p => getEffectivePropertyStatus(p) !== 'Fuera de comercialización').length;
+
+  const openMonthlyReportCreator = (p: Property, monthNumber: number, monthLabel: string) => {
+    const existingSaved = (p.monthlyReports || []).find((r) => r.monthNumber === monthNumber);
+    const matchingMetrics = (p.metrics || []).filter((m) => m.month?.toLowerCase() === monthLabel.toLowerCase());
+    const metricSum = (field: 'views' | 'interactions' | 'clicks' | 'leads') =>
+      matchingMetrics.reduce((acc, m) => acc + ((m[field] ?? 0) as number), 0);
+
+    setMrViews(existingSaved?.views ?? metricSum('views'));
+    setMrInteractions(existingSaved?.interactions ?? metricSum('interactions'));
+    setMrClicks(existingSaved?.clicks ?? metricSum('clicks'));
+    setMrLeads(existingSaved?.leads ?? metricSum('leads'));
+    setMrNotes(existingSaved?.notes || '');
+    setMonthlyReportTarget({ property: p, monthNumber, monthLabel });
+  };
+
+  const handleSaveMonthlyReport = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!monthlyReportTarget) return;
+    const { property: prop, monthNumber, monthLabel } = monthlyReportTarget;
+    const todayStr = new Date().toISOString().split('T')[0];
+
+    const newReport: PropertyMonthlyReport = {
+      monthNumber,
+      monthLabel,
+      ready: true,
+      createdAt: todayStr,
+      views: mrViews,
+      interactions: mrInteractions,
+      clicks: mrClicks,
+      leads: mrLeads,
+      notes: mrNotes.trim(),
+    };
+
+    const existingReports = prop.monthlyReports || [];
+    const nextReports = existingReports.some((r) => r.monthNumber === monthNumber)
+      ? existingReports.map((r) => (r.monthNumber === monthNumber ? newReport : r))
+      : [...existingReports, newReport];
+
+    const nextMktChecklist = {
+      ...(prop.marketingChecklist || {
+        colocarCartel: false,
+        produccionFotos: false,
+        publicarPortales: false,
+        marketplace: false,
+        pautaPublicitaria: false,
+        reportesQuincenales: false,
+        reporteMensual1: false,
+        reporteMensual2: false,
+        reporteMensual3: false,
+      }),
+      ...(monthNumber === 1 ? { reporteMensual1: true, featReporte1Date: todayStr } : {}),
+      ...(monthNumber === 2 ? { reporteMensual2: true, featReporte2Date: todayStr } : {}),
+      ...(monthNumber === 3 ? { reporteMensual3: true, featReporte3Date: todayStr } : {}),
+    };
+
+    // Sincronizar con métricas si no hay métrica cargada o actualizar General del mes
+    let nextMetrics = [...(prop.metrics || [])];
+    const hasMetricForMonth = nextMetrics.some((m) => m.month?.toLowerCase() === monthLabel.toLowerCase());
+    if (!hasMetricForMonth && (mrViews > 0 || mrInteractions > 0 || mrClicks > 0 || mrLeads > 0)) {
+      nextMetrics = [
+        {
+          id: Math.random().toString(36).substr(2, 9),
+          month: monthLabel,
+          platform: 'General',
+          views: mrViews,
+          interactions: mrInteractions,
+          clicks: mrClicks,
+          saves: 0,
+          shares: 0,
+          leads: mrLeads,
+        },
+        ...nextMetrics,
+      ];
+    }
+
+    const changeEvent: PropertyChangeEvent = {
+      id: Math.random().toString(36).substr(2, 9),
+      type: 'informe',
+      title: `Informe Mensual ${monthNumber} listo`,
+      description: `Se generó el informe correspondiente a ${monthLabel} (Leads: ${mrLeads}, Interacciones: ${mrInteractions}, Vistas: ${mrViews}).`,
+      timestamp: new Date().toISOString(),
+      user: currentUser?.name || 'Admin',
+    };
+
+    onUpdateProperty({
+      ...prop,
+      monthlyReports: nextReports,
+      marketingChecklist: nextMktChecklist,
+      metrics: nextMetrics,
+      lastUpdated: todayStr,
+      changeHistory: [changeEvent, ...(prop.changeHistory || [])],
+      logs: [
+        {
+          id: Math.random().toString(36).substr(2, 9),
+          text: `Informe Mensual ${monthNumber} (${monthLabel}) marcado como listo.`,
+          timestamp: new Date().toISOString(),
+          user: currentUser?.name || 'Admin',
+          type: 'action',
+        },
+        ...(prop.logs || []),
+      ],
+    });
+
+    toast.success(`Informe del Mes ${monthNumber} guardado como listo`);
+    setMonthlyReportTarget(null);
+  };
+
+  const handleConfirmDecommission = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!decommissionTarget) return;
+    const reason = decommissionReason.trim();
+    if (!reason) {
+      toast.error('Por favor indica el motivo de la baja.');
+      return;
+    }
+    const todayStr = new Date().toISOString().split('T')[0];
+    const changeEvent: PropertyChangeEvent = {
+      id: Math.random().toString(36).substr(2, 9),
+      type: 'baja',
+      title: 'Propiedad dada de baja',
+      description: `Motivo: ${reason}`,
+      timestamp: new Date().toISOString(),
+      user: currentUser?.name || 'Admin',
+    };
+
+    onUpdateProperty({
+      ...decommissionTarget,
+      isDecommissioned: true,
+      decommissionedAt: todayStr,
+      decommissionReason: reason,
+      status: 'Fuera de comercialización',
+      lastUpdated: todayStr,
+      changeHistory: [changeEvent, ...(decommissionTarget.changeHistory || [])],
+      logs: [
+        {
+          id: Math.random().toString(36).substr(2, 9),
+          text: `Propiedad dada de baja: ${reason}`,
+          timestamp: new Date().toISOString(),
+          user: currentUser?.name || 'Admin',
+          type: 'action',
+        },
+        ...(decommissionTarget.logs || []),
+      ],
+    });
+
+    toast.success('Propiedad enviada a "Propiedades Dadas de Baja"');
+    setDecommissionTarget(null);
+    setDecommissionReason('');
+    if (selectedPropertyId === decommissionTarget.id) {
+      setSelectedPropertyId(null);
+    }
+  };
+
+  const handleReactivateProperty = (p: Property) => {
+    const todayStr = new Date().toISOString().split('T')[0];
+    const changeEvent: PropertyChangeEvent = {
+      id: Math.random().toString(36).substr(2, 9),
+      type: 'reactivacion',
+      title: 'Propiedad reactivada en Cartera Activa',
+      description: 'La propiedad fue restaurada desde Propiedades Dadas de Baja.',
+      timestamp: new Date().toISOString(),
+      user: currentUser?.name || 'Admin',
+    };
+
+    onUpdateProperty({
+      ...p,
+      isDecommissioned: false,
+      status: 'Prelisting',
+      lastUpdated: todayStr,
+      changeHistory: [changeEvent, ...(p.changeHistory || [])],
+      logs: [
+        {
+          id: Math.random().toString(36).substr(2, 9),
+          text: 'Propiedad reactivada en Cartera Activa.',
+          timestamp: new Date().toISOString(),
+          user: currentUser?.name || 'Admin',
+          type: 'action',
+        },
+        ...(p.logs || []),
+      ],
+    });
+    toast.success(`${p.name} reactivada en Cartera Activa`);
+  };
+
+  const handleConfirmReserved = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reservedTarget) return;
+    const todayStr = new Date().toISOString().split('T')[0];
+    const note = negotiationNotes.trim();
+    const changeEvent: PropertyChangeEvent = {
+      id: Math.random().toString(36).substr(2, 9),
+      type: 'reservado',
+      title: 'Propiedad Reservada · En Negociación',
+      description: note
+        ? `Propiedad reservada. Detalle: ${note}`
+        : 'La propiedad fue marcada como Reservada y movida a En Negociación.',
+      timestamp: new Date().toISOString(),
+      user: currentUser?.name || 'Admin',
+    };
+
+    onUpdateProperty({
+      ...reservedTarget,
+      isDecommissioned: false,
+      status: 'Reservado',
+      reservedAt: todayStr,
+      negotiationNotes: note || reservedTarget.negotiationNotes,
+      lastUpdated: todayStr,
+      changeHistory: [changeEvent, ...(reservedTarget.changeHistory || [])],
+      logs: [
+        {
+          id: Math.random().toString(36).substr(2, 9),
+          text: note
+            ? `En negociación (Reservada): ${note}`
+            : 'Propiedad marcada como Reservada y enviada a En Negociación.',
+          timestamp: new Date().toISOString(),
+          user: currentUser?.name || 'Admin',
+          type: 'action',
+        },
+        ...(reservedTarget.logs || []),
+      ],
+    });
+
+    toast.success(`${reservedTarget.name} movida a "En Negociación"`);
+    setReservedTarget(null);
+    setNegotiationNotes('');
+    if (selectedPropertyId === reservedTarget.id) {
+      setSelectedPropertyId(null);
+    }
+  };
+
+  const handleConfirmSold = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!soldTarget) return;
+    const todayStr = new Date().toISOString().split('T')[0];
+    const note = saleNotes.trim();
+    const changeEvent: PropertyChangeEvent = {
+      id: Math.random().toString(36).substr(2, 9),
+      type: 'vendido',
+      title: 'Propiedad Vendida · Operación Cerrada',
+      description: note
+        ? `Propiedad vendida. Observación: ${note}`
+        : 'La propiedad fue marcada como vendida y movida a Operaciones Cerradas.',
+      timestamp: new Date().toISOString(),
+      user: currentUser?.name || 'Admin',
+    };
+
+    onUpdateProperty({
+      ...soldTarget,
+      isDecommissioned: false,
+      status: 'Vendido',
+      soldAt: todayStr,
+      saleNotes: note || soldTarget.saleNotes,
+      lastUpdated: todayStr,
+      changeHistory: [changeEvent, ...(soldTarget.changeHistory || [])],
+      logs: [
+        {
+          id: Math.random().toString(36).substr(2, 9),
+          text: note
+            ? `Operación cerrada (Vendida): ${note}`
+            : 'Propiedad marcada como Vendida y enviada a Operaciones Cerradas.',
+          timestamp: new Date().toISOString(),
+          user: currentUser?.name || 'Admin',
+          type: 'action',
+        },
+        ...(soldTarget.logs || []),
+      ],
+    });
+
+    toast.success(`${soldTarget.name} movida a "Operaciones Cerradas"`);
+    setSoldTarget(null);
+    setSaleNotes('');
+    if (selectedPropertyId === soldTarget.id) {
+      setSelectedPropertyId(null);
+    }
+  };
+
+  const historyProperty = properties.find((p) => p.id === historyPropertyId) || null;
 
   if (!selectedPropertyId || !selectedProperty) {
     if (isModalMode) {
@@ -257,13 +691,36 @@ export const PropertyModule: React.FC<PropertyModuleProps> = ({
       }
       return null;
     }
+
+    const filteredActive = activePortfolioProperties.filter(
+      (p) => !searchTerm || p.name.toLowerCase().includes(searchTerm.toLowerCase())
+    );
+    const filteredNegotiation = negotiationProperties.filter(
+      (p) =>
+        !searchTerm ||
+        p.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (p.negotiationNotes || '').toLowerCase().includes(searchTerm.toLowerCase())
+    );
+    const filteredClosed = closedOperationsProperties.filter(
+      (p) =>
+        !searchTerm ||
+        p.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (p.saleNotes || '').toLowerCase().includes(searchTerm.toLowerCase())
+    );
+    const filteredDecommissioned = decommissionedProperties.filter(
+      (p) =>
+        !searchTerm ||
+        p.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (p.decommissionReason || '').toLowerCase().includes(searchTerm.toLowerCase())
+    );
+
     return (
       <motion.div 
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         className="space-y-8 pb-10"
       >
-        {/* Dashboard de Propiedades */}
+        {/* Dashboard de Propiedades (Anual) */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <div className="bg-white p-6 rounded-[32px] border border-[#E2E8F0] shadow-sm flex flex-col justify-between">
             <div>
@@ -272,13 +729,13 @@ export const PropertyModule: React.FC<PropertyModuleProps> = ({
             </div>
             <div className="mt-4 flex items-center gap-2 text-emerald-600 text-xs font-bold">
               <TrendingUp size={14} />
-              <span>En Auditoría Comercial</span>
+              <span>Cartera Anual Activa</span>
             </div>
           </div>
           
           <div className="bg-[#0F172A] p-6 rounded-[32px] text-white shadow-xl flex flex-col justify-between relative overflow-hidden">
             <div className="relative z-10">
-              <p className="text-[10px] font-black text-blue-400 uppercase tracking-[0.2em] mb-2">Interacciones Totales ({activeQuarter})</p>
+              <p className="text-[10px] font-black text-blue-400 uppercase tracking-[0.2em] mb-2">Interacciones Totales (Anual)</p>
               <h3 className="text-4xl font-black text-white tracking-tighter italic">{totalInteractions.toLocaleString()}</h3>
             </div>
             <Activity className="absolute bottom-[-10px] right-[-10px] w-24 h-24 text-white/5" />
@@ -286,147 +743,511 @@ export const PropertyModule: React.FC<PropertyModuleProps> = ({
 
           <div className="bg-white p-6 rounded-[32px] border border-[#E2E8F0] shadow-sm flex flex-col justify-between">
             <div>
-              <p className="text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em] mb-2">Leads Generados (Trimestre)</p>
+              <p className="text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em] mb-2">Leads Generados (Anual)</p>
               <h3 className="text-4xl font-black text-[#0F172A] tracking-tighter italic">{totalLeads}</h3>
             </div>
             <div className="mt-4 flex items-center gap-2 text-blue-600 text-xs font-bold">
               <Activity size={14} />
-              <span>Desempeño Maestro</span>
+              <span>Todas las etapas (activas, negociación, cerradas y bajas)</span>
             </div>
           </div>
         </div>
 
         {/* Property List */}
         <div className="bg-white rounded-[32px] border border-[#E2E8F0] overflow-hidden shadow-sm">
-          <div className="p-6 md:p-8 border-b border-[#F1F5F9] flex flex-col md:flex-row justify-between items-stretch md:items-center gap-6">
-            <h3 className="text-2xl font-black text-[#0F172A] italic uppercase tracking-tighter">Parque de Propiedades</h3>
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4">
-              <div className="relative flex-1 sm:w-64">
-                <Search size={14} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="text"
-                  placeholder="BUSCAR PROPIEDAD..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full pl-10 pr-4 py-3.5 rounded-2xl border-2 border-[#E2E8F0] text-xs font-bold outline-none focus:border-blue-500 uppercase tracking-widest placeholder:text-slate-400 bg-slate-50 transition-all"
-                />
+          <div className="p-6 md:p-8 border-b border-[#F1F5F9] flex flex-col gap-5">
+            <div className="flex flex-col md:flex-row justify-between items-stretch md:items-center gap-6">
+              <div>
+                <h3 className="text-2xl font-black text-[#0F172A] italic uppercase tracking-tighter">Parque de Propiedades</h3>
+                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mt-0.5">
+                  Gestión anual continua (independiente del trimestre)
+                </p>
               </div>
-              <button 
-                onClick={exportPortfolioReport}
-                disabled={isExportingPortfolio}
-                className="flex items-center justify-center gap-2 px-6 py-4 rounded-2xl border-2 border-[#0F172A] text-[#0F172A] text-[10px] font-black uppercase tracking-widest hover:bg-slate-50 transition-all whitespace-nowrap disabled:opacity-50"
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4">
+                <div className="relative flex-1 sm:w-64">
+                  <Search size={14} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    placeholder="BUSCAR PROPIEDAD..."
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    className="w-full pl-10 pr-4 py-3.5 rounded-2xl border-2 border-[#E2E8F0] text-xs font-bold text-[#0F172A] outline-none focus:border-blue-500 uppercase tracking-widest placeholder:text-slate-400 bg-slate-50 transition-all"
+                  />
+                </div>
+                <button 
+                  onClick={exportPortfolioReport}
+                  disabled={isExportingPortfolio}
+                  className="flex items-center justify-center gap-2 px-6 py-4 rounded-2xl border-2 border-[#0F172A] text-[#0F172A] text-[10px] font-black uppercase tracking-widest hover:bg-slate-50 transition-all whitespace-nowrap disabled:opacity-50 cursor-pointer"
+                >
+                  {isExportingPortfolio ? <Loader2 className="animate-spin" size={14} /> : <Download size={14} />}
+                  Exportar Cartera
+                </button>
+                <button 
+                  onClick={() => setIsNewPropertyModalOpen(true)}
+                  className="bg-[#0F172A] text-white px-8 py-4 rounded-2xl text-[10px] font-black uppercase tracking-widest hover:scale-105 transition-all shadow-xl shadow-slate-200 italic text-center whitespace-nowrap cursor-pointer"
+                >
+                  Registrar Nueva Propiedad
+                </button>
+              </div>
+            </div>
+
+            {/* Sub-tabs: Cartera Activa / En Negociación / Operaciones Cerradas / Propiedades Dadas de Baja */}
+            <div className="flex flex-wrap items-center gap-2 bg-slate-50 p-1.5 rounded-2xl border border-slate-200 w-fit">
+              <button
+                type="button"
+                onClick={() => setActiveListTab('active')}
+                className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                  activeListTab === 'active'
+                    ? 'bg-[#0F172A] text-white shadow-sm'
+                    : 'text-[#0F172A] hover:bg-white'
+                }`}
               >
-                {isExportingPortfolio ? <Loader2 className="animate-spin" size={14} /> : <Download size={14} />}
-                Exportar Cartera
+                <Home size={14} />
+                <span>Cartera Activa ({activePortfolioProperties.length})</span>
               </button>
-              <button 
-                onClick={() => setIsNewPropertyModalOpen(true)}
-                className="bg-[#0F172A] text-white px-8 py-4 rounded-2xl text-[10px] font-black uppercase tracking-widest hover:scale-105 transition-all shadow-xl shadow-slate-200 italic text-center whitespace-nowrap"
+              <button
+                type="button"
+                onClick={() => setActiveListTab('negotiation')}
+                className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                  activeListTab === 'negotiation'
+                    ? 'bg-amber-600 text-white shadow-sm'
+                    : 'text-[#0F172A] hover:bg-white'
+                }`}
               >
-                Registrar Nueva Propiedad
+                <Handshake size={14} />
+                <span>En Negociación ({negotiationProperties.length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveListTab('closed')}
+                className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                  activeListTab === 'closed'
+                    ? 'bg-emerald-600 text-white shadow-sm'
+                    : 'text-[#0F172A] hover:bg-white'
+                }`}
+              >
+                <DollarSign size={14} />
+                <span>Operaciones Cerradas ({closedOperationsProperties.length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveListTab('decommissioned')}
+                className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                  activeListTab === 'decommissioned'
+                    ? 'bg-[#0F172A] text-white shadow-sm'
+                    : 'text-[#0F172A] hover:bg-white'
+                }`}
+              >
+                <Archive size={14} />
+                <span>Propiedades Dadas de Baja ({decommissionedProperties.length})</span>
               </button>
             </div>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left">
-              <thead>
-                <tr className="bg-[#F8FAFC]">
-                  <th className="px-8 py-4 text-[10px] font-black text-[#64748B] uppercase tracking-widest">Propiedad</th>
-                  <th className="px-8 py-4 text-[10px] font-black text-[#64748B] uppercase tracking-widest">Categoría</th>
-                  <th className="px-8 py-4 text-[10px] font-black text-[#64748B] uppercase tracking-widest">Estado</th>
-                  <th className="px-8 py-4 text-[10px] font-black text-[#64748B] uppercase tracking-widest">Exclusividad por</th>
-                  <th className="px-8 py-4 text-center text-[10px] font-black text-[#64748B] uppercase tracking-widest">Acciones</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#F1F5F9]">
-                {properties.filter(p => !searchTerm || p.name.toLowerCase().includes(searchTerm.toLowerCase()) || p.category.toLowerCase().includes(searchTerm.toLowerCase())).map(p => {
-                  const loadingDate = new Date(p.loadingDate);
-                  const closingDate = new Date(loadingDate);
-                  closingDate.setDate(loadingDate.getDate() + p.exclusivityDays);
-                  const today = new Date();
-                  const diffTime = closingDate.getTime() - today.getTime();
-                  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-                  
-                  let statusColor = 'border-[#F1F5F9] bg-[#F8FAFC]';
-                  let textColor = 'text-[#0F172A]';
-                  let iconColor = 'text-[#64748B]';
 
-                  if (diffDays < 7) {
-                    statusColor = 'border-red-200 bg-red-50';
-                    textColor = 'text-red-600';
-                    iconColor = 'text-red-500';
-                  } else if (diffDays <= 15) {
-                    statusColor = 'border-amber-200 bg-amber-50';
-                    textColor = 'text-amber-600';
-                    iconColor = 'text-amber-500';
-                  } else {
-                    statusColor = 'border-emerald-200 bg-emerald-50';
-                    textColor = 'text-emerald-600';
-                    iconColor = 'text-emerald-500';
-                  }
-
-                  return (
-                    <tr 
-                      key={p.id} 
-                      className="hover:bg-slate-50 transition-colors group cursor-pointer"
-                      onClick={() => setSelectedPropertyId(p.id)}
-                    >
-                      <td className="px-8 py-6">
-                        <div>
-                          <p className="font-bold text-[#0F172A] text-lg tracking-tight">{p.name}</p>
-                          <p className="text-[10px] text-[#94A3B8] font-bold uppercase tracking-widest mt-0.5">ult. actualizacion: {p.lastUpdated || 'Sin fecha'}</p>
-                        </div>
-                      </td>
-                      <td className="px-8 py-6">
-                        <span className="text-[10px] font-black px-3 py-1 bg-slate-100 text-[#64748B] rounded-full uppercase italic">
-                          {p.category}
-                        </span>
-                      </td>
-                      <td className="px-8 py-6">
-                        <span className={`text-[10px] font-black px-3 py-1 rounded-full uppercase ${
-                          getEffectivePropertyStatus(p) === 'Vendido' ? 'bg-emerald-100 text-emerald-700' :
-                          getEffectivePropertyStatus(p) === 'Reservado' ? 'bg-amber-100 text-amber-700' :
-                          getEffectivePropertyStatus(p) === 'Producido' ? 'bg-blue-100 text-blue-700' : 
-                          getEffectivePropertyStatus(p) === 'Fuera de comercialización' ? 'bg-red-100 text-red-700' : 'bg-slate-100 text-slate-500'
-                        }`}>
-                          {getEffectivePropertyStatus(p)}
-                        </span>
-                      </td>
-                      <td className="px-8 py-6">
-                        <div className={`p-3 rounded-2xl border-2 ${statusColor}`}>
-                          <p className="text-[9px] font-black text-[#64748B] uppercase tracking-wider mb-1 flex items-center gap-1">
-                            <AlertCircle size={10} className={iconColor} />
-                            {diffDays} DIAS
-                          </p>
-                        </div>
-                      </td>
-                      <td className="px-8 py-6 text-center">
-                        <div className="flex items-center justify-center gap-2" onClick={(e) => e.stopPropagation()}>
-                          <button 
-                            onClick={() => setSelectedPropertyId(p.id)}
-                            className="bg-[#0F172A] text-white px-6 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest hover:scale-105 transition-all shadow-xl shadow-slate-200 italic"
-                          >
-                            Gestionar Auditoría
-                          </button>
-                          <button 
-                            onClick={() => {
-                              if(confirm('¿Seguro que deseas eliminar esta propiedad?')) {
-                                onDeleteProperty(p.id);
-                              }
-                            }}
-                            className="p-2.5 rounded-xl bg-red-50 text-red-500 hover:bg-red-500 hover:text-white transition-all"
-                            title="Eliminar Propiedad"
-                          >
-                            <Trash2 size={16} />
-                          </button>
-                        </div>
+          {activeListTab === 'active' ? (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left">
+                <thead>
+                  <tr className="bg-[#F8FAFC]">
+                    <th className="px-6 md:px-8 py-4 text-[10px] font-black text-[#0F172A] uppercase tracking-widest">Propiedad</th>
+                    <th className="px-6 py-4 text-[10px] font-black text-[#0F172A] uppercase tracking-widest text-center">Exclusividad</th>
+                    <th className="px-6 py-4 text-[10px] font-black text-[#0F172A] uppercase tracking-widest">Informes Mensuales</th>
+                    <th className="px-6 md:px-8 py-4 text-right text-[10px] font-black text-[#0F172A] uppercase tracking-widest">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F1F5F9]">
+                  {filteredActive.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="px-8 py-16 text-center text-sm font-bold text-slate-400">
+                        No hay propiedades activas registradas.
                       </td>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                  ) : (
+                    filteredActive.map((p) => {
+                      const countdown = getExclusivityCountdown(p);
+                      const monthlySlots = getExclusivityMonthlySlots(p);
+                      const readyCount = monthlySlots.filter((s) => s.ready).length;
+
+                      return (
+                        <tr
+                          key={p.id}
+                          className="hover:bg-slate-50 transition-colors group cursor-pointer"
+                          onClick={() => setSelectedPropertyId(p.id)}
+                        >
+                          {/* 1. Propiedad + Última actualización */}
+                          <td className="px-6 md:px-8 py-5">
+                            <div>
+                              <p className="font-bold text-[#0F172A] text-base md:text-lg tracking-tight">{p.name}</p>
+                              <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest mt-0.5">
+                                ult. actualizacion: {p.lastUpdated || 'Sin fecha'}
+                              </p>
+                            </div>
+                          </td>
+
+                          {/* 2. Exclusividad compacta estilo Prioridades */}
+                          <td className="px-6 py-5 text-center">
+                            <span
+                              title={countdown.tooltip}
+                              className={`inline-flex items-center justify-center min-w-[64px] px-2.5 h-7 rounded-lg text-xs tabular-nums select-none ${countdown.colorClass}`}
+                            >
+                              {countdown.label}
+                            </span>
+                          </td>
+
+                          {/* 3. Informes Mensuales por cantidad de meses de exclusividad */}
+                          <td className="px-6 py-5" onClick={(e) => e.stopPropagation()}>
+                            <div className="space-y-1.5">
+                              <div className="flex items-center gap-2">
+                                <span className="text-[10px] font-black text-[#0F172A] uppercase tracking-wider">
+                                  {readyCount}/{monthlySlots.length} {monthlySlots.length === 1 ? 'mes' : 'meses'}
+                                </span>
+                                <span className="text-[10px] font-bold text-slate-400">
+                                  ({p.exclusivityDays} días)
+                                </span>
+                              </div>
+                              <div className="flex flex-wrap gap-1.5">
+                                {monthlySlots.map((slot) => (
+                                  <button
+                                    key={slot.monthNumber}
+                                    type="button"
+                                    onClick={() => openMonthlyReportCreator(p, slot.monthNumber, slot.monthLabel)}
+                                    title={
+                                      slot.ready
+                                        ? `Informe Mes ${slot.monthNumber} (${slot.monthLabel}) listo — Clic para ver/descargar`
+                                        : `Crear informe del Mes ${slot.monthNumber} (${slot.monthLabel})`
+                                    }
+                                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer border ${
+                                      slot.ready
+                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                                        : 'bg-slate-100 text-[#0F172A] border-slate-200 hover:bg-blue-50 hover:text-blue-700 hover:border-blue-300'
+                                    }`}
+                                  >
+                                    {slot.ready ? <Check size={11} strokeWidth={3} /> : <Plus size={11} strokeWidth={3} />}
+                                    <span>
+                                      Mes {slot.monthNumber} · {slot.shortMonth}
+                                    </span>
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          </td>
+
+                          {/* 4. Acciones */}
+                          <td className="px-6 md:px-8 py-5 text-right">
+                            <div className="inline-flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
+                              <button
+                                type="button"
+                                onClick={() => setSelectedPropertyId(p.id)}
+                                className="bg-[#0F172A] text-white px-5 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-blue-600 transition-all shadow-sm italic cursor-pointer"
+                              >
+                                Gestionar Auditoría
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setReservedTarget(p);
+                                  setNegotiationNotes(p.negotiationNotes || '');
+                                }}
+                                className="p-2.5 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-600 hover:text-white transition-all cursor-pointer"
+                                title="Marcar como Reservada (En Negociación)"
+                              >
+                                <Handshake size={16} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSoldTarget(p);
+                                  setSaleNotes(p.saleNotes || '');
+                                }}
+                                className="p-2.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-600 hover:text-white transition-all cursor-pointer"
+                                title="Marcar como Vendida (Operación Cerrada)"
+                              >
+                                <DollarSign size={16} strokeWidth={2.5} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDecommissionTarget(p);
+                                  setDecommissionReason('');
+                                }}
+                                className="p-2.5 rounded-xl bg-red-50 text-red-600 hover:bg-red-500 hover:text-white transition-all cursor-pointer"
+                                title="Dar de Baja Propiedad"
+                              >
+                                <Trash2 size={16} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          ) : activeListTab === 'negotiation' ? (
+            /* TAB: EN NEGOCIACIÓN (RESERVADAS) */
+            <div className="overflow-x-auto">
+              <table className="w-full text-left">
+                <thead>
+                  <tr className="bg-[#F8FAFC]">
+                    <th className="px-6 md:px-8 py-4 text-[10px] font-black text-[#0F172A] uppercase tracking-widest">Propiedad</th>
+                    <th className="px-6 py-4 text-[10px] font-black text-[#0F172A] uppercase tracking-widest text-center">Exclusividad</th>
+                    <th className="px-6 py-4 text-[10px] font-black text-[#0F172A] uppercase tracking-widest text-center">Fecha de Reserva</th>
+                    <th className="px-6 py-4 text-[10px] font-black text-[#0F172A] uppercase tracking-widest">Detalle de Negociación</th>
+                    <th className="px-6 md:px-8 py-4 text-right text-[10px] font-black text-[#0F172A] uppercase tracking-widest">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F1F5F9]">
+                  {filteredNegotiation.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="px-8 py-16 text-center text-sm font-bold text-slate-400">
+                        No hay propiedades reservadas en negociación.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredNegotiation.map((p) => {
+                      const countdown = getExclusivityCountdown(p);
+                      return (
+                        <tr
+                          key={p.id}
+                          className="hover:bg-slate-50 transition-colors cursor-pointer"
+                          onClick={() => setSelectedPropertyId(p.id)}
+                        >
+                          <td className="px-6 md:px-8 py-5">
+                            <div className="flex items-center gap-2.5">
+                              <span className="w-7 h-7 rounded-lg bg-amber-100 text-amber-700 inline-flex items-center justify-center shrink-0">
+                                <Handshake size={14} />
+                              </span>
+                              <div>
+                                <p className="font-bold text-[#0F172A] text-base tracking-tight">{p.name}</p>
+                                <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest mt-0.5">
+                                  ult. actualizacion: {p.lastUpdated || 'Sin fecha'}
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-6 py-5 text-center">
+                            <span
+                              title={countdown.tooltip}
+                              className={`inline-flex items-center justify-center min-w-[64px] px-2.5 h-7 rounded-lg text-xs tabular-nums select-none ${countdown.colorClass}`}
+                            >
+                              {countdown.label}
+                            </span>
+                          </td>
+                          <td className="px-6 py-5 text-center">
+                            <span className="inline-flex items-center px-3 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-xs font-black">
+                              {p.reservedAt || p.lastUpdated || 'Reservada'}
+                            </span>
+                          </td>
+                          <td className="px-6 py-5">
+                            <p className="text-xs font-bold text-[#0F172A] max-w-md">
+                              {p.negotiationNotes || 'En negociación'}
+                            </p>
+                          </td>
+                          <td className="px-6 md:px-8 py-5 text-right">
+                            <div className="inline-flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
+                              <button
+                                type="button"
+                                onClick={() => setSelectedPropertyId(p.id)}
+                                className="bg-[#0F172A] text-white px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider hover:bg-blue-600 transition-all cursor-pointer"
+                              >
+                                Ver Auditoría
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleReactivateProperty(p)}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 text-[#0F172A] hover:bg-slate-200 text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer"
+                                title="Devolver a Cartera Activa"
+                              >
+                                <RefreshCw size={13} />
+                                Reactivar
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSoldTarget(p);
+                                  setSaleNotes(p.saleNotes || '');
+                                }}
+                                className="p-2.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-600 hover:text-white transition-all cursor-pointer"
+                                title="Marcar como Vendida (Operación Cerrada)"
+                              >
+                                <DollarSign size={16} strokeWidth={2.5} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDecommissionTarget(p);
+                                  setDecommissionReason('');
+                                }}
+                                className="p-2.5 rounded-xl bg-red-50 text-red-600 hover:bg-red-500 hover:text-white transition-all cursor-pointer"
+                                title="Dar de Baja Propiedad"
+                              >
+                                <Trash2 size={16} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          ) : activeListTab === 'closed' ? (
+            /* TAB: OPERACIONES CERRADAS (VENDIDAS) */
+            <div className="overflow-x-auto">
+              <table className="w-full text-left">
+                <thead>
+                  <tr className="bg-[#F8FAFC]">
+                    <th className="px-6 md:px-8 py-4 text-[10px] font-black text-[#0F172A] uppercase tracking-widest">Propiedad</th>
+                    <th className="px-6 py-4 text-[10px] font-black text-[#0F172A] uppercase tracking-widest text-center">Fecha de Venta</th>
+                    <th className="px-6 py-4 text-[10px] font-black text-[#0F172A] uppercase tracking-widest">Detalle de Operación</th>
+                    <th className="px-6 md:px-8 py-4 text-right text-[10px] font-black text-[#0F172A] uppercase tracking-widest">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F1F5F9]">
+                  {filteredClosed.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="px-8 py-16 text-center text-sm font-bold text-slate-400">
+                        No hay operaciones cerradas registradas.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredClosed.map((p) => (
+                      <tr
+                        key={p.id}
+                        className="hover:bg-slate-50 transition-colors cursor-pointer"
+                        onClick={() => setSelectedPropertyId(p.id)}
+                      >
+                        <td className="px-6 md:px-8 py-5">
+                          <div className="flex items-center gap-2.5">
+                            <span className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 inline-flex items-center justify-center shrink-0">
+                              <DollarSign size={14} strokeWidth={2.5} />
+                            </span>
+                            <div>
+                              <p className="font-bold text-[#0F172A] text-base tracking-tight">{p.name}</p>
+                              <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest mt-0.5">
+                                ult. actualizacion: {p.lastUpdated || 'Sin fecha'}
+                              </p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-6 py-5 text-center">
+                          <span className="inline-flex items-center px-3 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-black">
+                            {p.soldAt || p.lastUpdated || 'Vendida'}
+                          </span>
+                        </td>
+                        <td className="px-6 py-5">
+                          <p className="text-xs font-bold text-[#0F172A] max-w-md">
+                            {p.saleNotes || 'Operación cerrada'}
+                          </p>
+                        </td>
+                        <td className="px-6 md:px-8 py-5 text-right">
+                          <div className="inline-flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
+                            <button
+                              type="button"
+                              onClick={() => setSelectedPropertyId(p.id)}
+                              className="bg-[#0F172A] text-white px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider hover:bg-blue-600 transition-all cursor-pointer"
+                            >
+                              Ver Auditoría
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleReactivateProperty(p)}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 text-[#0F172A] hover:bg-slate-200 text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer"
+                              title="Devolver a Cartera Activa"
+                            >
+                              <RefreshCw size={13} />
+                              Reactivar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDecommissionTarget(p);
+                                setDecommissionReason('');
+                              }}
+                              className="p-2.5 rounded-xl bg-red-50 text-red-600 hover:bg-red-500 hover:text-white transition-all cursor-pointer"
+                              title="Dar de Baja Propiedad"
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            /* TAB: PROPIEDADES DADAS DE BAJA */
+            <div className="overflow-x-auto">
+              <table className="w-full text-left">
+                <thead>
+                  <tr className="bg-[#F8FAFC]">
+                    <th className="px-6 md:px-8 py-4 text-[10px] font-black text-[#0F172A] uppercase tracking-widest">Propiedad</th>
+                    <th className="px-6 py-4 text-[10px] font-black text-[#0F172A] uppercase tracking-widest">Motivo de Baja</th>
+                    <th className="px-6 py-4 text-[10px] font-black text-[#0F172A] uppercase tracking-widest text-center">Fecha de Baja</th>
+                    <th className="px-6 md:px-8 py-4 text-right text-[10px] font-black text-[#0F172A] uppercase tracking-widest">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F1F5F9]">
+                  {filteredDecommissioned.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="px-8 py-16 text-center text-sm font-bold text-slate-400">
+                        No hay propiedades dadas de baja.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredDecommissioned.map((p) => (
+                      <tr key={p.id} className="hover:bg-slate-50 transition-colors">
+                        <td className="px-6 md:px-8 py-5">
+                          <p className="font-bold text-[#0F172A] text-base tracking-tight">{p.name}</p>
+                          <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest mt-0.5">
+                            ult. actualizacion: {p.lastUpdated || 'Sin fecha'}
+                          </p>
+                        </td>
+                        <td className="px-6 py-5">
+                          <p className="text-xs font-bold text-[#0F172A] max-w-md">
+                            {p.decommissionReason || 'Sin motivo especificado'}
+                          </p>
+                        </td>
+                        <td className="px-6 py-5 text-center">
+                          <span className="inline-flex items-center px-3 py-1 rounded-lg bg-red-50 text-red-700 border border-red-200 text-xs font-bold">
+                            {p.decommissionedAt || p.lastUpdated || '---'}
+                          </span>
+                        </td>
+                        <td className="px-6 md:px-8 py-5 text-right">
+                          <div className="inline-flex items-center justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleReactivateProperty(p)}
+                              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer"
+                            >
+                              <RefreshCw size={14} />
+                              Reactivar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (confirm(`¿Eliminar definitivamente "${p.name}"? Esta acción no se puede deshacer.`)) {
+                                  onDeleteProperty(p.id);
+                                }
+                              }}
+                              className="p-2 rounded-xl bg-red-50 text-red-500 hover:bg-red-500 hover:text-white transition-all cursor-pointer"
+                              title="Eliminar definitivamente"
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
         
         {/* New Property Modal */}
@@ -442,30 +1263,576 @@ export const PropertyModule: React.FC<PropertyModuleProps> = ({
             />
           )}
         </AnimatePresence>
+
+        {/* MODAL: MARCAR PROPIEDAD COMO RESERVADA (EN NEGOCIACIÓN) */}
+        <AnimatePresence>
+          {reservedTarget && (
+            <div
+              className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-[#0F172A]/80 backdrop-blur-sm"
+              onClick={() => setReservedTarget(null)}
+            >
+              <motion.div
+                initial={{ scale: 0.95, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.95, opacity: 0 }}
+                onClick={(e) => e.stopPropagation()}
+                className="bg-white rounded-[32px] shadow-2xl w-full max-w-lg p-8 space-y-6 border border-slate-200"
+              >
+                <div className="flex items-start justify-between gap-4">
+                  <div className="flex items-center gap-3">
+                    <div className="w-11 h-11 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                      <Handshake size={22} />
+                    </div>
+                    <div>
+                      <h3 className="text-xl font-black text-[#0F172A] uppercase italic tracking-tight">
+                        En Negociación (Reservada)
+                      </h3>
+                      <p className="text-xs font-bold text-amber-700 mt-0.5">{reservedTarget.name}</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setReservedTarget(null)}
+                    className="p-2 bg-slate-100 rounded-full text-[#0F172A] hover:bg-slate-200 cursor-pointer"
+                  >
+                    <XIcon size={18} />
+                  </button>
+                </div>
+
+                <form onSubmit={handleConfirmReserved} className="space-y-4">
+                  <p className="text-xs font-bold text-slate-600 leading-relaxed">
+                    Al confirmar, esta propiedad saldrá de <span className="text-[#0F172A] font-black">Cartera Activa</span> y pasará a <span className="text-amber-700 font-black">En Negociación</span>.
+                  </p>
+                  <div className="space-y-2">
+                    <label className="block text-[11px] font-black text-[#0F172A] uppercase tracking-wider">
+                      Detalle de reserva / negociación (opcional)
+                    </label>
+                    <textarea
+                      value={negotiationNotes}
+                      onChange={(e) => setNegotiationNotes(e.target.value)}
+                      placeholder="Ej. Seña recibida, comprador calificado, esperando aprobación de crédito..."
+                      className="w-full bg-slate-50 border-2 border-slate-200 focus:border-amber-600 rounded-2xl p-4 text-sm font-bold text-[#0F172A] placeholder:text-slate-400 outline-none min-h-[100px] resize-none"
+                    />
+                  </div>
+
+                  <div className="flex gap-3 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setReservedTarget(null)}
+                      className="flex-1 py-3.5 bg-slate-100 text-[#0F172A] rounded-2xl text-xs font-black uppercase tracking-wider hover:bg-slate-200 cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="submit"
+                      className="flex-1 py-3.5 bg-amber-600 text-white rounded-2xl text-xs font-black uppercase tracking-wider hover:bg-amber-700 shadow-lg cursor-pointer inline-flex items-center justify-center gap-1.5"
+                    >
+                      <Handshake size={15} />
+                      Confirmar Reserva
+                    </button>
+                  </div>
+                </form>
+              </motion.div>
+            </div>
+          )}
+        </AnimatePresence>
+
+        {/* MODAL: MARCAR PROPIEDAD COMO VENDIDA (OPERACIÓN CERRADA) */}
+        <AnimatePresence>
+          {soldTarget && (
+            <div
+              className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-[#0F172A]/80 backdrop-blur-sm"
+              onClick={() => setSoldTarget(null)}
+            >
+              <motion.div
+                initial={{ scale: 0.95, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.95, opacity: 0 }}
+                onClick={(e) => e.stopPropagation()}
+                className="bg-white rounded-[32px] shadow-2xl w-full max-w-lg p-8 space-y-6 border border-slate-200"
+              >
+                <div className="flex items-start justify-between gap-4">
+                  <div className="flex items-center gap-3">
+                    <div className="w-11 h-11 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                      <DollarSign size={22} strokeWidth={2.5} />
+                    </div>
+                    <div>
+                      <h3 className="text-xl font-black text-[#0F172A] uppercase italic tracking-tight">
+                        Operación Cerrada (Vendida)
+                      </h3>
+                      <p className="text-xs font-bold text-emerald-700 mt-0.5">{soldTarget.name}</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSoldTarget(null)}
+                    className="p-2 bg-slate-100 rounded-full text-[#0F172A] hover:bg-slate-200 cursor-pointer"
+                  >
+                    <XIcon size={18} />
+                  </button>
+                </div>
+
+                <form onSubmit={handleConfirmSold} className="space-y-4">
+                  <p className="text-xs font-bold text-slate-600 leading-relaxed">
+                    Al confirmar, esta propiedad saldrá de <span className="text-[#0F172A] font-black">Cartera Activa</span> y pasará automáticamente a <span className="text-emerald-700 font-black">Operaciones Cerradas</span>.
+                  </p>
+                  <div className="space-y-2">
+                    <label className="block text-[11px] font-black text-[#0F172A] uppercase tracking-wider">
+                      Observaciones de cierre (opcional)
+                    </label>
+                    <textarea
+                      value={saleNotes}
+                      onChange={(e) => setSaleNotes(e.target.value)}
+                      placeholder="Ej. Escriturada, comprada con crédito hipotecario, notas de cierre..."
+                      className="w-full bg-slate-50 border-2 border-slate-200 focus:border-emerald-600 rounded-2xl p-4 text-sm font-bold text-[#0F172A] placeholder:text-slate-400 outline-none min-h-[100px] resize-none"
+                    />
+                  </div>
+
+                  <div className="flex gap-3 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setSoldTarget(null)}
+                      className="flex-1 py-3.5 bg-slate-100 text-[#0F172A] rounded-2xl text-xs font-black uppercase tracking-wider hover:bg-slate-200 cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="submit"
+                      className="flex-1 py-3.5 bg-emerald-600 text-white rounded-2xl text-xs font-black uppercase tracking-wider hover:bg-emerald-700 shadow-lg cursor-pointer inline-flex items-center justify-center gap-1.5"
+                    >
+                      <DollarSign size={15} strokeWidth={2.5} />
+                      Confirmar Venta
+                    </button>
+                  </div>
+                </form>
+              </motion.div>
+            </div>
+          )}
+        </AnimatePresence>
+
+        {/* MODAL: DAR DE BAJA PROPIEDAD (CONSULTA MOTIVO Y GUARDA EN HISTORIAL) */}
+        <AnimatePresence>
+          {decommissionTarget && (
+            <div
+              className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-[#0F172A]/80 backdrop-blur-sm"
+              onClick={() => setDecommissionTarget(null)}
+            >
+              <motion.div
+                initial={{ scale: 0.95, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.95, opacity: 0 }}
+                onClick={(e) => e.stopPropagation()}
+                className="bg-white rounded-[32px] shadow-2xl w-full max-w-lg p-8 space-y-6 border border-slate-200"
+              >
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <h3 className="text-xl font-black text-[#0F172A] uppercase italic tracking-tight">
+                      Dar de Baja Propiedad
+                    </h3>
+                    <p className="text-xs font-bold text-red-600 mt-1">{decommissionTarget.name}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setDecommissionTarget(null)}
+                    className="p-2 bg-slate-100 rounded-full text-[#0F172A] hover:bg-slate-200 cursor-pointer"
+                  >
+                    <XIcon size={18} />
+                  </button>
+                </div>
+
+                <form onSubmit={handleConfirmDecommission} className="space-y-4">
+                  <div className="space-y-2">
+                    <label className="block text-[11px] font-black text-[#0F172A] uppercase tracking-wider">
+                      ¿Por qué se dio de baja esta propiedad?
+                    </label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {[
+                        'Vendida por el propietario',
+                        'Vencimiento de exclusividad',
+                        'Retirada del mercado',
+                        'Cambio de agencia',
+                      ].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setDecommissionReason(preset)}
+                          className={`px-3 py-1.5 rounded-xl text-[10px] font-bold border transition-all cursor-pointer ${
+                            decommissionReason === preset
+                              ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                              : 'bg-slate-50 text-[#0F172A] border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                    </div>
+                    <textarea
+                      required
+                      value={decommissionReason}
+                      onChange={(e) => setDecommissionReason(e.target.value)}
+                      placeholder="Escribe el motivo de baja para el historial..."
+                      className="w-full bg-slate-50 border-2 border-slate-200 focus:border-blue-600 rounded-2xl p-4 text-sm font-bold text-[#0F172A] placeholder:text-slate-400 outline-none min-h-[110px] resize-none"
+                    />
+                  </div>
+
+                  <div className="flex gap-3 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setDecommissionTarget(null)}
+                      className="flex-1 py-3.5 bg-slate-100 text-[#0F172A] rounded-2xl text-xs font-black uppercase tracking-wider hover:bg-slate-200 cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="submit"
+                      className="flex-1 py-3.5 bg-red-600 text-white rounded-2xl text-xs font-black uppercase tracking-wider hover:bg-red-700 shadow-lg cursor-pointer"
+                    >
+                      Confirmar Baja
+                    </button>
+                  </div>
+                </form>
+              </motion.div>
+            </div>
+          )}
+        </AnimatePresence>
+
+        {/* MODAL: CREAR / VER INFORME MENSUAL DE EXCLUSIVIDAD */}
+        <AnimatePresence>
+          {monthlyReportTarget && (
+            <div
+              className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-[#0F172A]/80 backdrop-blur-sm"
+              onClick={() => setMonthlyReportTarget(null)}
+            >
+              <motion.div
+                initial={{ scale: 0.95, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.95, opacity: 0 }}
+                onClick={(e) => e.stopPropagation()}
+                className="bg-white rounded-[32px] shadow-2xl w-full max-w-lg p-8 space-y-5 border border-slate-200 max-h-[90vh] overflow-y-auto"
+              >
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <h3 className="text-xl font-black text-[#0F172A] uppercase italic tracking-tight">
+                      Informe Mensual · Mes {monthlyReportTarget.monthNumber}
+                    </h3>
+                    <p className="text-xs font-bold text-blue-600 uppercase tracking-wider mt-1">
+                      {monthlyReportTarget.property.name} · {monthlyReportTarget.monthLabel}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setMonthlyReportTarget(null)}
+                    className="p-2 bg-slate-100 rounded-full text-[#0F172A] hover:bg-slate-200 cursor-pointer"
+                  >
+                    <XIcon size={18} />
+                  </button>
+                </div>
+
+                <form onSubmit={handleSaveMonthlyReport} className="space-y-4">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-black text-[#0F172A] uppercase tracking-wider">Visualizaciones</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={mrViews}
+                        onChange={(e) => setMrViews(Number(e.target.value))}
+                        className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-4 py-2.5 font-bold text-sm text-[#0F172A] outline-none focus:border-blue-600"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-black text-[#0F172A] uppercase tracking-wider">Interacciones</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={mrInteractions}
+                        onChange={(e) => setMrInteractions(Number(e.target.value))}
+                        className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-4 py-2.5 font-bold text-sm text-[#0F172A] outline-none focus:border-blue-600"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-black text-[#0F172A] uppercase tracking-wider">Clics</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={mrClicks}
+                        onChange={(e) => setMrClicks(Number(e.target.value))}
+                        className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-4 py-2.5 font-bold text-sm text-[#0F172A] outline-none focus:border-blue-600"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-black text-[#0F172A] uppercase tracking-wider">Leads Generados</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={mrLeads}
+                        onChange={(e) => setMrLeads(Number(e.target.value))}
+                        className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-4 py-2.5 font-bold text-sm text-[#0F172A] outline-none focus:border-blue-600"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-black text-[#0F172A] uppercase tracking-wider">
+                      Resumen / Observaciones del Informe
+                    </label>
+                    <textarea
+                      value={mrNotes}
+                      onChange={(e) => setMrNotes(e.target.value)}
+                      placeholder="Resumen de resultados y recomendaciones del mes..."
+                      className="w-full bg-slate-50 border-2 border-slate-200 rounded-2xl p-4 text-sm font-medium text-[#0F172A] outline-none focus:border-blue-600 min-h-[100px] resize-none"
+                    />
+                  </div>
+
+                  <div className="flex gap-3 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setMonthlyReportTarget(null)}
+                      className="flex-1 py-3.5 bg-slate-100 text-[#0F172A] rounded-2xl text-xs font-black uppercase tracking-wider hover:bg-slate-200 cursor-pointer"
+                    >
+                      Cerrar
+                    </button>
+                    <button
+                      type="submit"
+                      className="flex-[2] py-3.5 bg-emerald-600 text-white rounded-2xl text-xs font-black uppercase tracking-wider hover:bg-emerald-700 shadow-lg cursor-pointer"
+                    >
+                      Guardar Informe Listo
+                    </button>
+                  </div>
+                </form>
+              </motion.div>
+            </div>
+          )}
+        </AnimatePresence>
+
+        {/* MODAL: HISTORIAL DE CAMBIOS DE LA PROPIEDAD */}
+        <AnimatePresence>
+          {historyProperty && (
+            <PropertyChangeHistoryModal
+              property={historyProperty}
+              onClose={() => setHistoryPropertyId(null)}
+            />
+          )}
+        </AnimatePresence>
       </motion.div>
     );
   }
 
   return (
-    <PropertyDetailSheet 
-      property={selectedProperty!} 
-      contacts={contacts}
-      onViewContact={onViewContact}
-      onBack={() => {
-        if (isModalMode && onCloseModal) {
-          onCloseModal();
-        } else {
-          setSelectedPropertyId(null);
-        }
-      }}
-      onUpdate={onUpdateProperty}
-      allContents={allContents}
-      onContentClick={onContentClick}
-      isModalMode={isModalMode}
-      onCloseModal={onCloseModal}
-      currentUser={currentUser}
-      onCreateContent={onCreateContent}
-    />
+    <>
+      <PropertyDetailSheet 
+        property={selectedProperty!} 
+        contacts={contacts}
+        onViewContact={onViewContact}
+        onBack={() => {
+          if (isModalMode && onCloseModal) {
+            onCloseModal();
+          } else {
+            setSelectedPropertyId(null);
+          }
+        }}
+        onUpdate={onUpdateProperty}
+        onOpenHistory={() => setHistoryPropertyId(selectedProperty!.id)}
+        onRequestDecommission={(prop) => {
+          setDecommissionTarget(prop);
+          setDecommissionReason('');
+        }}
+        allContents={allContents}
+        onContentClick={onContentClick}
+        isModalMode={isModalMode}
+        onCloseModal={onCloseModal}
+        currentUser={currentUser}
+        onCreateContent={onCreateContent}
+      />
+
+      <AnimatePresence>
+        {decommissionTarget && (
+          <div
+            className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-[#0F172A]/80 backdrop-blur-sm"
+            onClick={() => setDecommissionTarget(null)}
+          >
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-[32px] shadow-2xl w-full max-w-lg p-8 space-y-6 border border-slate-200"
+            >
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h3 className="text-xl font-black text-[#0F172A] uppercase italic tracking-tight">
+                    Dar de Baja Propiedad
+                  </h3>
+                  <p className="text-xs font-bold text-red-600 mt-1">{decommissionTarget.name}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDecommissionTarget(null)}
+                  className="p-2 bg-slate-100 rounded-full text-[#0F172A] hover:bg-slate-200 cursor-pointer"
+                >
+                  <XIcon size={18} />
+                </button>
+              </div>
+              <form onSubmit={handleConfirmDecommission} className="space-y-4">
+                <div className="space-y-2">
+                  <label className="block text-[11px] font-black text-[#0F172A] uppercase tracking-wider">
+                    ¿Por qué se dio de baja esta propiedad?
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      'Vendida por el propietario',
+                      'Vencimiento de exclusividad',
+                      'Retirada del mercado',
+                      'Cambio de agencia',
+                    ].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setDecommissionReason(preset)}
+                        className={`px-3 py-1.5 rounded-xl text-[10px] font-bold border transition-all cursor-pointer ${
+                          decommissionReason === preset
+                            ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                            : 'bg-slate-50 text-[#0F172A] border-slate-200 hover:bg-slate-100'
+                        }`}
+                      >
+                        {preset}
+                      </button>
+                    ))}
+                  </div>
+                  <textarea
+                    required
+                    value={decommissionReason}
+                    onChange={(e) => setDecommissionReason(e.target.value)}
+                    placeholder="Escribe el motivo de baja para el historial..."
+                    className="w-full bg-slate-50 border-2 border-slate-200 focus:border-blue-600 rounded-2xl p-4 text-sm font-bold text-[#0F172A] placeholder:text-slate-400 outline-none min-h-[110px] resize-none"
+                  />
+                </div>
+                <div className="flex gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setDecommissionTarget(null)}
+                    className="flex-1 py-3.5 bg-slate-100 text-[#0F172A] rounded-2xl text-xs font-black uppercase tracking-wider hover:bg-slate-200 cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    className="flex-1 py-3.5 bg-red-600 text-white rounded-2xl text-xs font-black uppercase tracking-wider hover:bg-red-700 shadow-lg cursor-pointer"
+                  >
+                    Confirmar Baja
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {historyProperty && (
+          <PropertyChangeHistoryModal
+            property={historyProperty}
+            onClose={() => setHistoryPropertyId(null)}
+          />
+        )}
+      </AnimatePresence>
+    </>
+  );
+};
+
+const PropertyChangeHistoryModal: React.FC<{
+  property: Property;
+  onClose: () => void;
+}> = ({ property, onClose }) => {
+  const events = property.changeHistory || [];
+  const getBadgeStyle = (type: PropertyChangeEvent['type']) => {
+    switch (type) {
+      case 'vendido':
+        return { label: 'Vendida · Operación Cerrada', cls: 'bg-emerald-100 text-emerald-700 border-emerald-200' };
+      case 'reservado':
+        return { label: 'Reservada · En Negociación', cls: 'bg-amber-100 text-amber-800 border-amber-200' };
+      case 'baja':
+        return { label: 'Dada de Baja', cls: 'bg-red-100 text-red-700 border-red-200' };
+      case 'renovacion':
+        return { label: 'Renovación Exclusividad', cls: 'bg-blue-100 text-blue-700 border-blue-200' };
+      case 'fuera_comercializacion':
+        return { label: 'Fuera de Comercialización', cls: 'bg-amber-100 text-amber-800 border-amber-200' };
+      case 'reactivacion':
+        return { label: 'Reactivada', cls: 'bg-emerald-100 text-emerald-700 border-emerald-200' };
+      case 'informe':
+        return { label: 'Informe Mensual', cls: 'bg-indigo-100 text-indigo-700 border-indigo-200' };
+      default:
+        return { label: 'Cambio', cls: 'bg-slate-100 text-[#0F172A] border-slate-200' };
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-[#0F172A]/80 backdrop-blur-sm"
+      onClick={onClose}
+    >
+      <motion.div
+        initial={{ scale: 0.95, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        exit={{ scale: 0.95, opacity: 0 }}
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white rounded-[32px] shadow-2xl w-full max-w-2xl p-8 flex flex-col max-h-[85vh] border border-slate-200"
+      >
+        <div className="flex items-start justify-between gap-4 pb-4 border-b border-slate-100">
+          <div>
+            <h3 className="text-xl font-black text-[#0F172A] uppercase italic tracking-tight flex items-center gap-2">
+              <History size={20} className="text-blue-600" />
+              Historial de Cambios
+            </h3>
+            <p className="text-xs font-bold text-slate-500 mt-1">{property.name}</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-2 bg-slate-100 rounded-full text-[#0F172A] hover:bg-slate-200 cursor-pointer"
+          >
+            <XIcon size={18} />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto custom-scrollbar py-5 space-y-3">
+          {getEffectivePropertyStatus(property) === 'Fuera de comercialización' && (
+            <div className="p-4 rounded-2xl bg-red-50 border border-red-200 flex items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-black text-red-700 uppercase">Estado actual: Fuera de comercialización</p>
+                {property.decommissionReason && (
+                  <p className="text-xs font-bold text-[#0F172A] mt-0.5">{property.decommissionReason}</p>
+                )}
+              </div>
+            </div>
+          )}
+
+          {events.length === 0 ? (
+            <div className="py-14 text-center text-sm font-bold text-slate-400">
+              Aún no hay movimientos registrados en el historial de cambios de esta propiedad.
+            </div>
+          ) : (
+            events.map((ev) => {
+              const badge = getBadgeStyle(ev.type);
+              return (
+                <div key={ev.id} className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className={`px-2.5 py-0.5 rounded-lg text-[10px] font-black uppercase tracking-wider border ${badge.cls}`}>
+                      {badge.label}
+                    </span>
+                    <span className="text-[10px] font-bold text-slate-500">
+                      {new Date(ev.timestamp).toLocaleDateString()} · {new Date(ev.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {ev.user}
+                    </span>
+                  </div>
+                  <p className="text-sm font-black text-[#0F172A]">{ev.title}</p>
+                  <p className="text-xs font-medium text-[#0F172A]">{ev.description}</p>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </motion.div>
+    </div>
   );
 };
 
@@ -475,25 +1842,37 @@ const NewPropertyModal: React.FC<{
   clientId: string;
 }> = ({ onClose, onSave, clientId }) => {
   const [name, setName] = useState('');
-  const [category, setCategory] = useState<PropertyCategory>('Tipo A');
-  const [exclusivityMonths, setExclusivityMonths] = useState(2);
-  const [startDate, setStartDate] = useState(new Date().toISOString().split('T')[0]);
+  const [startDate, setStartDate] = useState(() => formatLocalDate(new Date()));
+  const [endDate, setEndDate] = useState(() => {
+    const defEnd = new Date();
+    defEnd.setDate(defEnd.getDate() + 60);
+    return formatLocalDate(defEnd);
+  });
 
-  const getRecipe = (cat: PropertyCategory) => {
-    return RECIPE_BY_CATEGORY[cat].map(key => CHECKLIST_LABELS[key]);
-  };
+  const exactDays = React.useMemo(() => {
+    if (!startDate || !endDate) return 0;
+    return getExactCalendarDaysDiff(parsePropertyDate(startDate), parsePropertyDate(endDate));
+  }, [startDate, endDate]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (!name.trim() || !startDate || !endDate) return;
 
+    const daysDiff = getExactCalendarDaysDiff(parsePropertyDate(startDate), parsePropertyDate(endDate));
+    if (daysDiff < 0) {
+      toast.error('La fecha de cierre de exclusividad debe ser igual o posterior a la fecha de inicio.');
+      return;
+    }
+
+    const todayStr = formatLocalDate(new Date());
     const newProp: Property = {
       id: Math.random().toString(36).substr(2, 9),
-      name,
-      category,
+      name: name.trim(),
+      category: 'Tipo A',
       status: 'Por Ingresar',
       loadingDate: startDate,
-      exclusivityDays: exclusivityMonths * 30,
+      exclusivityDays: Math.max(0, daysDiff),
+      exclusivityEndDate: endDate,
       checklist: {
         historia: false,
         carrusel: false,
@@ -515,11 +1894,11 @@ const NewPropertyModal: React.FC<{
       metrics: [],
       logs: [{
         id: 'initial',
-        text: `Nueva propiedad ingresada con inicio de autorización el ${startDate}.`,
+        text: `Nueva propiedad ingresada con inicio el ${startDate} y cierre de exclusividad el ${endDate} (${Math.max(0, daysDiff)} días).`,
         timestamp: new Date().toISOString(),
         user: 'Admin'
       }],
-      lastUpdated: new Date().toISOString().split('T')[0],
+      lastUpdated: todayStr,
       clientId: clientId || '',
       quarter: 'Q1'
     };
@@ -534,102 +1913,66 @@ const NewPropertyModal: React.FC<{
         animate={{ y: 0, opacity: 1 }}
         exit={{ y: "100%", opacity: 0 }}
         transition={{ type: "spring", damping: 25, stiffness: 200 }}
-        className="bg-white md:rounded-[40px] shadow-2xl w-full h-full md:h-auto md:max-h-[90vh] md:max-w-2xl overflow-hidden p-6 md:p-10 flex flex-col"
+        className="bg-white md:rounded-[40px] shadow-2xl w-full h-full md:h-auto md:max-h-[90vh] md:max-w-lg overflow-hidden p-6 md:p-10 flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between mb-8 sticky top-0 bg-white z-10 pb-4 border-b border-slate-50 md:border-none md:static md:pb-0 shrink-0">
+        <div className="flex items-center justify-between mb-6 sticky top-0 bg-white z-10 pb-4 border-b border-slate-100 md:border-none md:static md:pb-0 shrink-0">
           <div>
-            <h3 className="text-2xl font-black text-[#0F172A] italic uppercase tracking-tighter">Apertura de Expediente</h3>
+            <h3 className="text-2xl font-black text-[#0F172A] italic uppercase tracking-tighter">Nueva Propiedad</h3>
             <p className="text-[10px] font-black text-blue-600 uppercase tracking-widest mt-1 italic">Ingreso de Activo al Ecosistema OS</p>
           </div>
-          <button onClick={onClose} className="p-3 bg-slate-100 text-[#64748B] rounded-2xl hover:bg-slate-200 transition-colors">
+          <button type="button" onClick={onClose} className="p-3 bg-slate-100 text-[#0F172A] rounded-2xl hover:bg-slate-200 transition-colors cursor-pointer">
             <XIcon className="w-6 h-6" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto space-y-8 custom-scrollbar">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-            <div className="space-y-8">
-              <div className="space-y-3 px-2">
-                <label className="block text-[10px] font-black text-[#64748B] uppercase tracking-widest">Identificación de la Propiedad</label>
-                <input 
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Ej: Mansión Los Incas"
-                  className="w-full bg-white border-2 border-slate-200 rounded-2xl px-5 py-4 outline-none focus:border-blue-500 transition-all font-bold text-[#0F172A] placeholder:text-slate-400 shadow-xs" 
-                />
-              </div>
-              <div className="space-y-3 px-2">
-                <label className="block text-[10px] font-black text-[#64748B] uppercase tracking-widest">Inicio de Autorización / Exclusividad</label>
-                <input 
-                  type="date"
-                  required
-                  value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
-                  onClick={(e) => (e.target as any).showPicker?.()}
-                  className="w-full bg-white border-2 border-slate-200 rounded-2xl px-5 py-4 outline-none focus:border-blue-500 transition-all font-bold text-[#0F172A] cursor-pointer shadow-xs" 
-                />
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 px-2">
-                <div className="space-y-3">
-                  <label className="block text-[10px] font-black text-[#64748B] uppercase tracking-widest">Categoría del Inmueble</label>
-                  <div className="relative">
-                    <select 
-                      value={category}
-                      onChange={(e) => setCategory(e.target.value as PropertyCategory)}
-                      className="w-full bg-white border-2 border-slate-200 focus:border-blue-500 rounded-2xl px-5 py-4 pr-10 outline-none font-bold text-sm text-[#0F172A] appearance-none cursor-pointer shadow-xs transition-all"
-                    >
-                      <option value="Tipo A+" className="bg-white text-[#0F172A]">Tipo A+ (Premium)</option>
-                      <option value="Tipo A" className="bg-white text-[#0F172A]">Tipo A (Estándar)</option>
-                      <option value="Tipo B" className="bg-white text-[#0F172A]">Tipo B (Express)</option>
-                      <option value="Tipo C" className="bg-white text-[#0F172A]">Tipo C (Básico)</option>
-                    </select>
-                    <ChevronDown size={16} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" />
-                  </div>
-                </div>
-                <div className="space-y-3">
-                  <label className="block text-[10px] font-black text-[#64748B] uppercase tracking-widest">Plazo de Exclusividad</label>
-                  <div className="relative">
-                    <select 
-                      value={exclusivityMonths}
-                      onChange={(e) => setExclusivityMonths(Number(e.target.value))}
-                      className="w-full bg-white border-2 border-slate-200 focus:border-blue-500 rounded-2xl px-5 py-4 pr-10 outline-none font-bold text-sm text-[#0F172A] appearance-none cursor-pointer shadow-xs transition-all"
-                    >
-                      {[1,2,3,4,6,12].map(m => (
-                        <option key={m} value={m} className="bg-white text-[#0F172A]">{m} Mes{m > 1 ? 'es' : ''}</option>
-                      ))}
-                    </select>
-                    <ChevronDown size={16} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" />
-                  </div>
-                </div>
-              </div>
+        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto space-y-6 custom-scrollbar">
+          <div className="space-y-2">
+            <label className="block text-[10px] font-black text-[#0F172A] uppercase tracking-widest">Identificación de la Propiedad</label>
+            <input 
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Ej: Mansión Los Incas"
+              className="w-full bg-white border-2 border-slate-200 rounded-2xl px-5 py-4 outline-none focus:border-blue-500 transition-all font-bold text-[#0F172A] placeholder:text-slate-400 shadow-xs" 
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <label className="block text-[10px] font-black text-[#0F172A] uppercase tracking-widest">Inicio de Exclusividad</label>
+              <input 
+                type="date"
+                required
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                onClick={(e) => (e.target as any).showPicker?.()}
+                className="w-full bg-white border-2 border-slate-200 rounded-2xl px-4 py-4 outline-none focus:border-blue-500 transition-all font-bold text-[#0F172A] [color-scheme:light] cursor-pointer shadow-xs" 
+              />
             </div>
 
-            <div className="bg-slate-50 border-2 border-dashed border-slate-200 rounded-[40px] p-8 flex flex-col">
-              <p className="text-[11px] font-black text-slate-500 uppercase tracking-widest mb-6 italic border-b border-slate-200/50 pb-2">Plan de Marketing Sugerido:</p>
-              <div className="flex flex-wrap gap-2 mb-8">
-                {getRecipe(category).map((item, i) => (
-                  <span key={i} className="px-3 py-1.5 bg-white border border-slate-200 rounded-xl text-[9px] font-black text-[#0F172A] uppercase tracking-tighter">
-                    {item}
-                  </span>
-                ))}
-              </div>
-              <div className="mt-auto pt-6 border-t border-slate-200">
-                <div className="flex items-center gap-3 mb-3">
-                  <div className="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-white">
-                    <Info size={16} />
-                  </div>
-                  <p className="text-[10px] font-black text-blue-600 uppercase tracking-widest italic">Protocolo de Auditoría</p>
-                </div>
-                <p className="text-xs text-[#64748B] font-medium leading-relaxed">
-                  Para esta categoría, el sistema desplegará {getRecipe(category).length} acciones de marketing críticas para garantizar visibilidad y captación.
-                </p>
-              </div>
+            <div className="space-y-2">
+              <label className="block text-[10px] font-black text-[#0F172A] uppercase tracking-widest">Fecha de Cierre Exclusividad</label>
+              <input 
+                type="date"
+                required
+                min={startDate}
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                onClick={(e) => (e.target as any).showPicker?.()}
+                className="w-full bg-white border-2 border-slate-200 rounded-2xl px-4 py-4 outline-none focus:border-blue-500 transition-all font-bold text-[#0F172A] [color-scheme:light] cursor-pointer shadow-xs" 
+              />
             </div>
           </div>
+
+          <div className="px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs font-bold text-[#0F172A]">
+            <span>Plazo real calculado:</span>
+            <span className={exactDays < 0 ? 'text-red-600 font-black' : 'text-blue-700 font-black'}>
+              {exactDays >= 0 ? `${exactDays} días calendario` : 'Fecha inválida'}
+            </span>
+          </div>
           
-          <button className="w-full py-6 bg-[#0F172A] text-white rounded-[32px] font-black uppercase tracking-[0.2em] text-[10px] hover:bg-[#2563EB] transition-all shadow-2xl shadow-blue-900/20 active:scale-95 italic">
+          <button type="submit" className="w-full py-5 bg-[#0F172A] text-white rounded-[28px] font-black uppercase tracking-[0.2em] text-[10px] hover:bg-[#2563EB] transition-all shadow-2xl shadow-blue-900/20 active:scale-95 italic cursor-pointer">
             Validar e Incorporar Activo
           </button>
         </form>
@@ -788,6 +2131,8 @@ const PropertyDetailSheet: React.FC<{
   contacts?: Contact[];
   onBack: () => void;
   onUpdate: (updated: Property) => void;
+  onOpenHistory?: () => void;
+  onRequestDecommission?: (prop: Property) => void;
   onViewContact?: (id: string) => void;
   allContents: CalendarContent[];
   onContentClick?: (content: CalendarContent) => void;
@@ -795,7 +2140,7 @@ const PropertyDetailSheet: React.FC<{
   onCloseModal?: () => void;
   currentUser?: User;
   onCreateContent?: (propertyId: string, title: string, format: ContentFormat) => void;
-}> = ({ property, contacts = [], onBack, onUpdate, onViewContact, allContents, onContentClick, isModalMode, onCloseModal, currentUser, onCreateContent }) => {
+}> = ({ property, contacts = [], onBack, onUpdate, onOpenHistory, onRequestDecommission, onViewContact, allContents, onContentClick, isModalMode, onCloseModal, currentUser, onCreateContent }) => {
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const [selectedReportMonth, setSelectedReportMonth] = useState<string>('');
   const [newLog, setNewLog] = useState('');
@@ -810,6 +2155,11 @@ const PropertyDetailSheet: React.FC<{
   const [newContentData, setNewContentData] = useState({ title: '', format: 'Reel' as ContentFormat });
   const [editingMetric, setEditingMetric] = useState<PropertyMetric | null>(null);
   const [newDocName, setNewDocName] = useState('');
+
+  // Modal de Renovación de Exclusividad con cliente
+  const [isRenewModalOpen, setIsRenewModalOpen] = useState(false);
+  const [renewNewEndDate, setRenewNewEndDate] = useState('');
+  const [renewNotes, setRenewNotes] = useState('');
 
   const handleAddContent = () => {
     if (!newContentData.title || !onCreateContent) return;
@@ -874,12 +2224,11 @@ const PropertyDetailSheet: React.FC<{
     }
   };
 
-  // Exclusivity calc
-  const loadingDate = new Date(property.loadingDate);
-  const closingDate = new Date(loadingDate);
-  closingDate.setDate(loadingDate.getDate() + property.exclusivityDays);
-  const diffTime = closingDate.getTime() - new Date().getTime();
-  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+  // Exclusivity calc (fechas locales exactas, sin sumar días extra por UTC o DST)
+  const loadingDate = parsePropertyDate(property.loadingDate);
+  const closingDate = getExclusivityClosingDate(property);
+  const todayMidnight = parsePropertyDate();
+  const diffDays = getExactCalendarDaysDiff(todayMidnight, closingDate);
   
   let statusColor = 'border-white';
   let cardColor = 'border-[#F1F5F9] bg-[#F8FAFC]';
@@ -1662,6 +3011,16 @@ const PropertyDetailSheet: React.FC<{
             </div>
 
             <div className="flex items-center gap-3">
+              {onOpenHistory && (
+                <button
+                  type="button"
+                  onClick={onOpenHistory}
+                  className="flex items-center gap-2 text-xs font-black text-white bg-white/10 hover:bg-white/20 px-4 py-2.5 rounded-xl border border-white/10 transition-all cursor-pointer"
+                >
+                  <History size={14} className="text-blue-400" />
+                  <span>Historial</span>
+                </button>
+              )}
               <button
                 onClick={handleExportPDF}
                 className="flex items-center gap-2 text-xs font-black text-slate-900 bg-white hover:bg-slate-100 px-5 py-2.5 rounded-xl transition-all shadow-sm cursor-pointer"
@@ -1678,7 +3037,56 @@ const PropertyDetailSheet: React.FC<{
               <div className="flex flex-wrap items-center gap-2.5">
                 <select 
                   value={getEffectivePropertyStatus(property)}
-                  onChange={(e) => onUpdate({ ...property, status: e.target.value as PropertyStatus })}
+                  onChange={(e) => {
+                    const nextStatus = e.target.value as PropertyStatus;
+                    const todayStr = new Date().toISOString().split('T')[0];
+                    let nextHistory = property.changeHistory || [];
+                    if (nextStatus === 'Fuera de comercialización' && property.status !== 'Fuera de comercialización') {
+                      nextHistory = [
+                        {
+                          id: Math.random().toString(36).substr(2, 9),
+                          type: 'fuera_comercializacion' as const,
+                          title: 'Fuera de comercialización',
+                          description: 'Propiedad marcada como Fuera de comercialización.',
+                          timestamp: new Date().toISOString(),
+                          user: currentUser?.name || 'Admin',
+                        },
+                        ...nextHistory,
+                      ];
+                    } else if (nextStatus === 'Reservado' && property.status !== 'Reservado') {
+                      nextHistory = [
+                        {
+                          id: Math.random().toString(36).substr(2, 9),
+                          type: 'reservado' as const,
+                          title: 'Propiedad Reservada · En Negociación',
+                          description: 'La propiedad fue marcada como Reservada y pasó a En Negociación.',
+                          timestamp: new Date().toISOString(),
+                          user: currentUser?.name || 'Admin',
+                        },
+                        ...nextHistory,
+                      ];
+                    } else if (nextStatus === 'Vendido' && property.status !== 'Vendido') {
+                      nextHistory = [
+                        {
+                          id: Math.random().toString(36).substr(2, 9),
+                          type: 'vendido' as const,
+                          title: 'Propiedad Vendida · Operación Cerrada',
+                          description: 'La propiedad fue marcada como Vendida y pasó a Operaciones Cerradas.',
+                          timestamp: new Date().toISOString(),
+                          user: currentUser?.name || 'Admin',
+                        },
+                        ...nextHistory,
+                      ];
+                    }
+                    onUpdate({
+                      ...property,
+                      status: nextStatus,
+                      ...(nextStatus === 'Reservado' ? { reservedAt: property.reservedAt || todayStr } : {}),
+                      ...(nextStatus === 'Vendido' ? { soldAt: property.soldAt || todayStr } : {}),
+                      lastUpdated: todayStr,
+                      changeHistory: nextHistory,
+                    });
+                  }}
                   className={`px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-[0.15em] outline-none border-none cursor-pointer shadow-sm transition-all ${
                     getEffectivePropertyStatus(property) === 'Vendido' ? 'bg-emerald-500 text-white' : 
                     getEffectivePropertyStatus(property) === 'Fuera de comercialización' ? 'bg-red-500 text-white' :
@@ -1771,56 +3179,31 @@ const PropertyDetailSheet: React.FC<{
                 Inicio: <span className="text-slate-200">{loadingDate.toLocaleDateString()}</span> · Fin: <span className="text-slate-200">{closingDate.toLocaleDateString()}</span>
               </div>
 
-              {diffDays <= 0 && (
-                <div className="flex items-center gap-2 pt-1">
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <button 
+                  type="button"
+                  onClick={() => {
+                    const defaultEnd = new Date(closingDate);
+                    defaultEnd.setDate(defaultEnd.getDate() + 90);
+                    setRenewNewEndDate(formatLocalDate(defaultEnd));
+                    setRenewNotes('');
+                    setIsRenewModalOpen(true);
+                  }}
+                  className="bg-white text-blue-600 font-black px-4 py-2 rounded-xl text-[10px] uppercase tracking-widest hover:bg-blue-50 transition-all cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  <RefreshCw size={12} />
+                  Renovar Exclusividad
+                </button>
+                {onRequestDecommission && (
                   <button 
-                    onClick={() => {
-                      const newEndDate = prompt('Ingresa la nueva fecha de fin (YYYY-MM-DD):');
-                      if (newEndDate) {
-                        const newDate = new Date(newEndDate);
-                        const oldDate = new Date(property.loadingDate);
-                        const newExclusivityDays = Math.ceil((newDate.getTime() - oldDate.getTime()) / (1000 * 60 * 60 * 24));
-                        onUpdate({
-                          ...property,
-                          exclusivityDays: newExclusivityDays,
-                          logs: [{
-                            id: Math.random().toString(36).substr(2, 9),
-                            text: `Propiedad renovada: Nueva fecha fin ${newEndDate}`,
-                            timestamp: new Date().toISOString(),
-                            user: currentUser?.name || 'Admin',
-                            type: 'action'
-                          }, ...property.logs]
-                        });
-                        toast.success('Fechas renovadas correctamente');
-                      }
-                    }}
-                    className="bg-white text-blue-600 font-black px-4 py-2 rounded-xl text-[10px] uppercase tracking-widest hover:bg-blue-50 transition-all cursor-pointer"
-                  >
-                    Renovar Fechas
-                  </button>
-                  <button 
-                    onClick={() => {
-                      if (confirm('¿Estás seguro de que deseas dar de baja esta propiedad?')) {
-                        onUpdate({
-                          ...property,
-                          status: 'Fuera de comercialización',
-                          logs: [{
-                            id: Math.random().toString(36).substr(2, 9),
-                            text: 'Propiedad dada de baja por vencimiento',
-                            timestamp: new Date().toISOString(),
-                            user: currentUser?.name || 'Admin',
-                            type: 'action'
-                          }, ...property.logs]
-                        });
-                        toast.success('Propiedad dada de baja');
-                      }
-                    }}
+                    type="button"
+                    onClick={() => onRequestDecommission(property)}
                     className="bg-red-600 text-white font-black px-4 py-2 rounded-xl text-[10px] uppercase tracking-widest hover:bg-red-700 transition-all cursor-pointer"
                   >
                     Dar de Baja
                   </button>
-                </div>
-              )}
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -2221,7 +3604,55 @@ const PropertyDetailSheet: React.FC<{
               <form onSubmit={(e) => {
                   e.preventDefault();
                   if (editLocalModel) {
-                    onUpdate(editLocalModel);
+                    const todayStr = new Date().toISOString().split('T')[0];
+                    let nextHistory = editLocalModel.changeHistory || [];
+                    if (
+                      editLocalModel.status === 'Fuera de comercialización' &&
+                      property.status !== 'Fuera de comercialización'
+                    ) {
+                      nextHistory = [
+                        {
+                          id: Math.random().toString(36).substr(2, 9),
+                          type: 'fuera_comercializacion' as const,
+                          title: 'Fuera de comercialización',
+                          description: 'Estado actualizado a Fuera de comercialización desde edición.',
+                          timestamp: new Date().toISOString(),
+                          user: currentUser?.name || 'Admin',
+                        },
+                        ...nextHistory,
+                      ];
+                    } else if (editLocalModel.status === 'Reservado' && property.status !== 'Reservado') {
+                      nextHistory = [
+                        {
+                          id: Math.random().toString(36).substr(2, 9),
+                          type: 'reservado' as const,
+                          title: 'Propiedad Reservada · En Negociación',
+                          description: 'Estado actualizado a Reservado y enviada a En Negociación.',
+                          timestamp: new Date().toISOString(),
+                          user: currentUser?.name || 'Admin',
+                        },
+                        ...nextHistory,
+                      ];
+                    } else if (editLocalModel.status === 'Vendido' && property.status !== 'Vendido') {
+                      nextHistory = [
+                        {
+                          id: Math.random().toString(36).substr(2, 9),
+                          type: 'vendido' as const,
+                          title: 'Propiedad Vendida · Operación Cerrada',
+                          description: 'Estado actualizado a Vendida y enviada a Operaciones Cerradas.',
+                          timestamp: new Date().toISOString(),
+                          user: currentUser?.name || 'Admin',
+                        },
+                        ...nextHistory,
+                      ];
+                    }
+                    onUpdate({
+                      ...editLocalModel,
+                      ...(editLocalModel.status === 'Reservado' ? { reservedAt: editLocalModel.reservedAt || todayStr } : {}),
+                      ...(editLocalModel.status === 'Vendido' ? { soldAt: editLocalModel.soldAt || todayStr } : {}),
+                      lastUpdated: todayStr,
+                      changeHistory: nextHistory,
+                    });
                   }
                   setIsEditModalOpen(false);
               }} className="space-y-6 flex-1 overflow-y-auto px-1 custom-scrollbar">
@@ -2567,6 +3998,142 @@ const PropertyDetailSheet: React.FC<{
         currentUser={currentUser}
       />
     )}
+
+    {/* MODAL: RENOVAR EXCLUSIVIDAD CON EL CLIENTE */}
+    <AnimatePresence>
+      {isRenewModalOpen && (
+        <div
+          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-[#0F172A]/80 backdrop-blur-sm"
+          onClick={() => setIsRenewModalOpen(false)}
+        >
+          <motion.div
+            initial={{ scale: 0.95, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            exit={{ scale: 0.95, opacity: 0 }}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-[32px] shadow-2xl w-full max-w-md p-8 space-y-5 border border-slate-200"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h3 className="text-xl font-black text-[#0F172A] uppercase italic tracking-tight">
+                  Renovar Exclusividad
+                </h3>
+                <p className="text-xs font-bold text-blue-600 mt-1">{property.name}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsRenewModalOpen(false)}
+                className="p-2 bg-slate-100 rounded-full text-[#0F172A] hover:bg-slate-200 cursor-pointer"
+              >
+                <XIcon size={18} />
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!renewNewEndDate) return;
+                const newDate = parsePropertyDate(renewNewEndDate);
+                const startDate = parsePropertyDate(property.loadingDate);
+                const newExclusivityDays = Math.max(
+                  0,
+                  getExactCalendarDaysDiff(startDate, newDate)
+                );
+                const todayStr = formatLocalDate(new Date());
+                const renewalEvent: PropertyChangeEvent = {
+                  id: Math.random().toString(36).substr(2, 9),
+                  type: 'renovacion',
+                  title: 'Exclusividad renovada con el cliente',
+                  description: `Nueva fecha de vencimiento: ${renewNewEndDate} (${newExclusivityDays} días totales).${renewNotes.trim() ? ` Nota: ${renewNotes.trim()}` : ''}`,
+                  timestamp: new Date().toISOString(),
+                  user: currentUser?.name || 'Admin',
+                };
+
+                onUpdate({
+                  ...property,
+                  exclusivityDays: newExclusivityDays,
+                  exclusivityEndDate: renewNewEndDate,
+                  status: property.status === 'Fuera de comercialización' ? 'Producido' : property.status,
+                  lastUpdated: todayStr,
+                  changeHistory: [renewalEvent, ...(property.changeHistory || [])],
+                  logs: [
+                    {
+                      id: Math.random().toString(36).substr(2, 9),
+                      text: `Exclusividad renovada con el cliente hasta ${renewNewEndDate}.`,
+                      timestamp: new Date().toISOString(),
+                      user: currentUser?.name || 'Admin',
+                      type: 'action',
+                    },
+                    ...(property.logs || []),
+                  ],
+                });
+                toast.success('Exclusividad renovada y guardada en el historial');
+                setIsRenewModalOpen(false);
+              }}
+              className="space-y-4"
+            >
+              <div className="space-y-1.5">
+                <label className="block text-[10px] font-black text-[#0F172A] uppercase tracking-wider">
+                  Nueva Fecha de Fin de Exclusividad
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={renewNewEndDate}
+                  onChange={(e) => setRenewNewEndDate(e.target.value)}
+                  onClick={(e) => (e.target as any).showPicker?.()}
+                  className="w-full bg-slate-50 border-2 border-slate-200 rounded-2xl px-4 py-3 text-sm font-bold text-[#0F172A] [color-scheme:light] outline-none focus:border-blue-600 cursor-pointer"
+                />
+                <div className="flex gap-2 pt-1">
+                  {[30, 60, 90].map((extraDays) => (
+                    <button
+                      key={extraDays}
+                      type="button"
+                      onClick={() => {
+                        const base = new Date(Math.max(closingDate.getTime(), parsePropertyDate().getTime()));
+                        base.setDate(base.getDate() + extraDays);
+                        setRenewNewEndDate(formatLocalDate(base));
+                      }}
+                      className="px-3 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-black uppercase hover:bg-blue-100 cursor-pointer"
+                    >
+                      +{extraDays} días
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-[10px] font-black text-[#0F172A] uppercase tracking-wider">
+                  Detalle de Renovación con el Cliente (Opcional)
+                </label>
+                <textarea
+                  value={renewNotes}
+                  onChange={(e) => setRenewNotes(e.target.value)}
+                  placeholder="Ej: Acuerdo firmado con propietario por 90 días adicionales..."
+                  className="w-full bg-slate-50 border-2 border-slate-200 rounded-2xl p-3.5 text-sm font-medium text-[#0F172A] outline-none focus:border-blue-600 min-h-[84px] resize-none"
+                />
+              </div>
+
+              <div className="flex gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsRenewModalOpen(false)}
+                  className="flex-1 py-3 bg-slate-100 text-[#0F172A] rounded-2xl text-xs font-black uppercase tracking-wider hover:bg-slate-200 cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 py-3 bg-blue-600 text-white rounded-2xl text-xs font-black uppercase tracking-wider hover:bg-blue-700 shadow-lg cursor-pointer"
+                >
+                  Guardar Renovación
+                </button>
+              </div>
+            </form>
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
   </div>
 );
 };

@@ -23,10 +23,12 @@ import {
   List,
   CheckCheck,
   Sparkles,
-  Loader2
+  Loader2,
+  Home
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { AppNotification, Client, Campaign, Task, CalendarContent, ContentComment, User } from '../types';
+import { AppNotification, Client, Campaign, Task, CalendarContent, ContentComment, User, Property } from '../types';
+import { buildPropertySystemAlerts } from '../lib/notificationService';
 
 export interface CardCommentItem {
   id: string;
@@ -50,12 +52,20 @@ interface NotificationsModuleProps {
   clients: Client[];
   campaigns: Campaign[];
   tasks: Task[];
+  properties?: Property[];
   currentUser: User | any;
   activeQuarter?: string;
   client?: Client | undefined;
   onUpdateNotification: (id: string, update: Partial<AppNotification>) => void;
   onNavigateToContent: (contentId: string) => void;
   onSelectTask?: (task: Task) => void;
+  onSelectProperty?: (property: Property) => void;
+  onResolvePropertyAlert?: (
+    propertyId: string,
+    alertKind: 'exclusivity_15d' | 'market_15d',
+    resolutionKey: string,
+    resolved: boolean
+  ) => Promise<void> | void;
   onToggleResolveComment?: (campaignId: string, contentId: string, commentId: string, isResolved: boolean) => Promise<void> | void;
   onAddCommentToContent?: (campaignId: string, contentId: string, text: string, authorName?: string) => Promise<void> | void;
   onResolveAllComments?: (campaignIds?: string[]) => Promise<void> | void;
@@ -144,12 +154,15 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
   clients = [],
   campaigns = [],
   tasks = [],
+  properties = [],
   currentUser,
   activeQuarter,
   client,
   onUpdateNotification,
   onNavigateToContent,
   onSelectTask,
+  onSelectProperty,
+  onResolvePropertyAlert,
   onToggleResolveComment,
   onAddCommentToContent,
   onResolveAllComments,
@@ -180,9 +193,9 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
     } catch {}
   };
 
-  // Optimistic local sets to guarantee instantaneous updates & force-resolve even if backend restricts some items
+  // Optimistic local sets/maps to guarantee instantaneous updates in both resolve and reopen directions
   const [locallyResolvedComments, setLocallyResolvedComments] = useState<Set<string>>(new Set());
-  const [locallyResolvedNotifs, setLocallyResolvedNotifs] = useState<Set<string>>(new Set());
+  const [localNotifOverrides, setLocalNotifOverrides] = useState<Map<string, boolean>>(new Map());
   const [isResolvingAll, setIsResolvingAll] = useState(false);
 
   // Inline quick-reply state
@@ -403,27 +416,46 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
       .sort((a, b) => parseTimestamp(b.timestamp) - parseTimestamp(a.timestamp));
   }, [allCardComments, commentStatusFilter, selectedAuthor, searchTerm, locallyResolvedComments]);
 
-  // Combine general system notifications (strictly excluding comment-type notifications) + card system alerts (movements, creations)
+  // Build automatic property alerts (15 days before exclusivity expires & 15 days on market)
+  const propertySystemAlerts = useMemo(() => {
+    return buildPropertySystemAlerts(properties, clients);
+  }, [properties, clients]);
+
+  const isNotifResolved = (notif: any): boolean => {
+    if (localNotifOverrides.has(notif.id)) {
+      return localNotifOverrides.get(notif.id)!;
+    }
+    return Boolean(notif.read || (notif as any).isResolved);
+  };
+
+  // Combine general system notifications (strictly excluding comment-type notifications) + card system alerts + property alerts
   const allSystemAlerts = useMemo(() => {
     // 1. General notifications, filtering out any comment types (as comments belong in 'Comentarios en Tarjetas')
     const nonCommentNotifs = (notifications || [])
       .filter(n => n.type !== 'comentario' && (n as any).type !== 'comment')
       .map(n => ({
         ...n,
-        isCardSystemAlert: false
+        isCardSystemAlert: false,
+        isPropertyAlert: false
       }));
 
-    // 2. Merge with cardSystemAlerts
-    const combined = [...nonCommentNotifs];
+    // 2. Merge with cardSystemAlerts and propertySystemAlerts
+    const combined: any[] = [...nonCommentNotifs];
     cardSystemAlerts.forEach(cAlert => {
       const exists = combined.some(existing => existing.id === cAlert.id || (existing.target === cAlert.target && existing.body === cAlert.body));
       if (!exists) {
         combined.push(cAlert);
       }
     });
+    propertySystemAlerts.forEach(pAlert => {
+      const exists = combined.some(existing => existing.id === pAlert.id);
+      if (!exists) {
+        combined.push(pAlert);
+      }
+    });
 
     return combined.sort((a, b) => parseTimestamp(b.createdAt) - parseTimestamp(a.createdAt));
-  }, [notifications, cardSystemAlerts]);
+  }, [notifications, cardSystemAlerts, propertySystemAlerts]);
 
   // Filtered system notifications: Defaults to 'unread' (only pending alerts shown first)
   const filteredNotifications = useMemo(() => {
@@ -435,10 +467,10 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                               (client.fantasyName && notif.clientId?.toLowerCase() === client.fantasyName.toLowerCase());
           if (!matchClient) return false;
         }
-        if (activeQuarter && (notif as any).quarter && (notif as any).quarter !== activeQuarter) {
+        if (!notif.isPropertyAlert && activeQuarter && (notif as any).quarter && (notif as any).quarter !== activeQuarter) {
           return false;
         }
-        const isResolved = notif.read || (notif as any).isResolved || locallyResolvedNotifs.has(notif.id);
+        const isResolved = isNotifResolved(notif);
 
         if (systemFilterType === 'unread' && isResolved) return false;
 
@@ -453,7 +485,7 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
         return true;
       })
       .sort((a, b) => parseTimestamp(b.createdAt) - parseTimestamp(a.createdAt));
-  }, [allSystemAlerts, client, activeQuarter, systemFilterType, searchTerm, locallyResolvedNotifs]);
+  }, [allSystemAlerts, client, activeQuarter, systemFilterType, searchTerm, localNotifOverrides]);
 
   const unreadCount = useMemo(() => {
     return allSystemAlerts.filter(notif => {
@@ -463,9 +495,9 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                             (client.fantasyName && notif.clientId?.toLowerCase() === client.fantasyName.toLowerCase());
         if (!matchClient) return false;
       }
-      return !(notif.read || (notif as any).isResolved || locallyResolvedNotifs.has(notif.id));
+      return !isNotifResolved(notif);
     }).length;
-  }, [allSystemAlerts, client, locallyResolvedNotifs]);
+  }, [allSystemAlerts, client, localNotifOverrides]);
 
   const allSystemCount = useMemo(() => {
     return allSystemAlerts.filter(notif => {
@@ -500,19 +532,31 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
     }
   };
 
-  // Single Notification resolution handler (handles both system alerts and card-origin alerts)
+  // Single Notification resolution handler (handles system alerts, card alerts, and property alerts)
   const handleToggleResolveSingleNotif = async (notif: any) => {
-    const currentResolved = notif.read || (notif as any).isResolved || locallyResolvedNotifs.has(notif.id);
+    const currentResolved = isNotifResolved(notif);
     const nextResolved = !currentResolved;
 
-    setLocallyResolvedNotifs(prev => {
-      const next = new Set(prev);
-      if (nextResolved) next.add(notif.id);
-      else next.delete(notif.id);
+    setLocalNotifOverrides(prev => {
+      const next = new Map(prev);
+      next.set(notif.id, nextResolved);
       return next;
     });
 
-    if (notif.isCardSystemAlert) {
+    if (notif.isPropertyAlert) {
+      if (onResolvePropertyAlert && notif.propertyId && notif.alertKind && notif.propertyResolutionKey) {
+        try {
+          await onResolvePropertyAlert(
+            notif.propertyId,
+            notif.alertKind,
+            notif.propertyResolutionKey,
+            nextResolved
+          );
+        } catch (err) {
+          console.warn("Could not toggle property alert resolution:", err);
+        }
+      }
+    } else if (notif.isCardSystemAlert) {
       setLocallyResolvedComments(prev => {
         const next = new Set(prev);
         if (nextResolved) next.add(notif.id);
@@ -536,12 +580,16 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
     }
   };
 
-  // Bulk Resolve ALL System Alerts (both system notifications & card system alerts)
+  // Bulk Resolve ALL System Alerts (system notifications, card system alerts, and property alerts)
   const handleResolveAllNotifsAction = async () => {
     setIsResolvingAll(true);
     try {
       const allIds = allSystemAlerts.map(n => n.id);
-      setLocallyResolvedNotifs(prev => new Set([...prev, ...allIds]));
+      setLocalNotifOverrides(prev => {
+        const next = new Map(prev);
+        allIds.forEach(id => next.set(id, true));
+        return next;
+      });
 
       // 1. Resolve standard notifications
       if (onResolveAllNotifications) {
@@ -567,6 +615,18 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
             }
           }
         }
+      }
+
+      // 3. Resolve property alerts
+      if (onResolvePropertyAlert) {
+        const pendingPropAlerts = propertySystemAlerts.filter(p => !isNotifResolved(p));
+        await Promise.allSettled(
+          pendingPropAlerts.map(p =>
+            Promise.resolve(
+              onResolvePropertyAlert(p.propertyId, p.alertKind, p.propertyResolutionKey, true)
+            ).catch(e => console.warn("Could not resolve property alert:", p.id, e))
+          )
+        );
       }
 
       toast.success("Todas las alertas del sistema han sido marcadas como resueltas");
@@ -610,13 +670,17 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
     }
   };
 
-  // Master Bulk Resolve: EVERYTHING (comments + system notifications + card system alerts)
+  // Master Bulk Resolve: EVERYTHING (comments + system notifications + card system alerts + property alerts)
   const handleResolveEverythingAction = async () => {
     setIsResolvingAll(true);
     try {
       const notifIds = allSystemAlerts.map(n => n.id);
       const commentIds = allCardComments.map(c => c.id);
-      setLocallyResolvedNotifs(prev => new Set([...prev, ...notifIds]));
+      setLocalNotifOverrides(prev => {
+        const next = new Map(prev);
+        notifIds.forEach(id => next.set(id, true));
+        return next;
+      });
       setLocallyResolvedComments(prev => new Set([...prev, ...commentIds]));
 
       const promises: Promise<any>[] = [];
@@ -653,6 +717,18 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
             );
           }
         }
+      }
+
+      if (onResolvePropertyAlert) {
+        propertySystemAlerts.forEach(p => {
+          if (!isNotifResolved(p)) {
+            promises.push(
+              Promise.resolve(
+                onResolvePropertyAlert(p.propertyId, p.alertKind, p.propertyResolutionKey, true)
+              ).catch(e => console.warn("Could not resolve property alert:", p.id, e))
+            );
+          }
+        });
       }
 
       await Promise.allSettled(promises);
@@ -1383,12 +1459,16 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
 
               <div className="space-y-2 overflow-y-auto max-h-[720px] custom-scrollbar pr-1">
                 {filteredNotifications.map(notif => {
-                  const isResolved = notif.read || (notif as any).isResolved || locallyResolvedNotifs.has(notif.id);
+                  const isResolved = isNotifResolved(notif);
 
                   return (
                     <div
                       key={notif.id}
                       onClick={() => {
+                        if (notif.isPropertyAlert && notif.rawProperty && onSelectProperty) {
+                          onSelectProperty(notif.rawProperty);
+                          return;
+                        }
                         if (notif.isTask && onSelectTask) {
                           onSelectTask(notif.raw);
                         } else if (notif.target) {
@@ -1401,17 +1481,29 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                       className={`grid grid-cols-1 lg:grid-cols-12 gap-3 items-center p-3.5 rounded-2xl border-2 transition-all cursor-pointer ${
                         isResolved 
                           ? 'bg-slate-50/60 border-slate-100 opacity-75 hover:opacity-100' 
+                          : notif.isPropertyAlert && notif.alertKind === 'exclusivity_15d'
+                          ? 'bg-amber-50/30 border-amber-200 shadow-xs hover:border-amber-400'
+                          : notif.isPropertyAlert && notif.alertKind === 'market_15d'
+                          ? 'bg-indigo-50/30 border-indigo-200 shadow-xs hover:border-indigo-400'
                           : 'bg-white border-blue-100 shadow-xs hover:border-blue-300'
                       }`}
                     >
                       {/* Col 1: Tipo & Estado */}
                       <div className="lg:col-span-2 flex items-center gap-2">
                         <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
-                          notif.body?.includes('movida') || notif.body?.includes('📍') ? 'bg-amber-50 text-amber-600' :
-                          notif.body?.includes('creada') || notif.body?.includes('📅') ? 'bg-blue-50 text-blue-600' :
-                          notif.type === 'change' ? 'bg-amber-50 text-amber-600' : 'bg-emerald-50 text-emerald-600'
+                          notif.isPropertyAlert && notif.alertKind === 'exclusivity_15d'
+                            ? ((notif.daysRemaining ?? 15) <= 5 ? 'bg-red-100 text-red-600' : 'bg-amber-100 text-amber-700')
+                            : notif.isPropertyAlert && notif.alertKind === 'market_15d'
+                            ? 'bg-indigo-100 text-indigo-600'
+                            : notif.body?.includes('movida') || notif.body?.includes('📍') ? 'bg-amber-50 text-amber-600' :
+                            notif.body?.includes('creada') || notif.body?.includes('📅') ? 'bg-blue-50 text-blue-600' :
+                            notif.type === 'change' ? 'bg-amber-50 text-amber-600' : 'bg-emerald-50 text-emerald-600'
                         }`}>
-                          {notif.body?.includes('movida') || notif.body?.includes('📍') ? (
+                          {notif.isPropertyAlert && notif.alertKind === 'exclusivity_15d' ? (
+                            <Clock size={14} />
+                          ) : notif.isPropertyAlert && notif.alertKind === 'market_15d' ? (
+                            <Home size={14} />
+                          ) : notif.body?.includes('movida') || notif.body?.includes('📍') ? (
                             <ArrowRight size={14} />
                           ) : notif.body?.includes('creada') || notif.body?.includes('📅') ? (
                             <Calendar size={14} />
@@ -1439,9 +1531,21 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
 
                       {/* Col 3: Notificación */}
                       <div className="lg:col-span-6 min-w-0">
-                        <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest block truncate">
-                          {notif.title}
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest truncate">
+                            {notif.title}
+                          </span>
+                          {notif.isPropertyAlert && notif.alertKind === 'exclusivity_15d' && (
+                            <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-black text-[8px] uppercase shrink-0">
+                              Exclusividad ≤15d
+                            </span>
+                          )}
+                          {notif.isPropertyAlert && notif.alertKind === 'market_15d' && (
+                            <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 font-black text-[8px] uppercase shrink-0">
+                              +15d en Mercado
+                            </span>
+                          )}
+                        </div>
                         <p className="text-xs font-bold text-slate-800 leading-snug truncate">
                           {notif.body}
                         </p>
@@ -1484,12 +1588,16 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
             /* --- SYSTEM NOTIFICATIONS: CARDS VIEW --- */
             <div className="space-y-3 overflow-y-auto max-h-[700px] custom-scrollbar pr-1">
               {filteredNotifications.map(notif => {
-                const isResolved = notif.read || (notif as any).isResolved || locallyResolvedNotifs.has(notif.id);
+                const isResolved = isNotifResolved(notif);
 
                 return (
                   <div
                     key={notif.id}
                     onClick={() => {
+                      if (notif.isPropertyAlert && notif.rawProperty && onSelectProperty) {
+                        onSelectProperty(notif.rawProperty);
+                        return;
+                      }
                       if (notif.isTask && onSelectTask) {
                         onSelectTask(notif.raw);
                       } else if (notif.target) {
@@ -1500,15 +1608,29 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                       }
                     }}
                     className={`p-4 md:p-5 rounded-2xl border-2 transition-all cursor-pointer flex items-start gap-4 group ${
-                      isResolved ? 'bg-slate-50/60 border-slate-100 opacity-80' : 'bg-white border-blue-100 shadow-sm hover:border-blue-300'
+                      isResolved
+                        ? 'bg-slate-50/60 border-slate-100 opacity-80'
+                        : notif.isPropertyAlert && notif.alertKind === 'exclusivity_15d'
+                        ? 'bg-amber-50/30 border-amber-200 shadow-sm hover:border-amber-400'
+                        : notif.isPropertyAlert && notif.alertKind === 'market_15d'
+                        ? 'bg-indigo-50/30 border-indigo-200 shadow-sm hover:border-indigo-400'
+                        : 'bg-white border-blue-100 shadow-sm hover:border-blue-300'
                     }`}
                   >
                     <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                      notif.body?.includes('movida') || notif.body?.includes('📍') ? 'bg-amber-50 text-amber-600' :
-                      notif.body?.includes('creada') || notif.body?.includes('📅') ? 'bg-blue-50 text-blue-600' :
-                      notif.type === 'change' ? 'bg-amber-50 text-amber-600' : 'bg-emerald-50 text-emerald-600'
+                      notif.isPropertyAlert && notif.alertKind === 'exclusivity_15d'
+                        ? ((notif.daysRemaining ?? 15) <= 5 ? 'bg-red-100 text-red-600' : 'bg-amber-100 text-amber-700')
+                        : notif.isPropertyAlert && notif.alertKind === 'market_15d'
+                        ? 'bg-indigo-100 text-indigo-600'
+                        : notif.body?.includes('movida') || notif.body?.includes('📍') ? 'bg-amber-50 text-amber-600' :
+                        notif.body?.includes('creada') || notif.body?.includes('📅') ? 'bg-blue-50 text-blue-600' :
+                        notif.type === 'change' ? 'bg-amber-50 text-amber-600' : 'bg-emerald-50 text-emerald-600'
                     }`}>
-                      {notif.body?.includes('movida') || notif.body?.includes('📍') ? (
+                      {notif.isPropertyAlert && notif.alertKind === 'exclusivity_15d' ? (
+                        <Clock size={18} />
+                      ) : notif.isPropertyAlert && notif.alertKind === 'market_15d' ? (
+                        <Home size={18} />
+                      ) : notif.body?.includes('movida') || notif.body?.includes('📍') ? (
                         <ArrowRight size={18} />
                       ) : notif.body?.includes('creada') || notif.body?.includes('📅') ? (
                         <Calendar size={18} />
@@ -1521,9 +1643,21 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
 
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center justify-between gap-2 mb-1">
-                        <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest truncate">
-                          {notif.title}
-                        </span>
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest truncate">
+                            {notif.title}
+                          </span>
+                          {notif.isPropertyAlert && notif.alertKind === 'exclusivity_15d' && (
+                            <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-black text-[8px] uppercase tracking-wider shrink-0">
+                              Exclusividad ≤15d
+                            </span>
+                          )}
+                          {notif.isPropertyAlert && notif.alertKind === 'market_15d' && (
+                            <span className="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 font-black text-[8px] uppercase tracking-wider shrink-0">
+                              +15d en Mercado
+                            </span>
+                          )}
+                        </div>
                         <span className="text-[9px] font-bold text-slate-400 shrink-0">
                           {formatDisplayDate(notif.createdAt)}
                         </span>

@@ -1,4 +1,175 @@
-import { CalendarContent } from "../types";
+import { CalendarContent, Client, Property } from "../types";
+
+export const parsePropertyCalendarDate = (dateStr?: string): Date => {
+  if (dateStr) {
+    const m = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) {
+      const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+      d.setHours(0, 0, 0, 0);
+      return d;
+    }
+    const parsed = new Date(dateStr);
+    if (!isNaN(parsed.getTime())) {
+      parsed.setHours(0, 0, 0, 0);
+      return parsed;
+    }
+  }
+  const fallback = new Date();
+  fallback.setHours(0, 0, 0, 0);
+  return fallback;
+};
+
+export const formatPropertyCalendarDate = (d: Date = new Date()): string => {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+};
+
+export const getExactCalendarDaysDiff = (from: Date, to: Date): number => {
+  const utcFrom = Date.UTC(from.getFullYear(), from.getMonth(), from.getDate());
+  const utcTo = Date.UTC(to.getFullYear(), to.getMonth(), to.getDate());
+  return Math.round((utcTo - utcFrom) / (1000 * 60 * 60 * 24));
+};
+
+export const getExclusivityClosingDate = (
+  p: Pick<Property, 'loadingDate' | 'exclusivityDays' | 'exclusivityEndDate'>
+): Date => {
+  if (p.exclusivityEndDate) {
+    return parsePropertyCalendarDate(p.exclusivityEndDate);
+  }
+  const start = parsePropertyCalendarDate(p.loadingDate);
+  const closing = new Date(start.getFullYear(), start.getMonth(), start.getDate() + (p.exclusivityDays || 0));
+  closing.setHours(0, 0, 0, 0);
+  return closing;
+};
+
+export interface PropertySystemAlert {
+  id: string;
+  propertyId: string;
+  alertKind: 'exclusivity_15d' | 'market_15d';
+  propertyResolutionKey: string;
+  daysRemaining?: number;
+  daysOnMarket?: number;
+  rawProperty: Property;
+  isPropertyAlert: true;
+  clientId: string;
+  clientName: string;
+  title: string;
+  body: string;
+  type: 'sistema';
+  read: boolean;
+  isResolved: boolean;
+  createdAt: string;
+  author: string;
+}
+
+export const buildPropertySystemAlerts = (
+  properties: Property[] = [],
+  clients: Client[] = []
+): PropertySystemAlert[] => {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  const alerts: PropertySystemAlert[] = [];
+
+  properties.forEach((prop) => {
+    if (!prop || prop.isDecommissioned) return;
+    if (prop.status === 'Vendido' || prop.status === 'Fuera de comercialización') return;
+
+    const clientObj = clients.find((c) => c.id === prop.clientId);
+    const clientName = clientObj?.fantasyName || clientObj?.name || '';
+
+    const startDate = parsePropertyCalendarDate(prop.loadingDate);
+    const startDateStr = formatPropertyCalendarDate(startDate);
+    const startDisplay = `${String(startDate.getDate()).padStart(2, '0')}/${String(startDate.getMonth() + 1).padStart(2, '0')}/${startDate.getFullYear()}`;
+
+    const closingDate = getExclusivityClosingDate(prop);
+    const closingDateStr = formatPropertyCalendarDate(closingDate);
+    const closingDisplay = `${String(closingDate.getDate()).padStart(2, '0')}/${String(closingDate.getMonth() + 1).padStart(2, '0')}/${closingDate.getFullYear()}`;
+
+    const daysRemaining = getExactCalendarDaysDiff(today, closingDate);
+    const daysOnMarket = getExactCalendarDaysDiff(startDate, today);
+
+    // 1. Alerta de exclusividad a 15 días (o menos) de vencerse
+    if (daysRemaining >= 0 && daysRemaining <= 15) {
+      const windowStart = new Date(
+        closingDate.getFullYear(),
+        closingDate.getMonth(),
+        closingDate.getDate() - 15,
+        9,
+        0,
+        0
+      );
+      const startAt9 = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate(), 9, 0, 0);
+      const todayAt9 = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 9, 0, 0);
+      let createdDate = windowStart < startAt9 ? startAt9 : windowStart;
+      if (createdDate > todayAt9) createdDate = todayAt9;
+
+      const body =
+        daysRemaining === 0
+          ? `La exclusividad de "${prop.name}" vence HOY (${closingDisplay}).`
+          : daysRemaining === 1
+          ? `A "${prop.name}" le falta 1 día para vencer su exclusividad (${closingDisplay}).`
+          : `La propiedad "${prop.name}" está a ${daysRemaining} días de vencer su exclusividad (${closingDisplay}).`;
+
+      const isResolved = prop.exclusivity15DaysAlertResolvedEnd === closingDateStr;
+
+      alerts.push({
+        id: `prop-expiring-${prop.id}-${closingDateStr}`,
+        propertyId: prop.id,
+        alertKind: 'exclusivity_15d',
+        propertyResolutionKey: closingDateStr,
+        daysRemaining,
+        rawProperty: prop,
+        isPropertyAlert: true,
+        clientId: prop.clientId,
+        clientName,
+        title: clientName ? `${clientName} • Vencimiento de Exclusividad` : 'Vencimiento de Exclusividad',
+        body,
+        type: 'sistema',
+        read: isResolved,
+        isResolved,
+        createdAt: createdDate.toISOString(),
+        author: 'Sistema'
+      });
+    }
+
+    // 2. Alerta de primeros 15 días transcurridos en el mercado
+    if (daysOnMarket >= 15) {
+      const milestoneDate = new Date(
+        startDate.getFullYear(),
+        startDate.getMonth(),
+        startDate.getDate() + 15,
+        9,
+        0,
+        0
+      );
+      const isResolved = prop.market15DaysAlertResolvedStart === startDateStr;
+
+      alerts.push({
+        id: `prop-market15-${prop.id}-${startDateStr}`,
+        propertyId: prop.id,
+        alertKind: 'market_15d',
+        propertyResolutionKey: startDateStr,
+        daysOnMarket,
+        rawProperty: prop,
+        isPropertyAlert: true,
+        clientId: prop.clientId,
+        clientName,
+        title: clientName ? `${clientName} • 15 Días en el Mercado` : '15 Días en el Mercado',
+        body: `Pasaron los primeros 15 días en el mercado de "${prop.name}" (creada el ${startDisplay} • ${daysOnMarket} días en cartera).`,
+        type: 'sistema',
+        read: isResolved,
+        isResolved,
+        createdAt: milestoneDate.toISOString(),
+        author: 'Sistema'
+      });
+    }
+  });
+
+  return alerts;
+};
 
 export const getNotificationForStatusChange = (
   content: CalendarContent,

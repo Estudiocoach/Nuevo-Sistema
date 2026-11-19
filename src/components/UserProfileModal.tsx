@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, User, Mail, Shield, Camera, Save, LogOut, Upload, CheckCircle2, Calendar, Loader2 } from 'lucide-react';
 import { User as UserType } from '../types';
@@ -13,13 +13,26 @@ export const UserProfileModal = ({ isOpen, onClose, user, onUpdate, hasCalendar,
   const [saveSuccess, setSaveSuccess] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // Sync formData whenever the modal opens or the active authenticated user changes
+  useEffect(() => {
+    if (user) {
+      setFormData(user);
+    }
+  }, [user, isOpen]);
+
   const handleSave = async () => {
+    if (!user?.id) return;
     setIsSaving(true);
     try {
-      await updateDoc(doc(db, 'users', user.id), formData);
+      // Never write role, allowedModules, email, or id from the self-profile modal
+      const safeProfileUpdate = {
+        name: (formData.name || user.name || '').trim(),
+        avatar: formData.avatar || '',
+      };
+      await updateDoc(doc(db, 'users', user.id), safeProfileUpdate);
       invalidateFsCache(['users', `user_self_${user.id}`]);
       toast.success("Datos guardados correctamente");
-      onUpdate(formData);
+      onUpdate({ ...user, ...safeProfileUpdate });
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 3000);
     } catch (error) {

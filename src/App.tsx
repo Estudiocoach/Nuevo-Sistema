@@ -29,7 +29,6 @@ import {
   Layers, 
   CheckCircle2, 
   Clock, 
-  Sprout,
   AlertCircle,
   AlertTriangle,
   MessageSquare,
@@ -66,7 +65,6 @@ import {
   Activity,
   Shield,
   ChevronRight,
-  Target,
   Zap,
   User as UserIcon,
   Unlock,
@@ -80,7 +78,6 @@ import {
   Check,
   FileCheck,
   Presentation,
-  Instagram,
   Fingerprint,
   Compass,
   Megaphone,
@@ -329,12 +326,10 @@ const SortableSprintCard: React.FC<{
 import { Property, MarketingChecklist, CampaignPost, DashboardStats, CalendarSprint, CalendarContent, ContentFormat, Client, Campaign, ContentComment, ContentMetrics, Quarter, User, Contact, UserRole, AppModule, QuarterSettings, Task, Shooting, MeetingMinute, StoryItem, AppNotification, FinancialService, ClientAgreement, TeamOutput, TeamPayout, ElementValue, LandingLead, AgentLandingPage, Follower, Interaction, InteractionType, CampaignStatus, OrganicFollow, ShowcaseProperty, StatusEntry, ContentChecklistItem } from './types';
 import { PropertyModule } from './components/PropertyModule';
 import { AdsModule } from './components/AdsModule';
-import { FarmingModule } from './components/FarmingModule';
 import { BrandModule } from './components/BrandModule';
 import { MetaPixelGuideModule } from './components/MetaPixelGuideModule';
 import { TaskModule } from './components/TaskModule';
 import { ContentModal } from './components/ContentModal';
-import { ContentPlanningModule } from './components/ContentPlanningModule';
 import { ContentRankingModal } from './components/ContentRankingModal';
 import { PerformanceModal } from './components/PerformanceModal';
 import { StoriesPerformanceModal } from './components/StoriesPerformanceModal';
@@ -359,10 +354,8 @@ import { PerformanceImportModal } from './components/PerformanceImportModal';
 import { getStatusColor } from './lib/statusStyles';
 import FinanceModule from './components/FinanceModule';
 import LandingModule from './components/LandingModule';
-import LeadsModule from './components/LeadsModule';
 import { ContentCalendar } from './components/ContentCalendar';
 import { ContentKanban } from './components/ContentKanban';
-import { DashboardModule } from './components/DashboardModule';
 import { FeedPerformanceSection } from './components/FeedPerformanceSection';
 import { StoriesPerformanceSection } from './components/StoriesPerformanceSection';
 import { UserProfileModal } from './components/UserProfileModal';
@@ -538,8 +531,16 @@ export default function App() {
   
   const [activeTab, setActiveTab] = useState<AppModule>(() => {
     const hasSession = sessionStorage.getItem('hasSession');
-    const saved = localStorage.getItem('activeTab') as AppModule;
-    const quickAccess = localStorage.getItem('quickAccessTab') as AppModule;
+    const savedRaw = localStorage.getItem('activeTab') as string | null;
+    const quickAccessRaw = localStorage.getItem('quickAccessTab') as string | null;
+    const mapLegacyTab = (t: string | null): AppModule | null => {
+      if (!t) return null;
+      if (t === 'overview' || t === 'planificacion') return 'prioridades';
+      if (t === 'youtube') return 'editor';
+      return t as AppModule;
+    };
+    const saved = mapLegacyTab(savedRaw);
+    const quickAccess = mapLegacyTab(quickAccessRaw);
     
     if (!hasSession && quickAccess) {
       sessionStorage.setItem('hasSession', 'true');
@@ -547,11 +548,22 @@ export default function App() {
     }
     
     sessionStorage.setItem('hasSession', 'true');
-    return saved || quickAccess || 'overview';
+    return saved || quickAccess || 'prioridades';
   });
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const [rootView, setRootView] = useState<AppModule>(() => (localStorage.getItem('quickAccessTab') as AppModule) || 'overview');
-  const [quickAccessTab, setQuickAccessTab] = useState<AppModule | null>(() => (localStorage.getItem('quickAccessTab') as AppModule) || null);
+  const [rootView, setRootView] = useState<AppModule>(() => {
+    const saved = localStorage.getItem('quickAccessTab');
+    if (!saved || saved === 'overview' || saved === 'planificacion') return 'prioridades';
+    if (saved === 'youtube') return 'editor';
+    return saved as AppModule;
+  });
+  const [quickAccessTab, setQuickAccessTab] = useState<AppModule | null>(() => {
+    const saved = localStorage.getItem('quickAccessTab');
+    if (!saved) return null;
+    if (saved === 'overview' || saved === 'planificacion') return 'prioridades';
+    if (saved === 'youtube') return 'editor';
+    return saved as AppModule;
+  });
   const [isSelectingQuickAccess, setIsSelectingQuickAccess] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [selectedProperty, setSelectedProperty] = useState<Property | null>(null);
@@ -560,7 +572,6 @@ export default function App() {
   const isCalendar = activeTab === 'calendar';
   const isProduction = activeTab === 'production';
   const isStats = activeTab === 'stats';
-  const isOverview = activeTab === 'overview';
   
   const [currentUser, setCurrentUser] = useState<User>({ id: '', name: 'Cargando...', email: '', role: 'editor', allowedModules: [] });
 
@@ -572,8 +583,7 @@ export default function App() {
   const isPublisher = currentUserRole === 'cm';
   const isClient = currentUserRole === 'client';
   const isFilmmaker = currentUserRole === 'filmmaker';
-  const isYoutube = activeTab === 'youtube';
-  const isProductionView = activeTab === 'editor' || activeTab === 'diseno' || isYoutube;
+  const isProductionView = activeTab === 'editor' || activeTab === 'diseno';
 
   const [allProperties, setAllProperties] = useState<Property[]>([]);
   const [allClients, setAllClients] = useState<Client[]>([]);
@@ -785,15 +795,15 @@ export default function App() {
   });
   
   const DEFAULT_ROLE_PERMISSIONS: Record<UserRole, AppModule[]> = {
-    admin: ['overview', 'prioridades', 'calendar', 'tasks', 'properties', 'anuncios', 'farming', 'seguimiento_organico', 'estadisticas_organico', 'community_manager', 'editor', 'youtube', 'filmmaker', 'diseno', 'publicador', 'cliente', 'chat_cliente', 'planificacion', 'cercania', 'landing', 'leads', 'brand', 'pixel_guide', 'finance', 'users', 'admin', 'stats', 'help', 'notifications'],
-    editor: ['overview', 'prioridades', 'calendar', 'tasks', 'properties', 'editor', 'youtube', 'filmmaker', 'planificacion', 'farming', 'brand', 'notifications', 'help'],
-    designer: ['overview', 'prioridades', 'calendar', 'tasks', 'properties', 'diseno', 'brand', 'notifications', 'help'],
-    cm: ['overview', 'prioridades', 'calendar', 'tasks', 'properties', 'publicador', 'community_manager', 'seguimiento_organico', 'estadisticas_organico', 'chat_cliente', 'planificacion', 'cercania', 'stats', 'brand', 'notifications', 'help'],
-    client: ['overview', 'prioridades', 'calendar', 'tasks', 'properties', 'cliente', 'chat_cliente', 'stats', 'notifications', 'help'],
-    filmmaker: ['overview', 'prioridades', 'calendar', 'tasks', 'properties', 'filmmaker', 'planificacion', 'notifications', 'help'],
-    director: ['overview', 'prioridades', 'calendar', 'tasks', 'properties', 'anuncios', 'farming', 'seguimiento_organico', 'estadisticas_organico', 'community_manager', 'editor', 'youtube', 'filmmaker', 'diseno', 'publicador', 'cliente', 'chat_cliente', 'planificacion', 'cercania', 'landing', 'leads', 'brand', 'pixel_guide', 'finance', 'stats', 'notifications', 'help'],
-    asistente: ['overview', 'prioridades', 'calendar', 'tasks', 'properties', 'leads', 'farming', 'planificacion', 'notifications', 'help'],
-    administrativo: ['overview', 'prioridades', 'calendar', 'tasks', 'properties', 'finance', 'users', 'admin', 'farming', 'notifications', 'help']
+    admin: ['prioridades', 'calendar', 'tasks', 'properties', 'anuncios', 'seguimiento_organico', 'estadisticas_organico', 'community_manager', 'editor', 'filmmaker', 'diseno', 'publicador', 'cliente', 'chat_cliente', 'cercania', 'landing', 'brand', 'pixel_guide', 'finance', 'users', 'admin', 'stats', 'help', 'notifications'],
+    editor: ['prioridades', 'calendar', 'tasks', 'properties', 'editor', 'filmmaker', 'brand', 'notifications', 'help'],
+    designer: ['prioridades', 'calendar', 'tasks', 'properties', 'diseno', 'brand', 'notifications', 'help'],
+    cm: ['prioridades', 'calendar', 'tasks', 'properties', 'publicador', 'community_manager', 'seguimiento_organico', 'estadisticas_organico', 'chat_cliente', 'cercania', 'stats', 'brand', 'notifications', 'help'],
+    client: ['prioridades', 'calendar', 'tasks', 'properties', 'cliente', 'chat_cliente', 'stats', 'notifications', 'help'],
+    filmmaker: ['prioridades', 'calendar', 'tasks', 'properties', 'filmmaker', 'notifications', 'help'],
+    director: ['prioridades', 'calendar', 'tasks', 'properties', 'anuncios', 'seguimiento_organico', 'estadisticas_organico', 'community_manager', 'editor', 'filmmaker', 'diseno', 'publicador', 'cliente', 'chat_cliente', 'cercania', 'landing', 'brand', 'pixel_guide', 'finance', 'stats', 'notifications', 'help'],
+    asistente: ['prioridades', 'calendar', 'tasks', 'properties', 'notifications', 'help'],
+    administrativo: ['prioridades', 'calendar', 'tasks', 'properties', 'finance', 'users', 'admin', 'notifications', 'help']
   };
 
   const [rolePermissions, setRolePermissions] = useState<Record<UserRole, AppModule[]>>(DEFAULT_ROLE_PERMISSIONS);
@@ -1052,15 +1062,18 @@ export default function App() {
   useEffect(() => {
     const path = window.location.pathname;
     if (path.startsWith('/landing/')) {
-      const slug = path.split('/landing/')[1];
+      const rawSlug = path.split('/landing/')[1]?.split('/')[0] || '';
+      const slug = decodeURIComponent(rawSlug).trim();
       if (slug) {
         setIsPublicLanding(true);
         const q = query(collection(db, 'landings'), where('slug', '==', slug), limit(1));
         getDocs(q)
           .then((snap) => {
             if (!snap.empty) {
-              const data = snap.docs[0].data();
+              const docSnap = snap.docs[0];
+              const data = docSnap.data();
               setPublicConfig({
+                id: docSnap.id,
                 ...AGENT_LANDING_DEFAULT_CONFIG,
                 ...data,
                 hero: { ...AGENT_LANDING_DEFAULT_CONFIG.hero, ...(data.hero || {}) },
@@ -1080,6 +1093,10 @@ export default function App() {
           .finally(() => {
             setIsFetchingLanding(false);
           });
+      } else {
+        setIsPublicLanding(true);
+        setPublicConfig(null);
+        setIsFetchingLanding(false);
       }
     } else {
       setIsFetchingLanding(false);
@@ -1179,7 +1196,7 @@ export default function App() {
     if (!isModuleAllowed(activeTab)) {
         let firstChoices: AppModule[] = ['admin', 'calendar', 'users', 'editor', 'diseno', 'publicador', 'cliente', 'stats', 'properties'];
         if (currentUser.role === 'client') {
-           firstChoices = ['cliente', 'landing', 'properties', 'stats', 'calendar', 'overview', 'help'];
+           firstChoices = ['cliente', 'landing', 'properties', 'stats', 'calendar', 'prioridades', 'help'];
         }
         const allowed = firstChoices.find(m => isModuleAllowed(m));
         if (allowed) setActiveTab(allowed);
@@ -1418,7 +1435,7 @@ export default function App() {
     };
 
     const needsProperties =
-      ['properties', 'admin', 'stats', 'crm', 'filmmaker', 'farming', 'anuncios', 'calendar', 'cliente', 'prioridades', 'overview'].includes(activeTab) ||
+      ['properties', 'admin', 'stats', 'crm', 'filmmaker', 'anuncios', 'calendar', 'cliente', 'prioridades'].includes(activeTab) ||
       Boolean(selectedContent);
 
     if (needsProperties) {
@@ -1475,7 +1492,7 @@ export default function App() {
       });
     }
 
-    if (['finance', 'calendar', 'editor', 'diseno', 'youtube', 'publicador'].includes(activeTab) || Boolean(selectedContent)) {
+    if (['finance', 'calendar', 'editor', 'diseno', 'publicador'].includes(activeTab) || Boolean(selectedContent)) {
       ensureCollection('element_values', async () => {
         const docs = await getDocsSmart<ElementValue>(collection(db, 'element_values'), 'element_values', { ttlMs: FS_TTL_STATIC });
         if (!cancelled) setAllElementValues(docs);
@@ -1496,7 +1513,7 @@ export default function App() {
       });
     }
 
-    if (['leads', 'overview'].includes(activeTab)) {
+    if (['landing'].includes(activeTab)) {
       ensureCollection('leads', async () => {
         const docs = await getDocsSmart<LandingLead>(collection(db, 'leads'), 'leads', { ttlMs: FS_TTL_OPERATIONAL });
         if (!cancelled) setAllLeads(docs);
@@ -1510,7 +1527,7 @@ export default function App() {
       });
     }
 
-    if (['seguimiento_organico'].includes(activeTab)) {
+    if (['seguimiento_organico', 'estadisticas_organico', 'community_manager'].includes(activeTab)) {
       ensureCollection('organic_follows', async () => {
         const docs = await getDocsSmart<OrganicFollow>(collection(db, 'organic_follows'), 'organic_follows', { ttlMs: FS_TTL_OPERATIONAL });
         if (!cancelled) setAllOrganicFollows(docs);
@@ -1643,6 +1660,7 @@ export default function App() {
     localStorage.setItem('activeClientId', activeClientId || '');
     localStorage.setItem('activeQuarter', activeQuarter);
     localStorage.setItem('activeTab', activeTab);
+    setProductionFormatFilter('all');
   }, [activeClientId, activeQuarter, activeTab]);
 
   useEffect(() => {
@@ -1679,7 +1697,9 @@ export default function App() {
       });
       setSprints(combinedSprints);
     } else {
-      const clientCamps = campaigns.filter(c => c.clientId === activeClientId && c.quarter === activeQuarter);
+      const clientCamps = [...campaigns]
+        .filter(c => c.clientId === activeClientId && c.quarter === activeQuarter)
+        .sort((a, b) => (b.id?.startsWith('campaign_') ? 1 : 0) - (a.id?.startsWith('campaign_') ? 1 : 0));
       const allMatchingSprints = clientCamps.flatMap(c => c.sprints || []);
       
       // Log for debugging (will show in developer console)
@@ -1689,25 +1709,23 @@ export default function App() {
         console.warn(`No campaign found for client ${activeClientId} in ${activeQuarter}, total campaigns in memory: ${campaigns.length}`);
       }
       
-      // Deduplicate sprints and contents by ID
+      // Deduplicate sprints and contents globally by ID across all sprints & weeks
       const seenSprintIds = new Set<string>();
+      const seenGlobalContentIds = new Set<string>();
       const dedupedSprints = allMatchingSprints.filter(s => {
         if (seenSprintIds.has(s.id)) return false;
         seenSprintIds.add(s.id);
         return true;
       }).map(sprint => ({
         ...sprint,
-        weeks: (sprint.weeks || []).map(week => {
-          const seenContentIds = new Set<string>();
-          return {
-            ...week,
-            contents: (week.contents || []).filter(c => {
-              if (seenContentIds.has(c.id)) return false;
-              seenContentIds.add(c.id);
-              return true;
-            })
-          };
-        })
+        weeks: (sprint.weeks || []).map(week => ({
+          ...week,
+          contents: (week.contents || []).filter(c => {
+            if (seenGlobalContentIds.has(c.id)) return false;
+            seenGlobalContentIds.add(c.id);
+            return true;
+          })
+        }))
       }));
       
       setSprints(dedupedSprints);
@@ -1751,7 +1769,7 @@ export default function App() {
 
   // --- 3. HELPER FUNCTIONS ---
   const isModuleAllowed = useCallback((module: AppModule) => {
-    if (module === 'help' || module === 'overview' || module === 'notifications') return true;
+    if (module === 'help' || module === 'notifications') return true;
     if (currentUser.role === 'admin' || currentUser.email === 'administracion@estudiocoach.com') return true;
     
     // 1. Check direct user permissions
@@ -1771,8 +1789,7 @@ export default function App() {
 
   const isFormatVisibleForUser = useCallback((format: ContentFormat) => {
     // Si estamos en módulos específicos, filtramos por formato obligatoriamente (incluso para admins)
-    if (activeTab === 'youtube') return format === 'YouTube';
-    if (activeTab === 'editor') return ['Reel', 'TikTok'].includes(format);
+    if (activeTab === 'editor') return ['Reel', 'TikTok', 'YouTube'].includes(format);
     if (activeTab === 'diseno') return ['Carrusel', 'Foto', 'Reel'].includes(format);
 
     // Comportamiento por defecto para otras pestañas (como calendario global) para roles directivos
@@ -1785,16 +1802,11 @@ export default function App() {
     }
     
     if (role === 'editor') {
-      const hasYoutubeModule = isModuleAllowed('youtube');
-      const hasEditorModule = isModuleAllowed('editor');
-      
-      if (hasYoutubeModule && !hasEditorModule) return format === 'YouTube';
-      if (hasEditorModule && !hasYoutubeModule) return ['Reel', 'TikTok'].includes(format);
       return ['Reel', 'TikTok', 'YouTube'].includes(format);
     }
     
     return true;
-  }, [activeTab, isAdmin, isDirector, isPublisher, isClient, currentUser.role, isModuleAllowed]);
+  }, [activeTab, isAdmin, isDirector, isPublisher, isClient, currentUser.role]);
 
   const visibleSprints = useMemo(() => {
     if (!sprints) return [];
@@ -3290,26 +3302,65 @@ export default function App() {
 
     // Update local state for fast UI
     setSprints(nextSprints);
+    setAllCampaigns(prev => prev.map(camp => {
+      const hasContent = (camp.sprints || []).some(s => (s.weeks || []).some(w => (w.contents || []).some(c => c.id === contentId)));
+      if (!hasContent) return camp;
+      return {
+        ...camp,
+        sprints: (camp.sprints || []).map(s => ({
+          ...s,
+          weeks: (s.weeks || []).map(w => ({
+            ...w,
+            contents: (w.contents || []).map(c => {
+              if (c.id !== contentId) return c;
+              const updatedHistory = [...(c.statusHistory || [])];
+              if (updates.status && updates.status !== c.status) {
+                updatedHistory.push({ status: updates.status, timestamp: new Date().toISOString() });
+              }
+              return { ...c, ...updates, statusHistory: updatedHistory };
+            })
+          }))
+        }))
+      };
+    }));
 
     // 2. Sync to Firestore
+    let updatedContentFromPool: CalendarContent | undefined;
+
     if (activeClientId !== 'all') {
       syncCampaignSprints(nextSprints);
     } else {
       // In 'all' mode, we find the specific campaign that owns this content
-      const targetCampFound = campaigns.find(camp => 
-        camp.sprints.some(s => s.weeks.some(w => w.contents.some(c => c.id === contentId)))
+      const poolToSearch = allCampaigns.length > 0 ? allCampaigns : campaigns;
+      const targetCampFound = poolToSearch.find(camp => 
+        (camp.sprints || []).some(s => (s.weeks || []).some(w => (w.contents || []).some(c => c.id === contentId)))
       );
       if (targetCampFound) {
         const updatedCamp = {
           ...targetCampFound,
-          sprints: targetCampFound.sprints.map(s => ({
+          sprints: (targetCampFound.sprints || []).map(s => ({
             ...s,
-            weeks: s.weeks.map(w => ({
+            weeks: (s.weeks || []).map(w => ({
               ...w,
-              contents: w.contents.map(c => c.id === contentId ? { ...c, ...updates } : c)
+              contents: (w.contents || []).map(c => {
+                if (c.id === contentId) {
+                  let updatedHistory = [...(c.statusHistory || [])];
+                  if (updates.status && updates.status !== c.status) {
+                    updatedHistory.push({
+                      status: updates.status,
+                      timestamp: new Date().toISOString()
+                    });
+                  }
+                  const nextItem: CalendarContent = { ...c, ...updates, statusHistory: updatedHistory };
+                  updatedContentFromPool = nextItem;
+                  return nextItem;
+                }
+                return c;
+              })
             }))
           }))
         };
+        setAllCampaigns(prev => prev.map(camp => camp.id === updatedCamp.id ? updatedCamp : camp));
         try {
           await setDoc(doc(db, 'campaigns', updatedCamp.id), updatedCamp, { merge: true });
           toast.success("Datos guardados correctamente");
@@ -3320,7 +3371,9 @@ export default function App() {
     }
 
     // 3. FINANCIAL SYNC: Only write to team_output when a billing-relevant field actually changed
-    const finalContentState = (nextSprints || []).flatMap(s => (s?.weeks || []).flatMap(w => w?.contents || [])).find(c => c.id === contentId);
+    const finalContentState =
+      updatedContentFromPool ||
+      (nextSprints || []).flatMap(s => (s?.weeks || []).flatMap(w => w?.contents || [])).find(c => c.id === contentId);
     
     if (finalContentState && finalContentState.memberId) {
       const existingOutput = allOutputs.find(o => o.contentId === contentId);
@@ -3341,8 +3394,8 @@ export default function App() {
         existingOutput.completionDate !== nextCompletionDate;
 
       if (hasChanged) {
-        const targetCamp = campaigns.find(camp => 
-          camp.sprints.some(s => s.weeks.some(w => w.contents.some(c => c.id === contentId)))
+        const targetCamp = (allCampaigns.length > 0 ? allCampaigns : campaigns).find(camp => 
+          (camp.sprints || []).some(s => (s.weeks || []).some(w => (w.contents || []).some(c => c.id === contentId)))
         );
 
         const updatedOutput: TeamOutput = existingOutput ? {
@@ -4074,10 +4127,10 @@ export default function App() {
     if (!isSelectingQuickAccess) return null;
     
     const availableModules: AppModule[] = [
-      'overview', 'prioridades', 'calendar', 'tasks', 'properties', 'anuncios',
-      'farming', 'seguimiento_organico', 'estadisticas_organico', 'community_manager',
-      'editor', 'youtube', 'filmmaker', 'diseno', 'publicador', 'cliente',
-      'chat_cliente', 'planificacion', 'cercania', 'landing', 'leads', 'brand',
+      'prioridades', 'calendar', 'tasks', 'properties', 'anuncios',
+      'seguimiento_organico', 'estadisticas_organico', 'community_manager',
+      'editor', 'filmmaker', 'diseno', 'publicador', 'cliente',
+      'chat_cliente', 'cercania', 'landing', 'brand',
       'pixel_guide', 'finance', 'users', 'admin', 'stats', 'help'
     ].filter(m => isModuleAllowed(m as AppModule)) as AppModule[];
 
@@ -4878,13 +4931,11 @@ export default function App() {
 
   const getQuickAccessInfo = (module: AppModule): { label: string, icon: React.ReactNode } => {
     switch (module) {
-      case 'overview': return { label: 'Tu Espacio', icon: <Activity size={20} /> };
       case 'calendar': return { label: 'Calendario', icon: <Calendar size={20} /> };
       case 'tasks': return { label: 'To do List', icon: <ClipboardCheck size={20} /> };
       case 'stats': return { label: `Reporte ${activeQuarter}`, icon: <TrendingUp size={18} /> };
       case 'filmmaker': return { label: 'Producciones', icon: <Camera size={18} /> };
       case 'editor': return { label: 'Edición de Video', icon: <MousePointerClick size={18} /> };
-      case 'youtube': return { label: 'Videos Portal', icon: <PlayCircle size={18} /> };
       case 'diseno': return { label: 'Diseño Grafico', icon: <Palette size={18} /> };
       case 'publicador': return { label: 'Publicación', icon: <Share2 size={18} /> };
       case 'community_manager': return { label: 'Sobre la audiencia', icon: <Users size={20} /> };
@@ -4892,7 +4943,6 @@ export default function App() {
       case 'cercania': return { label: 'Cercanía', icon: <Star size={18} /> };
       case 'seguimiento_organico': return { label: 'Seguimiento Orgánico', icon: <Compass size={20} /> };
       case 'landing': return { label: 'Landing Pages', icon: <Sparkles size={18} /> };
-      case 'leads': return { label: 'Leads', icon: <Target size={18} /> };
       case 'crm': return { label: 'CRM de Relaciones', icon: <Handshake size={20} /> };
       case 'appointments': return { label: 'Citas y Agenda', icon: <CalendarDays size={20} /> };
       case 'cliente': return { label: 'Plan de MKT', icon: <Rocket size={18} /> };
@@ -4960,7 +5010,6 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                }}
                className="w-full bg-slate-100/50 border border-slate-200/50 rounded-[18px] px-4 py-3 text-[10px] font-black uppercase italic outline-none focus:border-blue-500 transition-all cursor-pointer backdrop-blur-sm"
              >
-                <option value="overview">Tu Espacio</option>
                 <option value="prioridades">Prioridades</option>
                 <option value="calendar">Calendario</option>
                 <option value="tasks">To do List</option>
@@ -5002,15 +5051,12 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
           )}
         </div>
 
-       {(isModuleAllowed('prioridades') || isModuleAllowed('calendar') || isModuleAllowed('tasks') || isModuleAllowed('stats') || isModuleAllowed('notifications')) && (
+       {(isModuleAllowed('prioridades') || isModuleAllowed('tasks') || isModuleAllowed('notifications')) && (
       <div className="mb-10 pt-2">
-          <label className="text-[9px] font-black text-slate-400 uppercase mb-4 block tracking-[0.3em] italic pl-3 opacity-50">Tu espacio</label>
+          <label className="text-[9px] font-black text-slate-400 uppercase mb-4 block tracking-[0.3em] italic pl-3 opacity-50">Espacio de Trabajo</label>
           <div className="space-y-1">
-            <NavItem icon={<Activity size={20} />} label="Tu Espacio" active={activeTab === 'overview'} onClick={() => { setActiveTab('overview'); setIsMobileMenuOpen(false); }} />
             {isModuleAllowed('prioridades') && <NavItem icon={<Zap size={20} />} label="Prioridades" active={activeTab === 'prioridades'} onClick={() => { setActiveTab('prioridades'); setIsMobileMenuOpen(false); }} />}
-            {isModuleAllowed('calendar') && <NavItem icon={<Calendar size={20} />} label="Calendario" active={activeTab === 'calendar'} onClick={() => { setActiveTab('calendar'); setIsMobileMenuOpen(false); }} />}
             {isModuleAllowed('tasks') && <NavItem icon={<ClipboardCheck size={20} />} label="To do List" active={activeTab === 'tasks'} onClick={() => { setActiveTab('tasks'); setIsMobileMenuOpen(false); }} />}
-            {isModuleAllowed('stats') && <NavItem icon={<TrendingUp size={18} />} label={`Reporte ${activeQuarter}`} active={activeTab === 'stats'} onClick={() => { setActiveTab('stats'); setIsMobileMenuOpen(false); }} />}
             {isModuleAllowed('notifications') && (
               <NavItem 
                 icon={<Bell size={20} />} 
@@ -5024,24 +5070,24 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
       </div>
       )}
 
-      {(isModuleAllowed('filmmaker') || isModuleAllowed('editor') || isModuleAllowed('youtube') || isModuleAllowed('diseno')) && (
+      {(isModuleAllowed('calendar') || isModuleAllowed('filmmaker') || isModuleAllowed('editor') || isModuleAllowed('diseno') || isModuleAllowed('publicador') || isModuleAllowed('stats')) && (
       <div className="mb-10 pt-2">
-          <label className="text-[9px] font-black text-slate-400 uppercase mb-4 block tracking-[0.3em] italic pl-3 opacity-50">Producciones</label>
+          <label className="text-[9px] font-black text-slate-400 uppercase mb-4 block tracking-[0.3em] italic pl-3 opacity-50">Contenido</label>
           <div className="space-y-1">
+              {isModuleAllowed('calendar') && <NavItem icon={<Calendar size={20} />} label="Calendario" active={activeTab === 'calendar'} onClick={() => { setActiveTab('calendar'); setIsMobileMenuOpen(false); }} />}
               {isModuleAllowed('filmmaker') && <NavItem icon={<Camera size={18} />} label="Producciones" active={activeTab === 'filmmaker'} onClick={() => { setActiveTab('filmmaker'); setIsMobileMenuOpen(false); }} />}
               {isModuleAllowed('editor') && <NavItem icon={<MousePointerClick size={18} />} label="Edición de Video" active={activeTab === 'editor'} onClick={() => { setActiveTab('editor'); setIsMobileMenuOpen(false); }} />}
-              {isModuleAllowed('youtube') && <NavItem icon={<PlayCircle size={18} />} label="Videos Portal" active={activeTab === 'youtube'} onClick={() => { setActiveTab('youtube'); setIsMobileMenuOpen(false); }} />}
               {isModuleAllowed('diseno') && <NavItem icon={<Palette size={18} />} label="Diseño Grafico" active={activeTab === 'diseno'} onClick={() => { setActiveTab('diseno'); setIsMobileMenuOpen(false); }} />}
+              {isModuleAllowed('publicador') && <NavItem icon={<Share2 size={18} />} label="Publicación" active={activeTab === 'publicador'} onClick={() => { setActiveTab('publicador'); setIsMobileMenuOpen(false); }} />}
+              {isModuleAllowed('stats') && <NavItem icon={<TrendingUp size={18} />} label={`Reporte ${activeQuarter}`} active={activeTab === 'stats'} onClick={() => { setActiveTab('stats'); setIsMobileMenuOpen(false); }} />}
           </div>
       </div>
       )}
 
-      {(isModuleAllowed('publicador') || isModuleAllowed('community_manager') || isModuleAllowed('seguimiento_organico') || isModuleAllowed('planificacion')) && (
+      {(isModuleAllowed('community_manager') || isModuleAllowed('seguimiento_organico')) && (
       <div className="mb-10 pt-2">
           <label className="text-[9px] font-black text-slate-400 uppercase mb-4 block tracking-[0.3em] italic pl-3 opacity-50">Social Media</label>
           <div className="space-y-1">
-              {isModuleAllowed('planificacion') && <NavItem icon={<ListTree size={18} />} label="Planificación" active={activeTab === 'planificacion'} onClick={() => { setActiveTab('planificacion'); setIsMobileMenuOpen(false); }} />}
-              {isModuleAllowed('publicador') && <NavItem icon={<Share2 size={18} />} label="Publicación" active={activeTab === 'publicador'} onClick={() => { setActiveTab('publicador'); setIsMobileMenuOpen(false); }} />}
               {isModuleAllowed('community_manager') && <NavItem icon={<Users size={20} />} label="Sobre la audiencia" active={activeTab === 'community_manager'} onClick={() => { setActiveTab('community_manager'); setIsMobileMenuOpen(false); }} />}
               {isModuleAllowed('community_manager') && <NavItem icon={<LineChart size={20} />} label="Estadísticas Orgánico" active={activeTab === 'estadisticas_organico'} onClick={() => { setActiveTab('estadisticas_organico'); setIsMobileMenuOpen(false); }} />}
               {isModuleAllowed('community_manager') && <NavItem icon={<Star size={18} />} label="Cercanía" active={activeTab === 'cercania'} onClick={() => { setActiveTab('cercania'); setIsMobileMenuOpen(false); }} />}
@@ -5050,13 +5096,11 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
       </div>
       )}
       
-      {(isModuleAllowed('landing') || isModuleAllowed('leads') || isModuleAllowed('farming')) && (
+      {(isModuleAllowed('landing') || isModuleAllowed('pixel_guide') || isModuleAllowed('anuncios')) && (
       <div className="mb-10 pt-2">
           <label className="text-[9px] font-black text-slate-400 uppercase mb-4 block tracking-[0.3em] italic pl-3 opacity-50">Captación y Relaciones</label>
           <div className="space-y-1">
               {isModuleAllowed('landing') && <NavItem icon={<Sparkles size={18} />} label="Landing Pages" active={activeTab === 'landing'} onClick={() => { setActiveTab('landing'); setIsMobileMenuOpen(false); }} />}
-              {isModuleAllowed('leads') && <NavItem icon={<Target size={18} />} label="Leads" active={activeTab === 'leads'} onClick={() => { setActiveTab('leads'); setIsMobileMenuOpen(false); }} />}
-              {isModuleAllowed('farming') && <NavItem icon={<Sprout size={18} />} label="Farming" active={activeTab === 'farming'} onClick={() => { setActiveTab('farming'); setIsMobileMenuOpen(false); }} />}
               {isModuleAllowed('pixel_guide') && <NavItem icon={<Globe size={18} />} label="Guía Pixel & Reseñas" active={activeTab === 'pixel_guide'} onClick={() => { setActiveTab('pixel_guide'); setIsMobileMenuOpen(false); }} />}
               {isModuleAllowed('anuncios') && <NavItem icon={<Megaphone size={18} />} label="Ads & Campañas" active={activeTab === 'anuncios'} onClick={() => { setActiveTab('anuncios'); setIsMobileMenuOpen(false); }} />}
           </div>
@@ -5301,7 +5345,7 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
               </button>
               <div className="flex-1 lg:flex-none">
                 <h2 className="text-lg lg:text-2xl font-black text-[#0F172A] leading-tight flex items-center gap-3 italic uppercase tracking-tighter">
-                  {activeTab === 'overview' ? 'Tu Espacio' :
+                  {activeTab === 'prioridades' ? 'Prioridades' :
                    activeTab === 'help' ? 'Guía Usuario' :
                    activeTab === 'admin' ? 'Supervisión Maestra' : 
                    activeTab === 'finance' ? 'Gestión Financiera' :
@@ -5311,7 +5355,7 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                    'Control Operativo'}
                 </h2>
                 <p className="text-[10px] lg:text-xs text-slate-400 font-black uppercase tracking-[0.2em] mt-1 italic">
-                  {activeTab === 'overview' ? 'Resumen Ejecutivo y Avances Reales' :
+                  {activeTab === 'prioridades' ? 'Prioridades Operativas y Avances Reales' :
                    activeTab === 'finance' ? 'MRR, Costos de Equipo y Rentabilidad' :
                    activeTab === 'calendar' ? 'Campaña Estratégica • Coach Digital' : 
                    activeTab === 'diseno' ? 'Producción de Identidad Visual' : 
@@ -5442,51 +5486,18 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
             onDragEnd={handleDragEnd}
           >
             <div className={activeTab === 'chat_cliente' ? "w-full max-w-full space-y-8" : "max-w-7xl mx-auto space-y-8"}>
-            {activeTab === 'overview' && (
-              <DashboardModule 
-                client={selectedClientObj || undefined}
-                campaigns={(allCampaigns.length > 0 ? allCampaigns : campaigns).filter(c => isMatchCurrentClient(c.clientId))}
-                allCampaigns={(allCampaigns.length > 0 ? allCampaigns : campaigns).filter(c => isMatchCurrentClient(c.clientId))}
-                tasks={tasks.filter(t => isMatchCurrentClient(t.clientId))}
-                users={users}
-                currentUser={currentUser}
-                activeQuarter={activeQuarter}
-                appNotifications={appNotifications.filter(n => isMatchCurrentClient(n.clientId))}
-                clients={allClients}
-                onUpdateNotification={(id, update) => {
-                   updateDoc(doc(db, 'notifications', id), update);
-                   setAppNotifications(prev => prev.map(p => p.id === id ? { ...p, ...update } : p));
-                }}
-                setActiveTab={setActiveTab}
-                onNavigateToContent={(id) => {
-                  const campaignWithContent = (allCampaigns.length > 0 ? allCampaigns : campaigns).find(camp => (camp.sprints || []).some(s => (s.weeks || []).some(w => (w.contents || []).some(c => c.id === id))));
-                  const content = (campaignWithContent?.sprints || []).flatMap(s => (s?.weeks || []).flatMap(w => w?.contents || [])).find(c => c.id === id);
-                  if (content) {
-                    if (campaignWithContent?.clientId) {
-                      setActiveClientId(campaignWithContent.clientId);
-                    }
-                    setSelectedContent(content);
-                    setIsFeedbackModalOpen(true);
-                  }
-                }}
-                onSelectTask={(task) => {
-                  setSelectedTask(task);
-                  setActiveTab('tasks');
-                  if (task.clientId) setActiveClientId(task.clientId);
-                  if (task.quarter) setActiveQuarter(task.quarter);
-                }}
-              />
-            )}
-
             {activeTab === 'prioridades' && (
               <PrioridadesModule 
                 clients={allClients}
-                campaigns={(allCampaigns.length > 0 ? allCampaigns : campaigns).filter(c => isMatchCurrentClient(c.clientId))}
-                allCampaigns={(allCampaigns.length > 0 ? allCampaigns : campaigns).filter(c => isMatchCurrentClient(c.clientId))}
+                campaigns={allCampaigns.length > 0 ? allCampaigns : campaigns}
+                allCampaigns={allCampaigns.length > 0 ? allCampaigns : campaigns}
                 users={users}
                 currentUser={currentUser}
+                isAdmin={isAdmin}
                 activeQuarter={activeQuarter}
-                client={selectedClientObj || undefined}
+                activeClientId={activeClientId}
+                client={activeClientId === 'all' ? undefined : (selectedClientObj || undefined)}
+                onUpdateContentFields={updateContentFields}
                 onNavigateToContent={(id) => {
                   const campaignWithContent = (allCampaigns.length > 0 ? allCampaigns : campaigns).find(camp => (camp.sprints || []).some(s => (s.weeks || []).some(w => (w.contents || []).some(c => c.id === id))));
                   const content = (campaignWithContent?.sprints || []).flatMap(s => (s?.weeks || []).flatMap(w => w?.contents || [])).find(c => c.id === id);
@@ -5495,7 +5506,6 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                       setActiveClientId(campaignWithContent.clientId);
                     }
                     setSelectedContent(content);
-                    setIsFeedbackModalOpen(true);
                   }
                 }}
               />
@@ -5517,13 +5527,10 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
             )}
 
             {activeTab === 'landing' && (
-              <LandingModule clients={clients} activeClientId={activeClientId} />
-            )}
-
-            {activeTab === 'leads' && (
-              <LeadsModule 
-                clients={clients} 
-                leads={activeClientId === 'all' ? allLeads.filter(l => l.quarter && l.quarter.startsWith(activeQuarter)) : allLeads.filter(l => l.clientId === activeClientId && l.quarter && l.quarter.startsWith(activeQuarter))}
+              <LandingModule
+                clients={clients}
+                activeClientId={activeClientId}
+                leads={allLeads}
                 activeQuarter={activeQuarter}
                 onPassToCRM={(lead) => {
                   const tempContact: Contact = {
@@ -5531,14 +5538,16 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                     name: lead.name,
                     phone: lead.phone,
                     email: lead.email,
-                    origin: 'Referidos', // Updated as requested
+                    origin: 'Referidos',
                     lastContact: new Date().toISOString().split('T')[0],
                     limitDate: '',
                     nextContact: '',
                     frequency: 'NUEVO',
                     clientType: 'Lead',
-                    wants: 'Interesado vía Landing',
-                    property: '',
+                    wants: lead.additionalData?.propertyName
+                      ? `Interesado vía Landing (${lead.additionalData.propertyName})`
+                      : 'Interesado vía Landing',
+                    property: lead.additionalData?.propertyName || '',
                     role: 'Prospecto',
                     resources: '',
                     rating: 'B',
@@ -5563,6 +5572,31 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                   };
                   setSelectedLeadForCRM(tempContact);
                   setOriginalLeadId(lead.id);
+                }}
+                onUpdateLeadStatus={async (leadId, status) => {
+                  try {
+                    const target = allLeads.find(l => l.id === leadId);
+                    if (!target) return;
+                    const updated = { ...target, status };
+                    await setDoc(doc(db, 'leads', leadId), updated, { merge: true });
+                    invalidateFsCache('leads');
+                    setAllLeads(prev => prev.map(l => l.id === leadId ? updated : l));
+                    toast.success('Estado del lead actualizado');
+                  } catch (err) {
+                    console.error('Error updating lead status:', err);
+                    toast.error('No se pudo actualizar el estado del lead');
+                  }
+                }}
+                onDeleteLead={async (leadId) => {
+                  try {
+                    await deleteDoc(doc(db, 'leads', leadId));
+                    invalidateFsCache('leads');
+                    setAllLeads(prev => prev.filter(l => l.id !== leadId));
+                    toast.success('Lead eliminado');
+                  } catch (err) {
+                    console.error('Error deleting lead:', err);
+                    toast.error('No se pudo eliminar el lead');
+                  }
                 }}
               />
             )}
@@ -7208,7 +7242,6 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                         allContents={(visibleSprints || []).flatMap(s => (s?.weeks || []).flatMap(w => w?.contents || []))}
                         onContentClick={(content) => {
                           setSelectedContent(content);
-                          setIsFeedbackModalOpen(true);
                         }}
                         initialPropertyId={selectedProperty.id}
                         isModalMode={true}
@@ -7624,6 +7657,7 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
             {activeTab === 'estadisticas_organico' && (
               <OrganicStatsModule 
                 followers={allFollowers.filter(f => isMatchCurrentClient(f.clientId))}
+                organicFollows={allOrganicFollows.filter(o => isMatchCurrentClient(o.clientId))}
                 activeQuarter={activeQuarter}
               />
             )}
@@ -8184,17 +8218,6 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
               </motion.div>
             )}
 
-            {activeTab === 'farming' && (
-              <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="space-y-10">
-                <FarmingModule 
-                  currentUser={currentUser}
-                  campaigns={(allCampaigns.length > 0 ? allCampaigns : campaigns).filter(c => isMatchCurrentClient(c.clientId))}
-                  properties={properties.filter(p => isMatchCurrentClient(p.clientId))}
-                  activeClientId={activeClientId}
-                />
-              </motion.div>
-            )}
-
             {activeTab === 'properties' && (
               <div className="space-y-10">
                 <PropertyModule 
@@ -8282,7 +8305,6 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                   allContents={(visibleSprints || []).flatMap(s => (s?.weeks || []).flatMap(w => w?.contents || []))}
                   onContentClick={(content) => {
                     setSelectedContent(content);
-                    setIsFeedbackModalOpen(true);
                   }}
                   activeClientId={activeClientId}
                   currentUser={currentUser || undefined}
@@ -8396,7 +8418,6 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                     sprints={visibleSprints}
                     onOpenContent={(content) => {
                       setSelectedContent(content);
-                      setIsFeedbackModalOpen(true);
                     }}
                     onUpdateContentDate={handleUpdateContentDate}
                     view="calendar"
@@ -8406,7 +8427,6 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                     sprints={visibleSprints}
                     onOpenContent={(content) => {
                       setSelectedContent(content);
-                      setIsFeedbackModalOpen(true);
                     }}
                     onUpdateContentSprint={(contentId, targetSprintId) => {
                       let sourceContent: CalendarContent | null = null;
@@ -8834,23 +8854,6 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
     )}
   </AnimatePresence>
 
-            {/* CONTENT PLANNING VIEW */}
-            {activeTab === 'planificacion' && (
-              <motion.div 
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                className="w-full h-full"
-              >
-                <ContentPlanningModule 
-                  clientId={activeClientId || 'all'} 
-                  campaigns={campaigns}
-                  isAdmin={isAdmin}
-                  clients={clients}
-                />
-              </motion.div>
-            )}
-
             {/* PUBLISHER VIEW (Updated to Sprint Format) */}
                  {activeTab === 'publicador' && (
                <motion.div 
@@ -8884,7 +8887,6 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                      sprints={visibleSprints}
                      onOpenContent={(content) => {
                        setSelectedContent(content);
-                       setIsFeedbackModalOpen(true);
                      }}
                      onUpdateContentDate={handleUpdateContentDate}
                      view="publicador"
@@ -8975,8 +8977,8 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
               >
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-6">
                   <div>
-                    <h3 className="text-xl md:text-2xl font-black text-[#0F172A] italic uppercase tracking-tighter">Cola de Producción {activeTab === 'diseno' ? 'Diseño' : activeTab === 'youtube' ? 'Videos Portal' : 'Edición'}</h3>
-                    <p className="text-[10px] font-black text-[#64748B] uppercase tracking-widest mt-1 italic">Instrucciones y entregas para el equipo de {activeTab === 'diseno' ? 'diseño de arte' : activeTab === 'youtube' ? 'Videos Portal' : 'edición de video'}.</p>
+                    <h3 className="text-xl md:text-2xl font-black text-[#0F172A] italic uppercase tracking-tighter">Cola de Producción {activeTab === 'diseno' ? 'Diseño' : 'Edición'}</h3>
+                    <p className="text-[10px] font-black text-[#64748B] uppercase tracking-widest mt-1 italic">Instrucciones y entregas para el equipo de {activeTab === 'diseno' ? 'diseño de arte' : 'edición de video'}.</p>
                   </div>
                   <div className="flex items-center gap-2 bg-[#F1F5F9] p-1 rounded-2xl border border-[#E2E8F0] shrink-0">
                     <button 
@@ -9031,6 +9033,25 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                       ))}
                     </div>
                   )}
+
+                  {activeTab === 'editor' && (
+                    <div className="flex flex-wrap items-center gap-2 ml-4">
+                      <span className="text-[10px] font-black text-[#64748B] uppercase tracking-widest mr-2 py-2">Formato:</span>
+                      {['all', 'Reel', 'YouTube'].map(format => (
+                        <button
+                          key={format}
+                          onClick={() => setProductionFormatFilter(format)}
+                          className={`px-4 py-1.5 rounded-full text-[9px] font-black uppercase tracking-widest border transition-all ${
+                            productionFormatFilter === format 
+                              ? 'bg-purple-600 text-white border-purple-600 shadow-sm' 
+                              : 'bg-white text-[#64748B] border-[#E2E8F0] hover:border-purple-300'
+                          }`}
+                        >
+                          {format === 'all' ? 'Todos' : format}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 {/* Contextual Client Selector (Modal Trigger) */}
@@ -9051,24 +9072,24 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                         return c.status === productionStatusFilter;
                       })
                       .filter(c => {
-                        if (activeTab === 'youtube') return c.format === 'YouTube';
                         if (activeTab === 'diseno') {
                           if (productionFormatFilter !== 'all') return c.format === productionFormatFilter;
                           return c.format === 'Reel' || c.format === 'Carrusel' || c.format === 'Foto';
                         }
                         if (activeTab === 'editor') {
-                          if (productionFormatFilter !== 'all') return c.format === productionFormatFilter;
-                          return c.format === 'Reel' || c.format === 'TikTok';
+                          if (productionFormatFilter === 'Reel') return c.format === 'Reel' || c.format === 'TikTok';
+                          if (productionFormatFilter === 'YouTube') return c.format === 'YouTube';
+                          return c.format === 'Reel' || c.format === 'TikTok' || c.format === 'YouTube';
                         }
                         return true;
                       })
 
 
-                  if (allContents.length === 0) {
+                  if (filteredContents.length === 0) {
                     return (
                       <div className="h-64 flex flex-col items-center justify-center bg-white border-2 border-dashed border-[#E2E8F0] rounded-3xl text-[#94A3B8] mt-4">
                         {activeTab === 'diseno' ? <Palette size={48} className="mb-4 opacity-20" /> : <ClipboardCheck size={48} className="mb-4 opacity-20" />}
-                        <p className="font-semibold text-center italic">No hay piezas de {activeTab === 'youtube' ? 'YouTube' : activeTab === 'diseno' ? 'Diseño' : 'Edición'} asignadas aún.</p>
+                        <p className="font-semibold text-center italic">No hay piezas de {activeTab === 'diseno' ? 'Diseño' : 'Edición'} asignadas aún.</p>
                       </div>
                     );
                   }
@@ -9086,7 +9107,7 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                       <div className="grid grid-cols-1 gap-12 mt-4">
                         {filteredSprints.map((sprint, sIdx) => {
                           const hasPieces = sprint.weeks.some(w => w.contents.length > 0);
-                          if (!hasPieces && productionStatusFilter !== 'all') return null;
+                          if (!hasPieces && (productionStatusFilter !== 'all' || productionFormatFilter !== 'all')) return null;
 
                           const isCollapsed = collapsedSprints.includes(sprint.id);
                           const toggleCollapse = () => {
@@ -9170,9 +9191,10 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                                           <div className="flex items-center gap-3 min-w-0 flex-1">
                                             <div className={`w-10 h-10 flex-shrink-0 rounded-2xl flex items-center justify-center font-black text-xs text-white ${
                                               content.format === 'Reel' || content.format === 'TikTok' ? 'bg-gradient-to-br from-purple-500 to-indigo-600' : 
+                                              content.format === 'YouTube' ? 'bg-gradient-to-br from-rose-500 to-red-600' :
                                               content.format === 'Carrusel' ? 'bg-gradient-to-br from-blue-500 to-blue-700' : 'bg-slate-500'
                                             }`}>
-                                              {content.format[0]}
+                                              {content.format === 'YouTube' ? 'YT' : content.format[0]}
                                             </div>
                                             <div className="min-w-0 flex-1">
                                               <p className="text-sm font-extrabold text-[#1E293B] truncate leading-tight group-hover:text-blue-600 transition-colors">{content.title}</p>
@@ -9232,9 +9254,10 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                           <div className="flex flex-col sm:flex-row items-center gap-6 text-center sm:text-left">
                             <div className={`w-16 h-16 rounded-[24px] flex items-center justify-center font-black text-lg text-white shadow-lg shrink-0 ${
                               content.format === 'Reel' ? 'bg-gradient-to-br from-purple-500 to-indigo-600 shadow-purple-100' : 
+                              content.format === 'YouTube' ? 'bg-gradient-to-br from-rose-500 to-red-600 shadow-rose-100' :
                               content.format === 'Carrusel' ? 'bg-gradient-to-br from-blue-500 to-blue-700 shadow-blue-100' : 'bg-slate-500 shadow-slate-100'
                             }`}>
-                              {content.format[0]}
+                              {content.format === 'YouTube' ? 'YT' : content.format[0]}
                             </div>
                             <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-center justify-center sm:justify-start gap-3 mb-3">
@@ -9548,7 +9571,6 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                       setActiveClientId(campaignWithContent.clientId);
                     }
                     setSelectedContent(content);
-                    setIsFeedbackModalOpen(true);
                   }
                 }}
                 onToggleResolveComment={handleToggleResolveComment}

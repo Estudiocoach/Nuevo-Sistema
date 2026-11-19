@@ -46,7 +46,7 @@ export default defineConfig(({ mode }) => {
           ]
         },
         devOptions: {
-          enabled: true
+          enabled: false
         },
         workbox: {
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
@@ -79,6 +79,7 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       hmr: false,
+      ws: false,
       host: '0.0.0.0',
       port: 3000,
     },

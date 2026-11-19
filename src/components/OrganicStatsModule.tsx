@@ -6,14 +6,16 @@ import {
   MessageSquare, Star, HelpCircle as QuestionIcon, Plus, Eye, Compass,
   CheckSquare, Square, Calendar
 } from 'lucide-react';
-import { Follower, InteractionType, Quarter } from '../types';
+import { Follower, OrganicFollow, InteractionType, Quarter } from '../types';
 import { db } from '../services/firebase';
 import { getDocsSmart, invalidateFsCache, FS_TTL_STATIC } from '../services/firestoreCache';
 import { collection, doc, setDoc } from 'firebase/firestore';
 import { toast } from 'sonner';
+import { OrganicReportModal } from './OrganicReportModal';
 
 interface OrganicStatsModuleProps {
   followers: Follower[];
+  organicFollows?: OrganicFollow[];
   activeQuarter?: Quarter;
 }
 
@@ -21,11 +23,13 @@ type TabType = 'paso1' | 'paso2' | 'paso3' | 'paso4';
 
 export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({ 
   followers,
+  organicFollows = [],
   activeQuarter = 'Q2'
 }) => {
   const [activeTab, setActiveTab] = useState<TabType>('paso1');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeActionTab, setActiveActionTab] = useState<string>('dm');
+  const [isReportModalOpen, setIsReportModalOpen] = useState(false);
 
   // Quarter months definition
   const quarterMonths: Record<Quarter, { key: string; label: string; num: string }[]> = {
@@ -450,30 +454,40 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 p-1.5 bg-slate-100 rounded-2xl w-full md:w-auto overflow-x-auto">
-            <button
-              onClick={() => setSelectedMonth('all')}
-              className={`px-5 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all whitespace-nowrap cursor-pointer ${
-                selectedMonth === 'all' 
-                  ? 'bg-[#0F172A] text-white shadow-md' 
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
-              }`}
-            >
-              General Trimestre {activeQuarter} ✨
-            </button>
-            {monthsInQuarter.map(m => (
+          <div className="flex flex-col md:flex-row items-center gap-3 w-full md:w-auto justify-between md:justify-end">
+            <div className="flex items-center gap-1.5 p-1.5 bg-slate-100 rounded-2xl overflow-x-auto w-full md:w-auto">
               <button
-                key={m.key}
-                onClick={() => setSelectedMonth(m.key)}
-                className={`px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all whitespace-nowrap cursor-pointer ${
-                  selectedMonth === m.key 
-                    ? 'bg-indigo-600 text-white shadow-md' 
+                onClick={() => setSelectedMonth('all')}
+                className={`px-5 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all whitespace-nowrap cursor-pointer ${
+                  selectedMonth === 'all' 
+                    ? 'bg-[#0F172A] text-white shadow-md' 
                     : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
                 }`}
               >
-                {m.label.split(' ')[0]}
+                General Trimestre {activeQuarter} ✨
               </button>
-            ))}
+              {monthsInQuarter.map(m => (
+                <button
+                  key={m.key}
+                  onClick={() => setSelectedMonth(m.key)}
+                  className={`px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all whitespace-nowrap cursor-pointer ${
+                    selectedMonth === m.key 
+                      ? 'bg-indigo-600 text-white shadow-md' 
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
+                  }`}
+                >
+                  {m.label.split(' ')[0]}
+                </button>
+              ))}
+            </div>
+
+            <button
+              onClick={() => setIsReportModalOpen(true)}
+              className="px-6 py-3.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl text-[10px] font-black uppercase tracking-widest italic flex items-center gap-2 shadow-lg shadow-indigo-500/20 whitespace-nowrap cursor-pointer transition-transform active:scale-95 w-full md:w-auto justify-center"
+            >
+              <Download size={14} />
+              Descargar Reporte Mensual PDF
+            </button>
           </div>
         </div>
 
@@ -994,6 +1008,17 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({
           </motion.div>
         </AnimatePresence>
       </div>
+
+      <OrganicReportModal
+        isOpen={isReportModalOpen}
+        onClose={() => setIsReportModalOpen(false)}
+        followers={followers}
+        organicFollows={organicFollows}
+        selectedMonth={selectedMonth}
+        activeQuarter={activeQuarter}
+        classifyUser={classifyUser}
+        monthsInQuarter={monthsInQuarter}
+      />
     </div>
   );
 };

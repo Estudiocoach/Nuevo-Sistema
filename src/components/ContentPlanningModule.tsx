@@ -298,113 +298,114 @@ export const ContentPlanningModule: React.FC<Props> = ({ clientId, campaigns, is
   };
 
   return (
-    <div className="space-y-6">
+    <div className="bg-white rounded-[32px] md:rounded-[40px] border-2 border-slate-100 p-5 md:p-7 shadow-sm space-y-5">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+        <div>
+          <h3 className="text-base md:text-lg font-black text-[#0F172A] uppercase tracking-tight italic">
+            Planificación de Contenido
+          </h3>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Crea y gestiona tus planificaciones semanales
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={handleOpenAdminModal}
+            className="flex items-center gap-2 bg-slate-900 hover:bg-slate-800 text-white px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider italic transition-all shadow-sm cursor-pointer"
+          >
+            <Eye size={16} />
+            En Proceso (Global)
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (clientId === 'all' || !clientId) {
+                toast.info('Selecciona una empresa específica arriba para crear una planificación');
+                return;
+              }
+              setSelectedContentIds([]);
+              setPlanName('Planificación Semanal');
+              setIsCreateModalOpen(true);
+            }}
+            className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider italic transition-all shadow-sm cursor-pointer"
+          >
+            <Plus size={16} />
+            Nueva Planificación
+          </button>
+        </div>
+      </div>
+
       {clientId === 'all' || !clientId ? (
-        <div className="bg-slate-50 border-2 border-dashed border-slate-200 rounded-3xl p-12 text-center flex flex-col items-center">
-          <Calendar className="text-slate-300 mb-4" size={48} />
-          <h3 className="text-xl font-black text-[#0F172A] mb-2 uppercase tracking-tighter">Selecciona una marca</h3>
-          <p className="text-sm text-slate-500 max-w-md mx-auto">
-            La planificación de contenidos se gestiona por cliente. Selecciona una cuenta específica para crear o ver sus planificaciones.
+        <div className="bg-slate-50/70 border-2 border-dashed border-slate-200 rounded-2xl p-8 text-center flex flex-col items-center">
+          <Calendar className="text-slate-300 mb-3" size={36} />
+          <h4 className="text-sm font-black text-[#0F172A] mb-1 uppercase tracking-wider italic">Selecciona una marca</h4>
+          <p className="text-xs text-slate-500 max-w-md mx-auto">
+            La planificación de contenidos se gestiona por cliente. Selecciona una cuenta específica para crear o ver sus planificaciones, o revisa las planificaciones en proceso globales arriba.
           </p>
         </div>
       ) : (
-        <>
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-black text-[#0F172A] uppercase tracking-tight italic">Planificación de Contenido</h2>
-          <p className="text-sm text-slate-500 mt-1">Crea y gestiona tus planificaciones semanales</p>
-        </div>
-        <div className="flex items-center gap-3">
-          {isAdmin && (
-            <button 
-              onClick={handleOpenAdminModal}
-              className="flex items-center gap-2 bg-slate-900 hover:bg-slate-800 text-white px-4 py-2.5 rounded-xl font-bold transition-all shadow-lg shadow-slate-900/20"
-            >
-              <Eye size={18} />
-              En Proceso (Global)
-            </button>
-          )}
-        <button 
-          onClick={() => {
-            setSelectedContentIds([]);
-            setPlanName('Planificación Semanal');
-            setIsCreateModalOpen(true);
-          }}
-          className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-xl font-bold transition-all shadow-lg shadow-blue-600/20"
-        >
-          <Plus size={18} />
-          Nueva Planificación
-        </button>
-        </div>
-      </div>
-
-      <div className="flex flex-col gap-3">
-        {plans.map(plan => (
-          <div key={plan.id} className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition-all flex items-center justify-between">
-            <div className="flex items-center gap-4">
-              <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center text-blue-600 flex-shrink-0">
-                <Calendar size={20} />
-              </div>
-              <div>
-                <h3 className="font-bold text-slate-800">{plan.name}</h3>
-                <div className="flex items-center gap-2 mt-0.5">
-                  <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
-                    {new Date(plan.createdAt).toLocaleDateString()}
-                  </span>
-                  <span className="text-slate-300">•</span>
-                  <span className="text-[10px] font-bold text-blue-600 uppercase tracking-wider">
-                    {plan.contentIds.length} Contenidos
-                  </span>
-                  {
-                    <>
-                      <span className="text-slate-300">•</span>
-                      <span className={`text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full ${plan.status === 'En proceso' ? 'bg-yellow-100 text-yellow-600' : plan.status === 'Completado' ? 'bg-green-100 text-green-600' : 'bg-slate-100 text-slate-600'}`}>
-                        {plan.status || 'Pendiente'}
-                      </span>
-                    </>
-                  }
+        <div className="flex flex-col gap-3">
+          {plans.map(plan => (
+            <div key={plan.id} className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition-all flex items-center justify-between">
+              <div className="flex items-center gap-4">
+                <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center text-blue-600 flex-shrink-0">
+                  <Calendar size={20} />
+                </div>
+                <div>
+                  <h3 className="font-bold text-slate-800">{plan.name}</h3>
+                  <div className="flex items-center gap-2 mt-0.5">
+                    <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                      {new Date(plan.createdAt).toLocaleDateString()}
+                    </span>
+                    <span className="text-slate-300">•</span>
+                    <span className="text-[10px] font-bold text-blue-600 uppercase tracking-wider">
+                      {plan.contentIds.length} Contenidos
+                    </span>
+                    <span className="text-slate-300">•</span>
+                    <span className={`text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full ${plan.status === 'En proceso' ? 'bg-yellow-100 text-yellow-600' : plan.status === 'Completado' ? 'bg-green-100 text-green-600' : 'bg-slate-100 text-slate-600'}`}>
+                      {plan.status || 'Pendiente'}
+                    </span>
+                  </div>
                 </div>
               </div>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => openViewModal(plan)}
+                  className="flex items-center justify-center gap-2 bg-slate-900 hover:bg-slate-800 text-white px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer"
+                  title="Visualizar"
+                >
+                  <Eye size={14} />
+                  Ver Detalles
+                </button>
+                <button
+                  onClick={() => {
+                    setSelectedPlan(plan);
+                    handleExportInternal(plan);
+                  }}
+                  className="flex items-center justify-center bg-emerald-50 hover:bg-emerald-100 text-emerald-600 p-2.5 rounded-xl transition-all cursor-pointer"
+                  title="Exportar"
+                >
+                  <Download size={16} />
+                </button>
+                <button
+                  onClick={() => handleDelete(plan.id)}
+                  className="flex items-center justify-center bg-rose-50 hover:bg-rose-100 text-rose-500 p-2.5 rounded-xl transition-all cursor-pointer"
+                  title="Borrar"
+                >
+                  <Trash2 size={16} />
+                </button>
+              </div>
             </div>
-            <div className="flex items-center gap-2">
-              <button 
-                onClick={() => openViewModal(plan)}
-                className="flex items-center justify-center gap-2 bg-slate-900 hover:bg-slate-800 text-white px-4 py-2.5 rounded-xl text-xs font-bold transition-all"
-                title="Visualizar"
-              >
-                <Eye size={14} />
-                Ver Detalles
-              </button>
-              <button 
-                onClick={() => {
-                  setSelectedPlan(plan);
-                  handleExportInternal(plan);
-                }}
-                className="flex items-center justify-center bg-emerald-50 hover:bg-emerald-100 text-emerald-600 p-2.5 rounded-xl transition-all"
-                title="Exportar"
-              >
-                <Download size={16} />
-              </button>
-              <button 
-                onClick={() => handleDelete(plan.id)}
-                className="flex items-center justify-center bg-rose-50 hover:bg-rose-100 text-rose-500 p-2.5 rounded-xl transition-all"
-                title="Borrar"
-              >
-                <Trash2 size={16} />
-              </button>
+          ))}
+          {plans.length === 0 && (
+            <div className="bg-slate-50/70 border-2 border-dashed border-slate-200 rounded-2xl p-8 text-center">
+              <Calendar className="mx-auto text-slate-300 mb-3" size={36} />
+              <h4 className="text-sm font-black text-slate-700 mb-1 uppercase italic">Sin planificaciones</h4>
+              <p className="text-xs text-slate-500">Crea tu primera planificación seleccionando el contenido disponible para la cuenta.</p>
             </div>
-          </div>
-        ))}
-        {plans.length === 0 && (
-          <div className="bg-slate-50 border-2 border-dashed border-slate-200 rounded-3xl p-12 text-center">
-            <Calendar className="mx-auto text-slate-300 mb-4" size={48} />
-            <h3 className="text-lg font-bold text-slate-700 mb-2">Sin planificaciones</h3>
-            <p className="text-sm text-slate-500">Crea tu primera planificación seleccionando el contenido disponible para la cuenta.</p>
-          </div>
-        )}
-      </div>
-
-        </>
+          )}
+        </div>
       )}
       {/* Create Modal */}
       <AnimatePresence>

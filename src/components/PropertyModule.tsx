@@ -1,11 +1,10 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Home, Clock, ClipboardCheck, Activity, MessageSquare, Plus, Trash2, Calendar, AlertCircle, FileText, TrendingUp, Image as ImageIcon, Save, CheckCircle2, ChevronRight, ChevronLeft, ChevronDown, ChevronUp, Search, ExternalLink, X as XIcon, Loader2, Camera, Edit2, ClipboardList, Folder, Info, Users, Download, Check, Star } from 'lucide-react';
+import { Home, Clock, ClipboardCheck, Activity, MessageSquare, Plus, Trash2, Calendar, AlertCircle, FileText, TrendingUp, Save, CheckCircle2, ChevronRight, ChevronLeft, ChevronDown, ChevronUp, Search, ExternalLink, X as XIcon, Loader2, Edit2, ClipboardList, Folder, Info, Users, Download, Check, Star } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { addLogoToPDF } from '../lib/pdfUtils';
-import { Property, PropertyStatus, PropertyCategory, PropertyMetric, PropertyLog, CalendarContent, Platform, DocumentRef, MarketingChecklist, User, PropertyChecklist, Contact } from '../types';
-import { uploadFile } from '../lib/storage';
+import { Property, PropertyStatus, PropertyCategory, PropertyMetric, PropertyLog, CalendarContent, Platform, DocumentRef, MarketingChecklist, User, PropertyChecklist, Contact, ContentFormat } from '../types';
 import { googleCalendarService, GoogleCalendarEvent } from '../services/googleCalendarService';
 import { toast } from 'sonner';
 
@@ -59,20 +58,6 @@ interface PropertyModuleProps {
   onCreateContent?: (propertyId: string, title: string, format: ContentFormat) => void;
 }
 
-const TabItem: React.FC<{ label: string, active: boolean, onClick: () => void, icon: React.ReactNode }> = ({ label, active, onClick, icon }) => (
-  <button
-    onClick={onClick}
-    className={`flex items-center gap-2 px-6 py-4 rounded-2xl font-bold text-xs uppercase tracking-widest transition-all whitespace-nowrap ${
-      active 
-        ? 'bg-[#0F172A] text-white shadow-lg shadow-blue-500/20' 
-        : 'text-slate-500 hover:text-[#0F172A] hover:bg-slate-50'
-    }`}
-  >
-    {icon}
-    {label}
-  </button>
-);
-
 export const PropertyModule: React.FC<PropertyModuleProps> = ({ 
   properties, 
   contacts = [],
@@ -91,7 +76,6 @@ export const PropertyModule: React.FC<PropertyModuleProps> = ({
 }) => {
   const [selectedPropertyId, setSelectedPropertyId] = useState<string | null>(initialPropertyId);
   const [isNewPropertyModalOpen, setIsNewPropertyModalOpen] = useState(false);
-  const [isUploading, setIsUploading] = useState(false);
   const [isExportingPortfolio, setIsExportingPortfolio] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
 
@@ -388,14 +372,9 @@ export const PropertyModule: React.FC<PropertyModuleProps> = ({
                       onClick={() => setSelectedPropertyId(p.id)}
                     >
                       <td className="px-8 py-6">
-                        <div className="flex items-center gap-4">
-                          <div className="w-16 h-12 rounded-xl bg-slate-100 overflow-hidden flex-shrink-0 border border-slate-200">
-                             {p.imageUrl ? <img src={p.imageUrl} className="w-full h-full object-cover" /> : <Home className="w-full h-full p-3 text-slate-300" />}
-                          </div>
-                          <div>
-                            <p className="font-bold text-[#0F172A] text-lg tracking-tight">{p.name}</p>
-                            <p className="text-[10px] text-[#94A3B8] font-bold uppercase tracking-widest">ult. actualizacion: {p.lastUpdated || 'Sin fecha'}</p>
-                          </div>
+                        <div>
+                          <p className="font-bold text-[#0F172A] text-lg tracking-tight">{p.name}</p>
+                          <p className="text-[10px] text-[#94A3B8] font-bold uppercase tracking-widest mt-0.5">ult. actualizacion: {p.lastUpdated || 'Sin fecha'}</p>
                         </div>
                       </td>
                       <td className="px-8 py-6">
@@ -595,28 +574,34 @@ const NewPropertyModal: React.FC<{
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 px-2">
                 <div className="space-y-3">
                   <label className="block text-[10px] font-black text-[#64748B] uppercase tracking-widest">Categoría del Inmueble</label>
-                  <select 
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value as PropertyCategory)}
-                    className="w-full bg-[#F8FAFC] border-2 border-[#F1F5F9] rounded-2xl px-5 py-4 outline-none font-bold text-sm appearance-none"
-                  >
-                    <option value="Tipo A+">Tipo A+ (Premium)</option>
-                    <option value="Tipo A">Tipo A (Estándar)</option>
-                    <option value="Tipo B">Tipo B (Express)</option>
-                    <option value="Tipo C">Tipo C (Básico)</option>
-                  </select>
+                  <div className="relative">
+                    <select 
+                      value={category}
+                      onChange={(e) => setCategory(e.target.value as PropertyCategory)}
+                      className="w-full bg-white border-2 border-slate-200 focus:border-blue-500 rounded-2xl px-5 py-4 pr-10 outline-none font-bold text-sm text-[#0F172A] appearance-none cursor-pointer shadow-xs transition-all"
+                    >
+                      <option value="Tipo A+" className="bg-white text-[#0F172A]">Tipo A+ (Premium)</option>
+                      <option value="Tipo A" className="bg-white text-[#0F172A]">Tipo A (Estándar)</option>
+                      <option value="Tipo B" className="bg-white text-[#0F172A]">Tipo B (Express)</option>
+                      <option value="Tipo C" className="bg-white text-[#0F172A]">Tipo C (Básico)</option>
+                    </select>
+                    <ChevronDown size={16} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" />
+                  </div>
                 </div>
                 <div className="space-y-3">
                   <label className="block text-[10px] font-black text-[#64748B] uppercase tracking-widest">Plazo de Exclusividad</label>
-                  <select 
-                    value={exclusivityMonths}
-                    onChange={(e) => setExclusivityMonths(Number(e.target.value))}
-                    className="w-full bg-[#F8FAFC] border-2 border-[#F1F5F9] rounded-2xl px-5 py-4 outline-none font-bold text-sm appearance-none"
-                  >
-                    {[1,2,3,4,6,12].map(m => (
-                      <option key={m} value={m}>{m} Mes{m > 1 ? 'es' : ''}</option>
-                    ))}
-                  </select>
+                  <div className="relative">
+                    <select 
+                      value={exclusivityMonths}
+                      onChange={(e) => setExclusivityMonths(Number(e.target.value))}
+                      className="w-full bg-white border-2 border-slate-200 focus:border-blue-500 rounded-2xl px-5 py-4 pr-10 outline-none font-bold text-sm text-[#0F172A] appearance-none cursor-pointer shadow-xs transition-all"
+                    >
+                      {[1,2,3,4,6,12].map(m => (
+                        <option key={m} value={m} className="bg-white text-[#0F172A]">{m} Mes{m > 1 ? 'es' : ''}</option>
+                      ))}
+                    </select>
+                    <ChevronDown size={16} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" />
+                  </div>
                 </div>
               </div>
             </div>
@@ -736,7 +721,7 @@ const ScheduleShootingModal: React.FC<{
               required
               value={title}
               onChange={e => setTitle(e.target.value)}
-              className="w-full bg-[#F8FAFC] border border-[#F1F5F9] rounded-xl px-4 py-3 outline-none focus:border-blue-300 font-bold" 
+              className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 outline-none focus:border-blue-500 font-bold text-[#0F172A]" 
             />
           </div>
           
@@ -747,7 +732,7 @@ const ScheduleShootingModal: React.FC<{
               required
               value={date}
               onChange={e => setDate(e.target.value)}
-              className="w-full bg-[#F8FAFC] border border-[#F1F5F9] rounded-xl px-4 py-3 outline-none focus:border-blue-300 font-bold" 
+              className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 outline-none focus:border-blue-500 font-bold text-[#0F172A]" 
             />
           </div>
 
@@ -759,7 +744,7 @@ const ScheduleShootingModal: React.FC<{
                 required
                 value={startTime}
                 onChange={e => setStartTime(e.target.value)}
-                className="w-full bg-[#F8FAFC] border border-[#F1F5F9] rounded-xl px-4 py-3 outline-none focus:border-blue-300 font-bold" 
+                className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 outline-none focus:border-blue-500 font-bold text-[#0F172A]" 
               />
             </div>
             <div className="space-y-2">
@@ -769,7 +754,7 @@ const ScheduleShootingModal: React.FC<{
                 required
                 value={endTime}
                 onChange={e => setEndTime(e.target.value)}
-                className="w-full bg-[#F8FAFC] border border-[#F1F5F9] rounded-xl px-4 py-3 outline-none focus:border-blue-300 font-bold" 
+                className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 outline-none focus:border-blue-500 font-bold text-[#0F172A]" 
               />
             </div>
           </div>
@@ -780,7 +765,7 @@ const ScheduleShootingModal: React.FC<{
               value={location}
               onChange={e => setLocation(e.target.value)}
               placeholder="Dirección o punto de encuentro"
-              className="w-full bg-[#F8FAFC] border border-[#F1F5F9] rounded-xl px-4 py-3 outline-none focus:border-blue-300 font-bold" 
+              className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 outline-none focus:border-blue-500 font-bold text-[#0F172A]" 
             />
           </div>
 
@@ -811,11 +796,8 @@ const PropertyDetailSheet: React.FC<{
   currentUser?: User;
   onCreateContent?: (propertyId: string, title: string, format: ContentFormat) => void;
 }> = ({ property, contacts = [], onBack, onUpdate, onViewContact, allContents, onContentClick, isModalMode, onCloseModal, currentUser, onCreateContent }) => {
-  const [activeSubTab, setActiveSubTab] = useState<'diagnostico' | 'rendimiento'>('diagnostico');
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const [selectedReportMonth, setSelectedReportMonth] = useState<string>('');
-  const [isMktActionsExpanded, setIsMktActionsExpanded] = useState(false);
-  const [isUploading, setIsUploading] = useState(false);
   const [newLog, setNewLog] = useState('');
   const [isMetricModalOpen, setIsMetricModalOpen] = useState(false);
   const [selectedPlatform, setSelectedPlatform] = useState<Platform>('General');
@@ -1045,38 +1027,133 @@ const PropertyDetailSheet: React.FC<{
     });
   };
 
-  const handleExportMonthlyPDF = (monthName: string) => {
+  const drawSingleLineText = (doc: jsPDF, text: string, x: number, y: number, maxWidth: number, startSize: number, minSize: number = 7) => {
+    let fontSize = startSize;
+    doc.setFontSize(fontSize);
+    while (doc.getTextWidth(text) > maxWidth && fontSize > minSize) {
+      fontSize -= 0.5;
+      doc.setFontSize(fontSize);
+    }
+    doc.text(text, x, y);
+  };
+
+  const applyReportFooter = (doc: jsPDF) => {
+    const totalPages = (doc as any).internal.getNumberOfPages();
+    for (let i = 1; i <= totalPages; i++) {
+      doc.setPage(i);
+      doc.setFontSize(8);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(148, 163, 184);
+      doc.text("Este reporte refleja el impacto digital debido a la gestion de la agencia Estudio Coach. (@estudiocoach)", 15, 285);
+    }
+  };
+
+  const handleExportMonthlyPDF = async (monthName: string) => {
     try {
       const doc = new jsPDF();
+
+      // Header con logo a la izquierda
       doc.setFillColor(15, 23, 42);
-      doc.rect(0, 0, 210, 40, 'F');
-      doc.setFontSize(22);
+      doc.rect(0, 0, 210, 38, 'F');
+      await addLogoToPDF(doc, 15, 9, 20, 20);
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(20);
       doc.setTextColor(255, 255, 255);
-      doc.text("ESTUDIO COACH", 20, 25);
-      doc.setFontSize(10);
+      doc.text("ESTUDIO COACH", 40, 20);
+
+      doc.setFont('helvetica', 'normal');
       doc.setTextColor(148, 163, 184);
-      doc.text(`Reporte Mensual (${monthName}) - ${property.name.toUpperCase()}`, 20, 33);
-      
+      const monthLabel = monthName.charAt(0).toUpperCase() + monthName.slice(1);
+      drawSingleLineText(doc, `Reporte ${monthLabel} de Redes Sociales de - ${property.name.toUpperCase()}`, 40, 28, 155, 10, 6.5);
+
+      // Debajo del encabezado: NOMBRE PROPIEDAD a la izquierda, FECHA DE IMPRESION a la derecha, estado debajo
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(15, 23, 42);
+      drawSingleLineText(doc, property.name.toUpperCase(), 15, 52, 125, 14, 9);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9.5);
+      doc.setTextColor(100, 116, 139);
+      doc.text(`FECHA DE IMPRESIÓN: ${new Date().toLocaleDateString()}`, 195, 52, { align: 'right' });
+
+      doc.setFontSize(10);
+      doc.setTextColor(100, 116, 139);
+      doc.text(`Estado Actual: ${getEffectivePropertyStatus(property)}`, 15, 59);
+
+      // Título de tabla en un solo renglón
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(11);
+      doc.setTextColor(15, 23, 42);
+      doc.text("DESGLOSE POR RED SOCIAL", 15, 72);
+
       const filteredMetrics = property.metrics.filter(m => m.month.toLowerCase() === monthName.toLowerCase());
       const metricsData = filteredMetrics.map(m => [
         m.platform || 'General',
-        m.views?.toLocaleString() || '0',
-        m.interactions.toLocaleString(),
-        m.clicks.toLocaleString(),
-        m.shares?.toLocaleString() || '0',
-        m.saves.toLocaleString(),
-        m.leads.toString()
+        (m.views ?? 0).toLocaleString(),
+        (m.interactions ?? 0).toLocaleString(),
+        (m.clicks ?? 0).toLocaleString(),
+        (m.shares ?? 0).toLocaleString(),
+        (m.saves ?? 0).toLocaleString(),
+        (m.leads ?? 0).toString()
       ]);
 
       autoTable(doc, {
-        startY: 55,
-        head: [['Canal / Plataforma', 'Vistas', 'Interacciones', 'Clics', 'Compartidos', 'Guardados', 'Leads']],
+        startY: 77,
+        head: [['Red Social', 'Vistas', 'Interacciones', 'Clics', 'Compartidos', 'Guardados', 'Leads']],
         body: metricsData.length > 0 ? metricsData : [['General', '0', '0', '0', '0', '0', '0']],
         theme: 'striped',
-        headStyles: { fillColor: [15, 23, 42], textColor: 255, fontSize: 9, fontStyle: 'bold', cellPadding: 5 },
-        bodyStyles: { fontSize: 9, cellPadding: 5 },
-        margin: { left: 20, right: 20 }
+        headStyles: { fillColor: [15, 23, 42], textColor: 255, fontSize: 8, fontStyle: 'bold', cellPadding: { top: 4, right: 2, bottom: 4, left: 2 }, halign: 'center' },
+        bodyStyles: { fontSize: 8.5, cellPadding: { top: 4, right: 2, bottom: 4, left: 2 }, halign: 'center' },
+        columnStyles: {
+          0: { cellWidth: 38, halign: 'left', fontStyle: 'bold' },
+          1: { cellWidth: 22 },
+          2: { cellWidth: 28 },
+          3: { cellWidth: 18 },
+          4: { cellWidth: 28 },
+          5: { cellWidth: 26 },
+          6: { cellWidth: 20 }
+        },
+        margin: { left: 15, right: 15 }
       });
+
+      const platformSpecific = filteredMetrics.filter(m => m.platform && m.platform !== 'General');
+      const summarySource = platformSpecific.length > 0 ? platformSpecific : filteredMetrics;
+      const calcMonthSum = (field: 'interactions' | 'leads' | 'clicks' | 'views' | 'shares' | 'saves') =>
+        summarySource.reduce((acc, m) => acc + ((m[field] ?? 0) as number), 0);
+
+      const totalViews = calcMonthSum('views');
+      const totalInteractions = calcMonthSum('interactions');
+      const totalClicks = calcMonthSum('clicks');
+      const totalShares = calcMonthSum('shares');
+      const totalLeads = calcMonthSum('leads');
+
+      let summaryY = ((doc as any).lastAutoTable?.finalY || 100) + 12;
+      if (summaryY + 50 > 272) {
+        doc.addPage();
+        summaryY = 20;
+      }
+
+      doc.setFillColor(248, 250, 252);
+      doc.roundedRect(15, summaryY, 180, 45, 5, 5, 'F');
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(11);
+      doc.setTextColor(15, 23, 42);
+      doc.text("RESUMEN DE PERFORMANCE GLOBAL", 25, summaryY + 11);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(10);
+      doc.text(`Total Visualizaciones: ${totalViews.toLocaleString()}`, 25, summaryY + 21);
+      doc.text(`Total Interacciones: ${totalInteractions.toLocaleString()}`, 25, summaryY + 29);
+      doc.text(`Total Clics en Enlace: ${totalClicks.toLocaleString()}`, 25, summaryY + 37);
+
+      doc.text(`Total Veces Compartidas: ${totalShares.toLocaleString()}`, 110, summaryY + 29);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(37, 99, 235);
+      doc.text(`TOTAL LEADS GENERADOS: ${totalLeads}`, 110, summaryY + 21);
+
+      applyReportFooter(doc);
 
       doc.save(`Reporte_Mensual_${monthName.replace(/\s+/g, '_')}_${property.name.replace(/\s+/g, '_')}.pdf`);
       toast.success(`Reporte mensual de ${monthName} generado con éxito`);
@@ -1086,38 +1163,112 @@ const PropertyDetailSheet: React.FC<{
     }
   };
 
-  const handleExportGeneralPDF = () => {
+  const handleExportGeneralPDF = async () => {
     try {
       const doc = new jsPDF();
+
+      // Header con logo a la izquierda
       doc.setFillColor(15, 23, 42);
-      doc.rect(0, 0, 210, 40, 'F');
-      doc.setFontSize(22);
+      doc.rect(0, 0, 210, 38, 'F');
+      await addLogoToPDF(doc, 15, 9, 20, 20);
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(20);
       doc.setTextColor(255, 255, 255);
-      doc.text("ESTUDIO COACH", 20, 25);
-      doc.setFontSize(10);
+      doc.text("ESTUDIO COACH", 40, 20);
+
+      doc.setFont('helvetica', 'normal');
       doc.setTextColor(148, 163, 184);
-      doc.text(`Reporte General Acumulado - ${property.name.toUpperCase()}`, 20, 33);
-      
+      drawSingleLineText(doc, `Reporte de Redes Sociales de - ${property.name.toUpperCase()}`, 40, 28, 155, 10, 6.5);
+
+      // Debajo del encabezado: NOMBRE PROPIEDAD a la izquierda, FECHA DE IMPRESION a la derecha, estado debajo
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(15, 23, 42);
+      drawSingleLineText(doc, property.name.toUpperCase(), 15, 52, 125, 14, 9);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9.5);
+      doc.setTextColor(100, 116, 139);
+      doc.text(`FECHA DE IMPRESIÓN: ${new Date().toLocaleDateString()}`, 195, 52, { align: 'right' });
+
+      doc.setFontSize(10);
+      doc.setTextColor(100, 116, 139);
+      doc.text(`Estado Actual: ${getEffectivePropertyStatus(property)}`, 15, 59);
+
+      // Título de tabla en un solo renglón
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(11);
+      doc.setTextColor(15, 23, 42);
+      doc.text("DESGLOSE POR RED SOCIAL", 15, 72);
+
       const metricsData = property.metrics.map(m => [
         m.month,
         m.platform || 'General',
-        m.views?.toLocaleString() || '0',
-        m.interactions.toLocaleString(),
-        m.clicks.toLocaleString(),
-        m.shares?.toLocaleString() || '0',
-        m.saves.toLocaleString(),
-        m.leads.toString()
+        (m.views ?? 0).toLocaleString(),
+        (m.interactions ?? 0).toLocaleString(),
+        (m.clicks ?? 0).toLocaleString(),
+        (m.shares ?? 0).toLocaleString(),
+        (m.saves ?? 0).toLocaleString(),
+        (m.leads ?? 0).toString()
       ]);
 
       autoTable(doc, {
-        startY: 55,
-        head: [['Mes', 'Canal / Plataforma', 'Vistas', 'Interacciones', 'Clics', 'Compartidos', 'Guardados', 'Leads']],
+        startY: 77,
+        head: [['Mes', 'Red Social', 'Vistas', 'Interacciones', 'Clics', 'Compartidos', 'Guardados', 'Leads']],
         body: metricsData.length > 0 ? metricsData : [['---', 'General', '0', '0', '0', '0', '0', '0']],
         theme: 'striped',
-        headStyles: { fillColor: [15, 23, 42], textColor: 255, fontSize: 9, fontStyle: 'bold', cellPadding: 5 },
-        bodyStyles: { fontSize: 9, cellPadding: 5 },
-        margin: { left: 20, right: 20 }
+        headStyles: { fillColor: [15, 23, 42], textColor: 255, fontSize: 7.5, fontStyle: 'bold', cellPadding: { top: 4, right: 2, bottom: 4, left: 2 }, halign: 'center' },
+        bodyStyles: { fontSize: 8, cellPadding: { top: 4, right: 2, bottom: 4, left: 2 }, halign: 'center' },
+        columnStyles: {
+          0: { cellWidth: 28, halign: 'left' },
+          1: { cellWidth: 26, halign: 'left', fontStyle: 'bold' },
+          2: { cellWidth: 18 },
+          3: { cellWidth: 26 },
+          4: { cellWidth: 15 },
+          5: { cellWidth: 26 },
+          6: { cellWidth: 24 },
+          7: { cellWidth: 17 }
+        },
+        margin: { left: 15, right: 15 }
       });
+
+      const platformSpecific = property.metrics.filter(m => m.platform && m.platform !== 'General');
+      const summarySource = platformSpecific.length > 0 ? platformSpecific : property.metrics.filter(m => m.platform === 'General' || !m.platform);
+      const calcSum = (field: 'interactions' | 'leads' | 'clicks' | 'views' | 'shares' | 'saves') =>
+        summarySource.reduce((acc, m) => acc + ((m[field] ?? 0) as number), 0);
+
+      const totalViews = calcSum('views');
+      const totalInteractions = calcSum('interactions');
+      const totalClicks = calcSum('clicks');
+      const totalShares = calcSum('shares');
+      const totalLeads = calcSum('leads');
+
+      let summaryY = ((doc as any).lastAutoTable?.finalY || 100) + 12;
+      if (summaryY + 50 > 272) {
+        doc.addPage();
+        summaryY = 20;
+      }
+
+      doc.setFillColor(248, 250, 252);
+      doc.roundedRect(15, summaryY, 180, 45, 5, 5, 'F');
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(11);
+      doc.setTextColor(15, 23, 42);
+      doc.text("RESUMEN DE PERFORMANCE GLOBAL", 25, summaryY + 11);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(10);
+      doc.text(`Total Visualizaciones: ${totalViews.toLocaleString()}`, 25, summaryY + 21);
+      doc.text(`Total Interacciones: ${totalInteractions.toLocaleString()}`, 25, summaryY + 29);
+      doc.text(`Total Clics en Enlace: ${totalClicks.toLocaleString()}`, 25, summaryY + 37);
+
+      doc.text(`Total Veces Compartidas: ${totalShares.toLocaleString()}`, 110, summaryY + 29);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(37, 99, 235);
+      doc.text(`TOTAL LEADS GENERADOS: ${totalLeads}`, 110, summaryY + 21);
+
+      applyReportFooter(doc);
 
       doc.save(`Reporte_General_${property.name.replace(/\s+/g, '_')}.pdf`);
       toast.success('Reporte general acumulado generado con éxito');
@@ -1131,60 +1282,75 @@ const PropertyDetailSheet: React.FC<{
     try {
       const doc = new jsPDF();
       
-      // Header decorativo
+      // Header decorativo con logo a la izquierda
       doc.setFillColor(15, 23, 42); // slate-900
-      doc.rect(0, 0, 210, 40, 'F');
+      doc.rect(0, 0, 210, 38, 'F');
       
-      await addLogoToPDF(doc, 20, 10, 20, 20);
+      await addLogoToPDF(doc, 15, 9, 20, 20);
 
-      doc.setFontSize(22);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(20);
       doc.setTextColor(255, 255, 255);
-      doc.text("ESTUDIO COACH", 45, 25);
+      doc.text("ESTUDIO COACH", 40, 20);
       
-      doc.setFontSize(10);
+      doc.setFont('helvetica', 'normal');
       doc.setTextColor(148, 163, 184); // slate-400
-      doc.text("Reporte de Rendimiento de Mercado", 45, 33);
+      drawSingleLineText(doc, `Reporte de Redes Sociales de - ${property.name.toUpperCase()}`, 40, 28, 155, 10, 6.5);
       
-      // Info Propiedad
-      doc.setFontSize(14);
+      // Info Propiedad debajo del encabezado
+      doc.setFont('helvetica', 'bold');
       doc.setTextColor(15, 23, 42);
-      doc.text(property.name.toUpperCase(), 20, 55);
+      drawSingleLineText(doc, property.name.toUpperCase(), 15, 52, 125, 14, 9);
       
-      doc.setFontSize(10);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9.5);
       doc.setTextColor(100, 116, 139);
-      doc.text(`Categoría: ${property.category}`, 20, 62);
-      doc.text(`Estado Actual: ${getEffectivePropertyStatus(property)}`, 20, 68);
-      doc.text(`Fecha Reporte: ${new Date().toLocaleDateString()}`, 145, 55);
+      doc.text(`FECHA DE IMPRESIÓN: ${new Date().toLocaleDateString()}`, 195, 52, { align: 'right' });
+
+      doc.setFontSize(10);
+      doc.text(`Estado Actual: ${getEffectivePropertyStatus(property)}`, 15, 59);
+      doc.text(`Categoría: ${property.category}`, 15, 65);
 
       // Separamos "General" vs Plataformas para el reporte
       const platformMetrics = property.metrics.filter(m => m.platform !== 'General' && m.platform);
       const generalMetrics = property.metrics.filter(m => m.platform === 'General' || !m.platform);
       
-      // Tabla de Métricas por Plataforma
+      // Tabla de Métricas por Red Social
       const metricsData = platformMetrics.map(m => [
         m.month,
         m.platform || 'General',
-        m.views?.toLocaleString() || '0',
-        m.interactions.toLocaleString(),
-        m.clicks.toLocaleString(),
-        m.shares?.toLocaleString() || '0',
-        m.saves.toLocaleString(),
-        m.leads.toString()
+        (m.views ?? 0).toLocaleString(),
+        (m.interactions ?? 0).toLocaleString(),
+        (m.clicks ?? 0).toLocaleString(),
+        (m.shares ?? 0).toLocaleString(),
+        (m.saves ?? 0).toLocaleString(),
+        (m.leads ?? 0).toString()
       ]);
 
       if (metricsData.length > 0) {
+        doc.setFont('helvetica', 'bold');
         doc.setFontSize(11);
         doc.setTextColor(15, 23, 42);
-        doc.text("DESGLOSE POR PLATAFORMA", 20, 78);
+        doc.text("DESGLOSE POR RED SOCIAL", 15, 76);
 
-      autoTable(doc, {
-          startY: 85,
-          head: [['Mes', 'Plataforma', 'Vistas', 'Interacciones', 'Clics', 'Compartidos', 'Guardados', 'Leads']],
+        autoTable(doc, {
+          startY: 81,
+          head: [['Mes', 'Red Social', 'Vistas', 'Interacciones', 'Clics', 'Compartidos', 'Guardados', 'Leads']],
           body: metricsData,
           theme: 'striped',
-          headStyles: { fillColor: [15, 23, 42], textColor: 255, fontSize: 8, fontStyle: 'bold', cellPadding: 4 },
-          bodyStyles: { fontSize: 8, cellPadding: 4 },
-          margin: { left: 20, right: 20 }
+          headStyles: { fillColor: [15, 23, 42], textColor: 255, fontSize: 7.5, fontStyle: 'bold', cellPadding: { top: 4, right: 2, bottom: 4, left: 2 }, halign: 'center' },
+          bodyStyles: { fontSize: 8, cellPadding: { top: 4, right: 2, bottom: 4, left: 2 }, halign: 'center' },
+          columnStyles: {
+            0: { cellWidth: 28, halign: 'left' },
+            1: { cellWidth: 26, halign: 'left', fontStyle: 'bold' },
+            2: { cellWidth: 18 },
+            3: { cellWidth: 26 },
+            4: { cellWidth: 15 },
+            5: { cellWidth: 26 },
+            6: { cellWidth: 24 },
+            7: { cellWidth: 17 }
+          },
+          margin: { left: 15, right: 15 }
         });
       }
 
@@ -1193,33 +1359,44 @@ const PropertyDetailSheet: React.FC<{
       const generalData = generalMetrics.map(m => [
         m.month,
         'REPORTADO GEN.',
-        m.views?.toLocaleString() || '0',
-        m.interactions.toLocaleString(),
-        m.clicks.toLocaleString(),
-        m.shares?.toLocaleString() || '0',
-        m.saves.toLocaleString(),
-        m.leads.toString()
+        (m.views ?? 0).toLocaleString(),
+        (m.interactions ?? 0).toLocaleString(),
+        (m.clicks ?? 0).toLocaleString(),
+        (m.shares ?? 0).toLocaleString(),
+        (m.saves ?? 0).toLocaleString(),
+        (m.leads ?? 0).toString()
       ]);
 
       if (generalData.length > 0) {
         const startY = lastY + 10;
+        doc.setFont('helvetica', 'bold');
         doc.setFontSize(11);
         doc.setTextColor(15, 23, 42);
-        doc.text("REPORTES GENERALES SUMINISTRADOS", 20, startY);
+        doc.text("DESGLOSE POR RED SOCIAL", 15, startY);
 
         autoTable(doc, {
-          startY: startY + 6,
-          head: [['Mes', 'T. Reportado', 'Vistas', 'Interacciones', 'Clics', 'Compartidos', 'Guardados', 'Leads']],
+          startY: startY + 5,
+          head: [['Mes', 'Red Social', 'Vistas', 'Interacciones', 'Clics', 'Compartidos', 'Guardados', 'Leads']],
           body: generalData,
           theme: 'striped',
-          headStyles: { fillColor: [71, 85, 105], textColor: 255, fontSize: 8, fontStyle: 'bold', cellPadding: 4 },
-          bodyStyles: { fontSize: 8, cellPadding: 4 },
-          margin: { left: 20, right: 20 }
+          headStyles: { fillColor: [71, 85, 105], textColor: 255, fontSize: 7.5, fontStyle: 'bold', cellPadding: { top: 4, right: 2, bottom: 4, left: 2 }, halign: 'center' },
+          bodyStyles: { fontSize: 8, cellPadding: { top: 4, right: 2, bottom: 4, left: 2 }, halign: 'center' },
+          columnStyles: {
+            0: { cellWidth: 28, halign: 'left' },
+            1: { cellWidth: 26, halign: 'left', fontStyle: 'bold' },
+            2: { cellWidth: 18 },
+            3: { cellWidth: 26 },
+            4: { cellWidth: 15 },
+            5: { cellWidth: 26 },
+            6: { cellWidth: 24 },
+            7: { cellWidth: 17 }
+          },
+          margin: { left: 15, right: 15 }
         });
       }
 
       // Resumen Total (Sumatoria Real)
-      const finalY = (doc as any).lastAutoTable?.finalY + 15 || 82;
+      const finalY = ((doc as any).lastAutoTable?.finalY || 82) + 12;
       
       const calculateSummary = (field: 'interactions' | 'leads' | 'clicks' | 'views' | 'shares' | 'saves') => {
         const platformSpecific = property.metrics.filter(m => m.platform && m.platform !== 'General');
@@ -1234,41 +1411,57 @@ const PropertyDetailSheet: React.FC<{
       const totalSaves = calculateSummary('saves');
       const totalLeads = calculateSummary('leads');
 
-      // Agregamos una fila de Total Acumulado si hay varias plataformas
       if (platformMetrics.length > 0) {
         autoTable(doc, {
           startY: finalY,
           head: [['', 'TOTAL ACUMULADO', totalViews.toLocaleString(), totalInteractions.toLocaleString(), totalClicks.toLocaleString(), totalShares.toLocaleString(), totalSaves.toLocaleString(), totalLeads.toString()]],
           body: [],
           theme: 'plain',
-          headStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontSize: 8, fontStyle: 'bold' },
-          margin: { left: 20, right: 20 }
+          headStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontSize: 7.5, fontStyle: 'bold', halign: 'center' },
+          columnStyles: {
+            0: { cellWidth: 28, halign: 'left' },
+            1: { cellWidth: 26, halign: 'left' },
+            2: { cellWidth: 18 },
+            3: { cellWidth: 26 },
+            4: { cellWidth: 15 },
+            5: { cellWidth: 26 },
+            6: { cellWidth: 24 },
+            7: { cellWidth: 17 }
+          },
+          margin: { left: 15, right: 15 }
         });
       }
 
-      const summaryY = (doc as any).lastAutoTable?.finalY + 15 || finalY + 15;
+      let summaryY = ((doc as any).lastAutoTable?.finalY || finalY) + 12;
+      if (summaryY + 50 > 272) {
+        doc.addPage();
+        summaryY = 20;
+      }
 
       doc.setFillColor(248, 250, 252);
-      doc.roundedRect(20, summaryY, 170, 45, 5, 5, 'F');
+      doc.roundedRect(15, summaryY, 180, 45, 5, 5, 'F');
       
-      doc.setFontSize(12);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(11);
       doc.setTextColor(15, 23, 42);
-      doc.text("RESUMEN DE PERFORMANCE GLOBAL", 30, summaryY + 10);
+      doc.text("RESUMEN DE PERFORMANCE GLOBAL", 25, summaryY + 11);
       
+      doc.setFont('helvetica', 'normal');
       doc.setFontSize(10);
-      doc.text(`Total Visualizaciones: ${totalViews.toLocaleString()}`, 30, summaryY + 20);
-      doc.text(`Total Interacciones: ${totalInteractions.toLocaleString()}`, 30, summaryY + 28);
-      doc.text(`Total Clics en Enlace: ${totalClicks.toLocaleString()}`, 30, summaryY + 36);
+      doc.text(`Total Visualizaciones: ${totalViews.toLocaleString()}`, 25, summaryY + 21);
+      doc.text(`Total Interacciones: ${totalInteractions.toLocaleString()}`, 25, summaryY + 29);
+      doc.text(`Total Clics en Enlace: ${totalClicks.toLocaleString()}`, 25, summaryY + 37);
       
-      doc.text(`Total Veces Compartidas: ${totalShares.toLocaleString()}`, 110, summaryY + 28);
+      doc.text(`Total Veces Compartidas: ${totalShares.toLocaleString()}`, 110, summaryY + 29);
+      doc.setFont('helvetica', 'bold');
       doc.setTextColor(37, 99, 235); // blue-600
-      doc.text(`TOTAL LEADS GENERADOS: ${totalLeads}`, 110, summaryY + 20);
+      doc.text(`TOTAL LEADS GENERADOS: ${totalLeads}`, 110, summaryY + 21);
 
       // --- ADDING NEW SECTIONS ---
-      let newY = summaryY + 60;
+      let newY = summaryY + 58;
       
       const checkPageBreak = (neededSpace: number) => {
-        if (newY + neededSpace > 280) {
+        if (newY + neededSpace > 270) {
           doc.addPage();
           newY = 20;
         }
@@ -1276,10 +1469,11 @@ const PropertyDetailSheet: React.FC<{
 
       // 2. Acciones de MKT
       checkPageBreak(50);
-      doc.setFontSize(14);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(12);
       doc.setTextColor(15, 23, 42);
-      doc.text("Plan Estratégico y Acciones de Marketing", 20, newY);
-      newY += 10;
+      doc.text("Plan Estratégico y Acciones de Marketing", 15, newY);
+      newY += 8;
       
       autoTable(doc, {
         startY: newY,
@@ -1295,9 +1489,9 @@ const PropertyDetailSheet: React.FC<{
           ['Reporte Mensual 3', property.marketingChecklist?.reporteMensual3 ? `TILDADO (${property.marketingChecklist?.featReporte3Date || ''})` : 'PENDIENTE']
         ],
         theme: 'striped',
-        headStyles: { fillColor: [15, 23, 42], textColor: 255, fontSize: 10, fontStyle: 'bold', cellPadding: 5 },
-        bodyStyles: { fontSize: 9, cellPadding: 5 },
-        margin: { left: 20, right: 20 }
+        headStyles: { fillColor: [15, 23, 42], textColor: 255, fontSize: 9, fontStyle: 'bold', cellPadding: 4 },
+        bodyStyles: { fontSize: 8.5, cellPadding: 4 },
+        margin: { left: 15, right: 15 }
       });
       
       newY = (doc as any).lastAutoTable.finalY + 10;
@@ -1315,9 +1509,9 @@ const PropertyDetailSheet: React.FC<{
           ['Expediente Drive', property.checklist.expedienteDrive ? 'TILDADO' : 'PENDIENTE']
         ],
         theme: 'striped',
-        headStyles: { fillColor: [71, 85, 105], textColor: 255, fontSize: 10, fontStyle: 'bold', cellPadding: 5 },
-        bodyStyles: { fontSize: 9, cellPadding: 5 },
-        margin: { left: 20, right: 20 }
+        headStyles: { fillColor: [71, 85, 105], textColor: 255, fontSize: 9, fontStyle: 'bold', cellPadding: 4 },
+        bodyStyles: { fontSize: 8.5, cellPadding: 4 },
+        margin: { left: 15, right: 15 }
       });
       
       newY = (doc as any).lastAutoTable.finalY + 15;
@@ -1326,24 +1520,25 @@ const PropertyDetailSheet: React.FC<{
       const propContents = allContents.filter(c => c.propertyId === property.id);
       if (propContents.length > 0) {
         checkPageBreak(40);
-        doc.setFontSize(14);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(12);
         doc.setTextColor(15, 23, 42);
-        doc.text("Piezas de Contenido Vinculadas", 20, newY);
-        newY += 10;
+        doc.text("Piezas de Contenido Vinculadas", 15, newY);
+        newY += 8;
         
         autoTable(doc, {
           startY: newY,
-          head: [['Formato', 'Pilar', 'Estado', 'Fecha']],
+          head: [['Formato', 'Título', 'Estado', 'Fecha']],
           body: propContents.map(c => [
             c.format,
-            c.pillar,
+            c.title || '---',
             c.status,
-            new Date(c.date).toLocaleDateString()
+            c.publishDate || (c.createdAt ? new Date(c.createdAt).toLocaleDateString() : '---')
           ]),
           theme: 'striped',
-          headStyles: { fillColor: [15, 23, 42], textColor: 255, fontSize: 10, fontStyle: 'bold', cellPadding: 5 },
-          bodyStyles: { fontSize: 9, cellPadding: 5 },
-          margin: { left: 20, right: 20 }
+          headStyles: { fillColor: [15, 23, 42], textColor: 255, fontSize: 9, fontStyle: 'bold', cellPadding: 4 },
+          bodyStyles: { fontSize: 8.5, cellPadding: 4 },
+          margin: { left: 15, right: 15 }
         });
         newY = (doc as any).lastAutoTable.finalY + 15;
       }
@@ -1352,10 +1547,11 @@ const PropertyDetailSheet: React.FC<{
       const associatedContacts = contacts.filter(c => c.property === property.name);
       if (associatedContacts.length > 0) {
         checkPageBreak(50);
-        doc.setFontSize(14);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(12);
         doc.setTextColor(15, 23, 42);
-        doc.text("Clientes e Interesados Asociados (CRM)", 20, newY);
-        newY += 10;
+        doc.text("Clientes e Interesados Asociados (CRM)", 15, newY);
+        newY += 8;
 
         autoTable(doc, {
           startY: newY,
@@ -1370,9 +1566,9 @@ const PropertyDetailSheet: React.FC<{
             ];
           }),
           theme: 'striped',
-          headStyles: { fillColor: [37, 99, 235], textColor: 255, fontSize: 10, fontStyle: 'bold', cellPadding: 5 },
-          bodyStyles: { fontSize: 9, cellPadding: 5 },
-          margin: { left: 20, right: 20 }
+          headStyles: { fillColor: [37, 99, 235], textColor: 255, fontSize: 9, fontStyle: 'bold', cellPadding: 4 },
+          bodyStyles: { fontSize: 8.5, cellPadding: 4 },
+          margin: { left: 15, right: 15 }
         });
         newY = (doc as any).lastAutoTable.finalY + 15;
       }
@@ -1380,10 +1576,11 @@ const PropertyDetailSheet: React.FC<{
       // 6. Historial Operativo (Logs/Bitácora)
       if (property.logs && property.logs.length > 0) {
         checkPageBreak(40);
-        doc.setFontSize(14);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(12);
         doc.setTextColor(15, 23, 42);
-        doc.text("Historial Operativo (Bitácora)", 20, newY);
-        newY += 10;
+        doc.text("Historial Operativo (Bitácora)", 15, newY);
+        newY += 8;
         
         autoTable(doc, {
           startY: newY,
@@ -1396,8 +1593,8 @@ const PropertyDetailSheet: React.FC<{
             log.text
           ]),
           theme: 'striped',
-          headStyles: { fillColor: [71, 85, 105], textColor: 255, fontSize: 10, fontStyle: 'bold', cellPadding: 5 },
-          bodyStyles: { fontSize: 8, cellPadding: 5 },
+          headStyles: { fillColor: [71, 85, 105], textColor: 255, fontSize: 8.5, fontStyle: 'bold', cellPadding: 4 },
+          bodyStyles: { fontSize: 8, cellPadding: 4 },
           columnStyles: {
             0: { cellWidth: 35 },
             1: { cellWidth: 20 },
@@ -1405,18 +1602,12 @@ const PropertyDetailSheet: React.FC<{
             3: { cellWidth: 30 },
             4: { cellWidth: 'auto' }
           },
-          margin: { left: 20, right: 20 }
+          margin: { left: 15, right: 15 }
         });
       }
 
       // Footer
-      const totalPages = (doc as any).internal.getNumberOfPages();
-      for (let i = 1; i <= totalPages; i++) {
-        doc.setPage(i);
-        doc.setFontSize(8);
-        doc.setTextColor(148, 163, 184);
-        doc.text("Este reporte refleja el impacto digital y la gestión de la propiedad en el ecosistema Estudio Coach.", 20, 285);
-      }
+      applyReportFooter(doc);
 
       doc.save(`Performance_${property.name.replace(/\s+/g, '_')}.pdf`);
     } catch (error) {
@@ -1447,30 +1638,15 @@ const PropertyDetailSheet: React.FC<{
       )}
 
       <div className={`md:rounded-[48px] border-x-0 md:border-4 overflow-hidden shadow-2xl transition-all ${statusColor} bg-white flex flex-col ${isModalMode ? 'h-full flex-1' : 'h-full md:h-auto'}`}>
-        {/* Header Ficha - Atmospheric Background Image Card (ADN de Marca Category Card Style) */}
-        <div className="relative p-6 md:p-14 overflow-hidden flex-shrink-0 min-h-[420px] flex flex-col justify-between">
-          {/* Background image & gradient overlay */}
-          {property.imageUrl ? (
-            <img 
-              src={property.imageUrl} 
-              alt={property.name} 
-              className="absolute inset-0 w-full h-full object-cover select-none pointer-events-none"
-            />
-          ) : (
-            <div className="absolute inset-0 bg-[#0F172A]" />
-          )}
-          {/* Dark atmospheric gradient layer for text legibility */}
-          <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-900/90 to-slate-900/40" />
-          
-          <div className="absolute top-0 right-0 w-80 h-80 bg-blue-500/10 rounded-full blur-[120px] -mr-20 -mt-20 pointer-events-none" />
-
-          {/* Top header action row - upload and report buttons side by side at the top */}
-          <div className="relative z-10 flex flex-wrap justify-between items-center gap-4 mb-8 pb-6 border-b border-white/10 w-full">
+        {/* Header Ficha - Limpio, sin foto ni tarjetas anidadas */}
+        <div className="bg-[#0F172A] text-white p-6 md:px-10 md:py-8 flex-shrink-0 border-b border-slate-800">
+          {/* Top bar */}
+          <div className="flex flex-wrap justify-between items-center gap-4 mb-6 pb-4 border-b border-white/10">
             <div className="flex items-center gap-3">
               {!isModalMode && (
                 <button 
                   onClick={onBack}
-                  className="flex items-center gap-2 text-xs font-black text-white/80 hover:text-white transition-all bg-white/10 hover:bg-white/25 px-5 py-3 rounded-2xl border border-white/10 backdrop-blur-md cursor-pointer"
+                  className="flex items-center gap-2 text-xs font-black text-white/80 hover:text-white transition-all bg-white/10 hover:bg-white/20 px-4 py-2.5 rounded-xl border border-white/10 cursor-pointer"
                 >
                   <ChevronLeft size={16} /> Propiedades
                 </button>
@@ -1478,44 +1654,17 @@ const PropertyDetailSheet: React.FC<{
               {isModalMode && onCloseModal && (
                 <button 
                   onClick={onCloseModal} 
-                  className="p-3 text-white/40 hover:text-white transition-all bg-white/5 hover:bg-white/10 rounded-2xl border border-white/5"
+                  className="p-2.5 text-white/60 hover:text-white transition-all bg-white/10 hover:bg-white/20 rounded-xl border border-white/10 cursor-pointer"
                 >
-                  <XIcon size={20} />
+                  <XIcon size={18} />
                 </button>
               )}
             </div>
 
-            {/* Top Toolbar: upload and download buttons */}
-            <div className="flex flex-wrap items-center gap-3">
-              {/* Cambiar Portada Button */}
-              <label className="flex items-center gap-2 text-xs font-black text-white bg-blue-600 hover:bg-blue-700 px-5 py-3 rounded-2xl transition-all cursor-pointer shadow-xl shadow-blue-500/20 hover:scale-105 active:scale-95">
-                {isUploading ? <Loader2 size={14} className="animate-spin" /> : <Camera size={14} />}
-                <span>{property.imageUrl ? 'Cambiar Portada' : 'Subir Portada'}</span>
-                <input type="file" className="hidden" accept="image/*" onChange={async (e) => {
-                    const file = e.target.files?.[0];
-                    if (file) {
-                        try {
-                            setIsUploading(true);
-                            const localUrl = URL.createObjectURL(file);
-                            onUpdate({...property, imageUrl: localUrl});
-
-                            const url = await uploadFile(file, `properties/${property.id}/${Date.now()}`, { maxWidth: 1280, maxHeight: 960 });
-                            onUpdate({...property, imageUrl: url});
-                            toast.success('Imagen de portada cargada correctamente');
-                        } catch (err) {
-                            console.error("Error al subir imagen:", err);
-                            toast.error('Error al subir imagen');
-                        } finally {
-                            setIsUploading(false);
-                        }
-                    }
-                }} disabled={isUploading} />
-              </label>
-
-              {/* Descargar Reporte Button */}
+            <div className="flex items-center gap-3">
               <button
                 onClick={handleExportPDF}
-                className="flex items-center gap-2 text-xs font-black text-slate-800 bg-white hover:bg-slate-100 px-5 py-3 rounded-2xl transition-all shadow-xl hover:scale-105 active:scale-95"
+                className="flex items-center gap-2 text-xs font-black text-slate-900 bg-white hover:bg-slate-100 px-5 py-2.5 rounded-xl transition-all shadow-sm cursor-pointer"
               >
                 <Download size={14} className="text-blue-600" />
                 <span>Descargar Reporte</span>
@@ -1523,170 +1672,150 @@ const PropertyDetailSheet: React.FC<{
             </div>
           </div>
 
-          <div className="flex flex-col md:flex-row justify-between items-center md:items-end gap-8 relative z-10 w-full mt-auto">
-            <div className="flex-1 min-w-0 text-center md:text-left">
-              <div className="flex flex-wrap items-center justify-center md:justify-start gap-3 mb-4">
+          {/* Info Principal + Exclusividad inline */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <div className="flex-1 min-w-0 space-y-3">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <select 
                   value={getEffectivePropertyStatus(property)}
                   onChange={(e) => onUpdate({ ...property, status: e.target.value as PropertyStatus })}
-                  className={`px-5 py-2 rounded-full text-[10px] font-black uppercase tracking-[0.2em] outline-none border-none cursor-pointer shadow-xl appearance-none transition-all ${
-                    getEffectivePropertyStatus(property) === 'Vendido' ? 'bg-emerald-500 text-white hover:bg-emerald-600' : 
-                    getEffectivePropertyStatus(property) === 'Fuera de comercialización' ? 'bg-red-500 text-white hover:bg-red-600' :
-                    getEffectivePropertyStatus(property) === 'Por Ingresar' ? 'bg-slate-700 text-slate-300 hover:bg-slate-800' : 'bg-blue-600 text-white hover:bg-blue-700'
+                  className={`px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-[0.15em] outline-none border-none cursor-pointer shadow-sm transition-all ${
+                    getEffectivePropertyStatus(property) === 'Vendido' ? 'bg-emerald-500 text-white' : 
+                    getEffectivePropertyStatus(property) === 'Fuera de comercialización' ? 'bg-red-500 text-white' :
+                    getEffectivePropertyStatus(property) === 'Por Ingresar' ? 'bg-slate-700 text-slate-200' : 'bg-blue-600 text-white'
                   }`}
                 >
-                  <option value="Por Ingresar">Por Ingresar</option>
-                  <option value="Prelisting">Prelisting</option>
-                  <option value="Producido">Producido</option>
-                  <option value="Reservado">Reservado</option>
-                  <option value="Vendido">Vendido</option>
-                  <option value="Fuera de comercialización">Fuera de comercialización</option>
+                  <option value="Por Ingresar" className="bg-slate-900 text-white">Por Ingresar</option>
+                  <option value="Prelisting" className="bg-slate-900 text-white">Prelisting</option>
+                  <option value="Producido" className="bg-slate-900 text-white">Producido</option>
+                  <option value="Reservado" className="bg-slate-900 text-white">Reservado</option>
+                  <option value="Vendido" className="bg-slate-900 text-white">Vendido</option>
+                  <option value="Fuera de comercialización" className="bg-slate-900 text-white">Fuera de comercialización</option>
                 </select>
-                <span className="px-5 py-2 rounded-full text-[10px] font-black uppercase tracking-[0.2em] bg-white/10 text-white italic border border-white/15 backdrop-blur-md">
+                <span className="px-3.5 py-1.5 rounded-full text-[10px] font-black uppercase tracking-[0.15em] bg-white/10 text-white italic border border-white/15">
                   {property.category}
                 </span>
               </div>
-              <div className="flex items-center justify-center md:justify-start gap-4 mb-4">
-                <h2 className="text-3xl md:text-6xl font-black text-white tracking-tighter italic uppercase leading-none break-words drop-shadow-sm">{property.name}</h2>
-                <button onClick={() => setIsEditModalOpen(true)} className="p-2.5 bg-white/5 hover:bg-white/10 rounded-xl text-white/40 hover:text-white transition-all border border-white/5">
-                  <Edit2 size={16} />
+
+              <div className="flex items-center gap-3">
+                <h2 className="text-2xl md:text-4xl font-black text-white tracking-tight italic uppercase leading-tight break-words">{property.name}</h2>
+                <button onClick={() => setIsEditModalOpen(true)} className="p-2 bg-white/10 hover:bg-white/20 rounded-xl text-white/70 hover:text-white transition-all cursor-pointer" title="Editar Propiedad">
+                  <Edit2 size={15} />
                 </button>
               </div>
-              <div className="flex flex-wrap justify-center md:justify-start items-center gap-6 text-white/50 mb-4 font-bold text-[11px] uppercase tracking-widest">
-                <div className="flex items-center gap-2">
-                  <Calendar size={14} className="text-blue-400" />
+
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-slate-300 font-bold text-[11px] uppercase tracking-wider">
+                <div className="flex items-center gap-1.5">
+                  <Calendar size={13} className="text-blue-400" />
                   <span>Carga: {property.loadingDate}</span>
                 </div>
-                <div className="flex items-center gap-2">
-                  <Activity size={14} className="text-blue-400" />
+                <div className="flex items-center gap-1.5">
+                  <Activity size={13} className="text-blue-400" />
                   <span>Actividad: {property.lastUpdated}</span>
                 </div>
-              </div>
-              {property.publicLink ? (
-                <div className="flex items-center justify-center md:justify-start gap-3">
-                  <a 
-                    href={property.publicLink} 
-                    target="_blank" 
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-2.5 px-5 py-2.5 bg-blue-500/20 border border-blue-400/30 rounded-xl text-blue-100 text-[10px] font-black uppercase tracking-widest hover:bg-blue-500/40 transition-all group backdrop-blur-sm"
-                  >
-                    <ExternalLink size={14} className="group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
-                    Visualizar en Portales
-                  </a>
-                  <button 
-                    onClick={() => {
+                {property.publicLink ? (
+                  <div className="flex items-center gap-2">
+                    <a 
+                      href={property.publicLink} 
+                      target="_blank" 
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-1.5 text-blue-300 hover:text-blue-200 underline underline-offset-4 transition-colors"
+                    >
+                      <ExternalLink size={13} />
+                      Visualizar en Portales
+                    </a>
+                    <button 
+                      onClick={() => {
                         const link = prompt('Actualizar link de portales:', property.publicLink);
                         if (link !== null) onUpdate({ ...property, publicLink: link });
-                    }}
-                    className="p-2.5 bg-white/5 hover:bg-white/10 rounded-xl text-white/40 hover:text-white transition-all border border-white/5"
-                  >
-                    <Edit2 size={14} />
-                  </button>
-                </div>
-              ) : (
-                <button 
-                  onClick={() => {
-                    const link = prompt('Ingresar link de portales inmobiliarios:');
-                    if (link) onUpdate({ ...property, publicLink: link });
-                  }}
-                  className="flex items-center gap-2.5 text-[10px] font-black text-white/50 uppercase tracking-[0.2em] hover:text-white transition-all py-2.5 group"
-                >
-                  <Plus size={16} className="group-hover:rotate-90 transition-transform" /> Vincular Portales de Venta
-                </button>
-              )}
-            </div>
-
-              {/* Exclusividad Block - Highlighted & Glowing */}
-            <div className="w-full md:w-auto self-stretch md:self-auto flex shrink-0 flex-col gap-4">
-              <div className={`p-8 md:p-9 rounded-[40px] border-2 min-w-[290px] flex-1 flex flex-col justify-between shadow-2xl relative transition-all overflow-hidden ${
-                diffDays < 7 ? 'border-red-500/40 bg-red-950/60 shadow-red-900/30 text-rose-100' : 
-                diffDays <= 15 ? 'border-amber-500/40 bg-amber-950/60 shadow-amber-900/30 text-amber-100' : 
-                'border-emerald-500/40 bg-emerald-950/60 shadow-emerald-900/35 text-emerald-100'
-              }`}>
-                  {/* Glowing light effect behind content */}
-                  <div className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-40 h-40 rounded-full blur-[70px] opacity-25 pointer-events-none ${
-                    diffDays < 7 ? 'bg-red-500' : diffDays <= 15 ? 'bg-amber-500' : 'bg-emerald-500'
-                  }`} />
-
-                  <div className="relative z-10 text-center md:text-left">
-                    <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest leading-none mb-4 ${
-                      diffDays < 7 ? 'bg-red-500/20 text-red-300 border border-red-500/30' : 
-                      diffDays <= 15 ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : 
-                      'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                    }`}>
-                      <AlertCircle size={10} className="animate-pulse" />
-                      {diffDays < 0 ? 'VENCIDO' : diffDays < 7 ? '¡CRÍTICO / POR VENCER!' : diffDays <= 15 ? 'ATENCIÓN REQUERIDA' : 'EXCLUSIVIDAD ACTIVA'}
-                    </span>
-                    
-                    <p className="text-[10px] font-black text-white/50 uppercase tracking-[0.25em] mb-1">{diffDays < 0 ? 'Días vencidos' : 'Días restantes'}</p>
-                    
-                    <div className="flex items-baseline justify-center md:justify-start gap-1.5">
-                      <p className={`text-7xl md:text-8xl font-black italic tracking-tighter leading-none text-white drop-shadow-[0_4px_12px_rgba(0,0,0,0.6)] ${
-                        diffDays < 0 ? 'text-white' : diffDays < 7 ? 'text-red-400' : diffDays <= 15 ? 'text-amber-400' : 'text-emerald-400'
-                      }`}>{Math.abs(diffDays)}</p>
-                      <p className="text-xl font-black italic tracking-tighter text-white/50 uppercase">Días</p>
-                    </div>
+                      }}
+                      className="p-1 text-white/50 hover:text-white transition-colors cursor-pointer"
+                      title="Editar link de portales"
+                    >
+                      <Edit2 size={12} />
+                    </button>
                   </div>
-
-                  <div className="flex items-center justify-between mt-6 pt-5 border-t border-white/10 relative z-10 w-full text-[10px] uppercase font-bold text-white/40">
-                    <div className="flex flex-col">
-                      <span className="text-[8px] text-white/30 uppercase tracking-widest">Inicio</span>
-                      <span className="font-sans text-white/70 mt-0.5">{loadingDate.toLocaleDateString()}</span>
-                    </div>
-                    <div className="h-6 w-[1px] bg-white/10" />
-                    <div className="flex flex-col text-right">
-                      <span className="text-[8px] text-white/30 uppercase tracking-widest">Fin</span>
-                      <span className="font-sans text-white/70 mt-0.5">{closingDate.toLocaleDateString()}</span>
-                    </div>
-                  </div>
-              </div>
-              
-              {diffDays <= 0 && (
-                <div className="flex flex-col gap-2">
+                ) : (
                   <button 
                     onClick={() => {
-                        const newEndDate = prompt('Ingresa la nueva fecha de fin (YYYY-MM-DD):');
-                        if (newEndDate) {
-                            const newDate = new Date(newEndDate);
-                            const oldDate = new Date(property.loadingDate);
-                            const newExclusivityDays = Math.ceil((newDate.getTime() - oldDate.getTime()) / (1000 * 60 * 60 * 24));
-                            
-                            onUpdate({
-                                ...property,
-                                exclusivityDays: newExclusivityDays,
-                                logs: [{
-                                    id: Math.random().toString(36).substr(2, 9),
-                                    text: `Propiedad renovada: Nueva fecha fin ${newEndDate}`,
-                                    timestamp: new Date().toISOString(),
-                                    user: currentUser?.name || 'Admin',
-                                    type: 'action'
-                                }, ...property.logs]
-                            });
-                            toast.success('Fechas renovadas correctamente');
-                        }
+                      const link = prompt('Ingresar link de portales inmobiliarios:');
+                      if (link) onUpdate({ ...property, publicLink: link });
                     }}
-                    className="w-full bg-white text-blue-600 font-black py-3 rounded-2xl text-xs uppercase tracking-widest hover:bg-blue-50 transition-all shadow-lg"
+                    className="flex items-center gap-1.5 text-slate-300 hover:text-white transition-colors cursor-pointer"
+                  >
+                    <Plus size={14} /> Vincular Portales
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Datos de Exclusividad simples e integrados (sin tarjeta/modal anidado) */}
+            <div className="flex flex-col sm:flex-row lg:flex-col items-start sm:items-center lg:items-end gap-3 shrink-0 lg:border-l lg:border-white/10 lg:pl-8">
+              <div className="flex items-center gap-2.5">
+                <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest ${
+                  diffDays < 7 ? 'bg-red-500/20 text-red-300 border border-red-500/40' : 
+                  diffDays <= 15 ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40' : 
+                  'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                }`}>
+                  <AlertCircle size={11} />
+                  {diffDays < 0 ? 'VENCIDO' : diffDays < 7 ? 'POR VENCER' : diffDays <= 15 ? 'ATENCIÓN' : 'EXCLUSIVIDAD ACTIVA'}
+                </span>
+                <span className={`text-2xl font-black italic tracking-tight ${
+                  diffDays < 7 ? 'text-red-400' : diffDays <= 15 ? 'text-amber-400' : 'text-emerald-400'
+                }`}>
+                  {Math.abs(diffDays)} días {diffDays < 0 ? 'vencidos' : 'restantes'}
+                </span>
+              </div>
+
+              <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                Inicio: <span className="text-slate-200">{loadingDate.toLocaleDateString()}</span> · Fin: <span className="text-slate-200">{closingDate.toLocaleDateString()}</span>
+              </div>
+
+              {diffDays <= 0 && (
+                <div className="flex items-center gap-2 pt-1">
+                  <button 
+                    onClick={() => {
+                      const newEndDate = prompt('Ingresa la nueva fecha de fin (YYYY-MM-DD):');
+                      if (newEndDate) {
+                        const newDate = new Date(newEndDate);
+                        const oldDate = new Date(property.loadingDate);
+                        const newExclusivityDays = Math.ceil((newDate.getTime() - oldDate.getTime()) / (1000 * 60 * 60 * 24));
+                        onUpdate({
+                          ...property,
+                          exclusivityDays: newExclusivityDays,
+                          logs: [{
+                            id: Math.random().toString(36).substr(2, 9),
+                            text: `Propiedad renovada: Nueva fecha fin ${newEndDate}`,
+                            timestamp: new Date().toISOString(),
+                            user: currentUser?.name || 'Admin',
+                            type: 'action'
+                          }, ...property.logs]
+                        });
+                        toast.success('Fechas renovadas correctamente');
+                      }
+                    }}
+                    className="bg-white text-blue-600 font-black px-4 py-2 rounded-xl text-[10px] uppercase tracking-widest hover:bg-blue-50 transition-all cursor-pointer"
                   >
                     Renovar Fechas
                   </button>
                   <button 
                     onClick={() => {
-                        if (confirm('¿Estás seguro de que deseas dar de baja esta propiedad?')) {
-                            onUpdate({
-                                ...property,
-                                status: 'Fuera de comercialización',
-                                logs: [{
-                                    id: Math.random().toString(36).substr(2, 9),
-                                    text: 'Propiedad dada de baja por vencimiento',
-                                    timestamp: new Date().toISOString(),
-                                    user: currentUser?.name || 'Admin',
-                                    type: 'action'
-                                }, ...property.logs]
-                            });
-                            toast.success('Propiedad dada de baja');
-                        }
+                      if (confirm('¿Estás seguro de que deseas dar de baja esta propiedad?')) {
+                        onUpdate({
+                          ...property,
+                          status: 'Fuera de comercialización',
+                          logs: [{
+                            id: Math.random().toString(36).substr(2, 9),
+                            text: 'Propiedad dada de baja por vencimiento',
+                            timestamp: new Date().toISOString(),
+                            user: currentUser?.name || 'Admin',
+                            type: 'action'
+                          }, ...property.logs]
+                        });
+                        toast.success('Propiedad dada de baja');
+                      }
                     }}
-                    className="w-full bg-red-600 text-white font-black py-3 rounded-2xl text-xs uppercase tracking-widest hover:bg-red-700 transition-all shadow-lg"
+                    className="bg-red-600 text-white font-black px-4 py-2 rounded-xl text-[10px] uppercase tracking-widest hover:bg-red-700 transition-all cursor-pointer"
                   >
                     Dar de Baja
                   </button>
@@ -1696,753 +1825,279 @@ const PropertyDetailSheet: React.FC<{
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto custom-scrollbar bg-[#F8FAFC] pb-10">
-          <div className="px-6 md:px-14 sticky top-0 bg-[#F8FAFC] z-20 pt-8 pb-4">
-            <div className="flex overflow-x-auto gap-2 p-2 bg-white rounded-3xl border border-slate-200 w-fit no-scrollbar shadow-xl shadow-slate-200/50">
-              <TabItem label="Plan Estratégico" active={activeSubTab === 'diagnostico'} onClick={() => setActiveSubTab('diagnostico')} icon={<ClipboardList size={18} />} />
-              <TabItem label="Dashboard Venta" active={activeSubTab === 'rendimiento'} onClick={() => setActiveSubTab('rendimiento')} icon={<TrendingUp size={18} />} />
-            </div>
-          </div>
-
-          <div className="px-6 md:px-14 mt-6">
-            <AnimatePresence mode="wait">
-          {activeSubTab === 'diagnostico' && (
-            <motion.div 
-              key="diag"
-              initial={{ opacity: 0, x: -10 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: 10 }}
-              className="space-y-12"
-            >
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
-                <div className="space-y-6">
-                  <div className="flex items-center justify-between">
-                    <h4 className="flex items-center gap-2 font-black text-[#0F172A] uppercase italic tracking-tight">
-                      <FileText size={20} className="text-purple-600" />
-                      Piezas de Contenido en Campaña
-                    </h4>
-                    <button 
-                      onClick={() => setIsAddContentModalOpen(true)}
-                      className="flex items-center gap-2 px-4 py-2 bg-purple-50 text-purple-600 rounded-xl hover:bg-purple-100 transition-all text-xs font-black uppercase tracking-widest"
+        {/* Vista Unificada: 1. Rendimiento de Mercado, 2. Piezas de Contenido y Receta de Contenidos */}
+        <div className="flex-1 overflow-y-auto custom-scrollbar bg-[#F8FAFC] p-6 md:p-10 space-y-12">
+          
+          {/* SECCIÓN 1: RENDIMIENTO DE MERCADO (MÉTRICAS) */}
+          <section className="space-y-8">
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
+              <div>
+                <h4 className="flex items-center gap-2 font-black text-[#0F172A] uppercase italic tracking-tight text-lg">
+                  <Activity size={20} className="text-blue-600" />
+                  Rendimiento de Mercado (Métricas)
+                </h4>
+                <div className="flex flex-wrap gap-2 mt-4">
+                  {['General', 'TikTok', 'Instagram', 'Marketplace', 'Anuncios', 'Facebook'].map((p) => (
+                    <button
+                      key={p}
+                      onClick={() => setSelectedPlatform(p as Platform)}
+                      className={`px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer ${
+                        selectedPlatform === p 
+                          ? 'bg-[#0F172A] text-white' 
+                          : 'bg-white text-[#64748B] border border-[#E2E8F0] hover:bg-slate-50'
+                      }`}
                     >
-                      <Plus size={14} />
-                      Agregar Contenido
+                      {p}
                     </button>
-                  </div>
-                  
-                  <div className="grid grid-cols-1 gap-4 max-h-[400px] overflow-y-auto pr-2 custom-scrollbar">
-                    {allContents.filter(c => c.propertyId === property.id).length === 0 ? (
-                      <div className="py-12 flex flex-col items-center justify-center text-[#94A3B8] bg-[#F8FAFC] border-2 border-dashed border-[#F1F5F9] rounded-[32px]">
-                        <p className="text-xs font-bold uppercase italic tracking-widest text-center px-4">No hay piezas vinculadas aún</p>
-                      </div>
-                    ) : (
-                      allContents.filter(c => c.propertyId === property.id).map(content => (
-                        <div 
-                          key={content.id} 
-                          onClick={() => onContentClick && onContentClick(content)}
-                          className="bg-white p-6 rounded-[32px] border border-[#F1F5F9] shadow-sm hover:shadow-md hover:border-purple-200 transition-all cursor-pointer group"
-                        >
-                           <div className="flex items-center justify-between mb-4">
-                             <span className="text-[10px] font-black uppercase tracking-widest bg-purple-50 text-purple-600 px-2 py-1 rounded-lg">
-                               {content.format}
-                             </span>
-                             <span className="text-[10px] font-black uppercase tracking-widest text-[#64748B] group-hover:text-purple-600">
-                               Ver Detalle <ChevronRight size={12} className="inline opacity-0 group-hover:opacity-100 transition-all -ml-2 group-hover:ml-0" />
-                             </span>
-                           </div>
-                           <h5 className="font-bold text-[#0F172A] mb-4 line-clamp-2 leading-tight">{content.title}</h5>
-                           <div className="pt-4 border-t border-[#F1F5F9] flex items-center justify-between">
-                              <span className={`text-[9px] font-black uppercase tracking-widest px-2 py-1 rounded-full ${
-                                 content.status === 'Aprobado' ? 'bg-emerald-50 text-emerald-600' : 'bg-amber-50 text-amber-600'
-                              }`}>
-                                 {content.status}
-                              </span>
-                              {content.metrics && (
-                                 <div className="flex items-center gap-2 text-blue-600">
-                                    <TrendingUp size={12} />
-                                    <span className="text-[10px] font-bold">{content.metrics.views}</span>
-                                 </div>
-                              )}
-                           </div>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </div>
-
-                <div className="space-y-6">
-                  <div className="flex items-center justify-between">
-                    <h4 className="flex items-center gap-2 font-black text-[#0F172A] uppercase italic tracking-tight">
-                      <ClipboardCheck size={20} className="text-blue-600" />
-                      Receta de Contenidos
-                    </h4>
-                  </div>
-                  <div className="grid grid-cols-2 gap-4">
-                    {(Object.keys(CHECKLIST_LABELS) as (keyof PropertyChecklist)[]).map((typedKey) => {
-                      const value = property.checklist[typedKey] || false;
-                      const isAllowed = RECIPE_BY_CATEGORY[property.category].includes(typedKey);
-                      const label = CHECKLIST_LABELS[typedKey];
-
-                      if (!isAllowed) {
-                        return (
-                          <div 
-                            key={typedKey}
-                            className="p-4 rounded-2xl border-2 border-slate-100 bg-slate-50 text-slate-400 flex items-center justify-between opacity-50 cursor-not-allowed"
-                            title="Acción no requerida para esta categoría de propiedad"
-                          >
-                            <div className="flex flex-col items-start gap-1">
-                              <span className="text-xs font-black uppercase tracking-tighter">{label}</span>
-                              <span className="text-[8px] font-bold bg-slate-200 px-1.5 py-0.5 rounded uppercase tracking-widest">Bloqueado</span>
-                            </div>
-                            <Info size={16} className="text-slate-300" />
-                          </div>
-                        );
-                      }
-
-                      return (
-                        <button 
-                          key={typedKey}
-                          type="button"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            setDocumentingChecklist(typedKey);
-                            setDocReadyState(value);
-                            setDocLinkState(property.checklistLinks?.[typedKey] || '');
-                          }}
-                          className={`p-4 rounded-2xl border-2 flex items-center justify-between transition-all group relative overflow-hidden ${
-                            value ? 'border-emerald-200 bg-emerald-50 text-emerald-900 border-b-4 hover:bg-emerald-100 cursor-pointer' : 'border-red-200 bg-red-50 text-red-700 hover:bg-red-100 cursor-pointer'
-                          }`}
-                        >
-                          <div className="flex flex-col items-start gap-1">
-                            <span className="text-xs font-black uppercase tracking-tighter">{label}</span>
-                            {value && property.checklistLinks?.[typedKey] && (
-                                <span className="text-[8px] font-bold text-emerald-600 bg-emerald-100/50 px-1.5 py-0.5 rounded uppercase tracking-widest">Link Listo</span>
-                            )}
-                          </div>
-                          {value ? (
-                            <CheckCircle2 size={18} className="text-emerald-500" />
-                          ) : <div className="w-5 h-5 rounded-lg border-2 border-red-300 group-hover:border-red-400 group-hover:bg-red-200 transition-all" />}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  ))}
                 </div>
               </div>
-            </motion.div>
-          )}
-
-          {activeSubTab === 'clientes' && (
-            <motion.div 
-              key="clients"
-              initial={{ opacity: 0, x: -10 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: 10 }}
-              className="space-y-8"
-            >
-              <div className="bg-white p-10 rounded-[48px] border border-slate-100 shadow-sm">
-                <div className="flex items-center justify-between mb-8">
-                  <div>
-                    <h4 className="text-xl font-black text-[#0F172A] uppercase italic tracking-tight">
-                      Interesados y Clientes Asociados
-                    </h4>
-                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1">
-                      Personas vinculadas a este activo desde CRM
-                    </p>
-                  </div>
-                  <div className="bg-blue-50 text-blue-600 px-4 py-2 rounded-2xl text-[10px] font-black uppercase tracking-widest">
-                    {contacts.filter(c => c.property === property.name).length} Contactos
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 gap-4">
-                  {contacts.filter(c => c.property === property.name).length > 0 ? (
-                    contacts.filter(c => c.property === property.name).map(c => {
-                      const latestNote = c.notes?.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())[0];
-                      
-                      return (
-                        <div 
-                          key={c.id} 
-                          onClick={() => onViewContact?.(c.id)}
-                          className="p-8 bg-slate-50 rounded-[40px] border border-slate-100 flex flex-col md:flex-row items-start md:items-center justify-between group hover:bg-white hover:shadow-2xl hover:shadow-slate-200/50 transition-all cursor-pointer"
-                        >
-                          <div className="flex items-center gap-6 mb-4 md:mb-0">
-                            <div className="w-16 h-16 rounded-[24px] bg-white border border-slate-200 flex items-center justify-center overflow-hidden shadow-sm group-hover:scale-110 transition-transform">
-                              {c.avatar ? <img src={c.avatar} className="w-full h-full object-cover" /> : <Users className="text-slate-300" size={24} />}
-                            </div>
-                            <div>
-                              <p className="font-black text-[#0F172A] text-lg uppercase italic tracking-tight">{c.name}</p>
-                              <div className="flex items-center gap-2 mt-1">
-                                <span className="text-[10px] font-black text-blue-600 uppercase tracking-widest">{c.clientType || 'Lead'}</span>
-                                <span className="text-slate-300">•</span>
-                                <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{c.stage || 'CONTACTO'}</span>
-                              </div>
-                            </div>
-                          </div>
-                          
-                          <div className="flex-1 max-w-md mx-8">
-                             {latestNote ? (
-                               <div className="bg-white/50 p-4 rounded-2xl border border-slate-100">
-                                 <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1 italic">Última Observación CRM</p>
-                                 <p className="text-[11px] text-slate-600 font-medium leading-relaxed italic">"{latestNote.text}"</p>
-                               </div>
-                             ) : (
-                               <p className="text-[10px] font-bold text-slate-300 uppercase tracking-widest">Sin observaciones registradas</p>
-                             )}
-                          </div>
-
-                          <div className="text-right shrink-0">
-                            <span className={`inline-flex items-center gap-2 text-[10px] font-black px-5 py-2.5 rounded-2xl uppercase italic ${
-                              c.stage === 'CIERRE' ? 'bg-emerald-50 text-emerald-700' :
-                              c.stage === 'NEGOCIACION' ? 'bg-amber-50 text-amber-700' :
-                              c.stage === 'CAPTACION' ? 'bg-blue-50 text-blue-700' :
-                              'bg-slate-100 text-slate-600'
-                            }`}>
-                              <div className={`w-1.5 h-1.5 rounded-full ${
-                                c.stage === 'CIERRE' ? 'bg-emerald-500' :
-                                c.stage === 'NEGOCIACION' ? 'bg-amber-500' :
-                                c.stage === 'CAPTACION' ? 'bg-blue-500' :
-                                'bg-slate-400'
-                              }`} />
-                              {c.stage || 'PROSPECTO'}
-                            </span>
-                          </div>
-                        </div>
-                      );
-                    })
-                  ) : (
-                    <div className="col-span-2 py-16 text-center bg-slate-50 rounded-[40px] border border-dashed border-slate-200">
-                      <Users size={48} className="mx-auto text-slate-200 mb-4" />
-                      <p className="text-slate-400 font-bold uppercase tracking-widest text-xs italic">No hay clientes asociados directamente desde CRM</p>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </motion.div>
-          )}
-
-          {activeSubTab === 'rendimiento' && (
-            <motion.div 
-              key="perf"
-              initial={{ opacity: 0, x: -10 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: 10 }}
-              className="space-y-8"
-            >
-              <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
-                <div>
-                  <h4 className="flex items-center gap-2 font-black text-[#0F172A] uppercase italic tracking-tight">
-                    <Activity size={20} className="text-blue-600" />
-                    Rendimiento de Mercado (Métricas)
-                  </h4>
-                  <div className="flex gap-2 mt-4">
-                    {['General', 'TikTok', 'Instagram', 'Marketplace', 'Anuncios', 'Facebook'].map((p) => (
-                      <button
-                        key={p}
-                        onClick={() => setSelectedPlatform(p as Platform)}
-                        className={`px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
-                          selectedPlatform === p 
-                            ? 'bg-[#0F172A] text-white' 
-                            : 'bg-white text-[#64748B] border border-[#E2E8F0] hover:bg-slate-50'
-                        }`}
-                      >
-                        {p}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="flex items-center gap-3">
-                  <button 
-                    onClick={() => setIsReportModalOpen(true)}
-                    className="p-3 bg-white border border-[#E2E8F0] text-[#64748B] rounded-2xl hover:bg-blue-50 hover:text-blue-600 transition-all shadow-sm flex items-center gap-2 text-xs font-black uppercase"
-                    title="Exportar Reporte PDF"
-                  >
-                    <Download size={18} />
-                    <span>Reportes</span>
-                  </button>
-                  <button 
-                    onClick={() => {
-                      setEditingMetric(null);
-                      setIsMetricModalOpen(true);
-                    }}
-                    className="bg-black text-white px-6 py-2.5 rounded-2xl text-[10px] font-black uppercase tracking-widest hover:scale-105 transition-transform"
-                  >
-                    Cargar Métricas del Mes
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                {selectedPlatform === 'General' && property.metrics.length > 0 && (() => {
-                  const getAggregated = (field: 'interactions' | 'leads' | 'clicks' | 'views' | 'shares' | 'saves') => {
-                    const platformSpecific = property.metrics.filter(m => m.platform && m.platform !== 'General');
-                    const source = platformSpecific.length > 0 ? platformSpecific : property.metrics.filter(m => m.platform === 'General' || !m.platform);
-                    return source.reduce((acc, m) => acc + ((m[field] ?? 0) as number), 0);
-                  };
-                  return (
-                    <div className="bg-[#0F172A] p-6 rounded-[32px] text-white shadow-xl relative overflow-hidden ring-4 ring-blue-500/20">
-                      <div className="absolute top-0 right-0 p-4">
-                        <TrendingUp size={16} className="text-blue-400" />
-                      </div>
-                      <p className="text-[10px] font-black text-blue-400 uppercase tracking-[0.2em] mb-4">Total Acumulado (Global)</p>
-                      <div className="space-y-3">
-                         <div className="flex justify-between text-xs font-bold italic">
-                            <span className="text-white/60">Visualizaciones</span>
-                            <span className="text-white">{getAggregated('views').toLocaleString()}</span>
-                         </div>
-                         <div className="flex justify-between text-xs font-bold italic">
-                            <span className="text-white/60">Interacciones</span>
-                            <span className="text-white">{getAggregated('interactions').toLocaleString()}</span>
-                         </div>
-                         <div className="flex justify-between text-xs font-bold italic">
-                            <span className="text-white/60">Shares</span>
-                            <span className="text-white">{getAggregated('shares').toLocaleString()}</span>
-                         </div>
-                         <div className="flex justify-between text-xs font-bold italic">
-                            <span className="text-white/60">Clics</span>
-                            <span className="text-white">{getAggregated('clicks').toLocaleString()}</span>
-                         </div>
-                         <div className="flex justify-between text-xs font-bold italic">
-                            <span className="text-white/60">Leads Total</span>
-                            <span className="text-blue-400">{getAggregated('leads')}</span>
-                         </div>
-                      </div>
-                      <div className="mt-4 pt-4 border-t border-white/10 flex justify-center">
-                         <span className="text-[8px] font-black uppercase tracking-widest text-white/40">Suma de plataformas</span>
-                      </div>
-                    </div>
-                  );
-                })()}
-                {property.metrics.filter(m => selectedPlatform === 'General' || m.platform === selectedPlatform).length > 0 ? (
-                  property.metrics
-                    .filter(m => selectedPlatform === 'General' || m.platform === selectedPlatform)
-                    .map(m => (
-                    <div key={m.id} className="bg-white p-6 rounded-[32px] border border-[#E2E8F0] shadow-sm relative group overflow-hidden">
-                      <div className="absolute top-0 right-0 p-4 flex items-center gap-2">
-                         <button 
-                           onClick={() => {
-                             setEditingMetric(m);
-                             setIsMetricModalOpen(true);
-                           }}
-                           className="text-blue-400 hover:text-blue-600 p-1 bg-white rounded-lg shadow-sm opacity-0 group-hover:opacity-100 transition-all border border-slate-100"
-                           title="Editar Reporte"
-                         >
-                           <Edit2 size={12} />
-                         </button>
-                         <button 
-                           onClick={() => handleDeleteMetric(m.id)}
-                           className="text-red-400 hover:text-red-600 p-1 bg-white rounded-lg shadow-sm opacity-0 group-hover:opacity-100 transition-all border border-slate-100"
-                           title="Eliminar Reporte"
-                         >
-                           <Trash2 size={12} />
-                         </button>
-                         <span className="text-[8px] font-black uppercase bg-[#F1F5F9] px-2 py-0.5 rounded text-[#64748B]">
-                           {m.platform || 'General'}
-                         </span>
-                         {m.evidenceUrl && <ImageIcon size={14} className="text-[#2563EB]" />}
-                      </div>
-                      <p className="text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em] mb-4">{m.month}</p>
-                      <div className="space-y-3">
-                         <div className="flex justify-between text-xs font-bold italic">
-                            <span className="text-[#64748B]">Visualizaciones</span>
-                            <span className="text-[#0F172A]">{m.views?.toLocaleString() || 0}</span>
-                         </div>
-                         <div className="flex justify-between text-xs font-bold italic">
-                            <span className="text-[#64748B]">{m.platform === 'Marketplace' ? 'Mensajes recibidos' : 'Interacciones'}</span>
-                            <span className="text-[#0F172A]">{m.interactions.toLocaleString()}</span>
-                         </div>
-                         <div className="flex justify-between text-xs font-bold italic">
-                            <span className="text-[#64748B]">Clics</span>
-                            <span className="text-[#0F172A]">{m.clicks.toLocaleString()}</span>
-                         </div>
-                         <div className="flex justify-between text-xs font-bold italic">
-                            <span className="text-[#64748B]">Compartidos</span>
-                            <span className="text-[#0F172A]">{m.shares?.toLocaleString() || 0}</span>
-                         </div>
-                         <div className="flex justify-between text-xs font-bold italic">
-                            <span className="text-[#64748B]">Guardados</span>
-                            <span className="text-[#0F172A]">{m.saves.toLocaleString()}</span>
-                         </div>
-                         <div className="flex justify-between text-xs font-bold italic">
-                            <span className="text-[#64748B]">Leads</span>
-                            <span className="text-emerald-600">{m.leads}</span>
-                         </div>
-                      </div>
-                    </div>
-                  ))
-                ) : (
-                  <div className="col-span-full py-20 text-center flex flex-col items-center justify-center bg-[#F8FAFC] rounded-[40px] border-2 border-dashed border-[#E2E8F0] text-[#94A3B8]">
-                    <TrendingUp size={48} className="mb-4 opacity-20" />
-                    <p className="font-bold uppercase italic text-sm">Sin datos para {selectedPlatform}</p>
-                  </div>
-                )}
-              </div>
-            </motion.div>
-          )}
-
-          {activeSubTab === 'historial' && (
-            <motion.div 
-              key="hist"
-              initial={{ opacity: 0, x: -10 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: 10 }}
-              className="space-y-8"
-            >
-              <div className="bg-white p-6 rounded-[32px] border border-slate-200">
+              <div className="flex items-center gap-3">
                 <button 
-                  onClick={() => setIsMktActionsExpanded(!isMktActionsExpanded)}
-                  className="w-full flex items-center justify-between text-left font-black text-[#0F172A] uppercase italic tracking-tight cursor-pointer focus:outline-none"
+                  onClick={() => setIsReportModalOpen(true)}
+                  className="p-3 bg-white border border-[#E2E8F0] text-[#64748B] rounded-2xl hover:bg-blue-50 hover:text-blue-600 transition-all shadow-sm flex items-center gap-2 text-xs font-black uppercase cursor-pointer"
+                  title="Exportar Reporte PDF"
                 >
-                  <div className="flex items-center gap-2">
-                    <ClipboardCheck size={20} className="text-blue-600" />
-                    <span>Acciones de MKT (Checklist)</span>
-                  </div>
-                  <div className="text-slate-400 hover:text-[#0F172A] transition-all p-1 rounded-xl hover:bg-slate-50">
-                    {isMktActionsExpanded ? <ChevronUp size={20} /> : <ChevronDown size={20} />}
-                  </div>
+                  <Download size={18} />
+                  <span>Reportes</span>
                 </button>
-                
-                <AnimatePresence initial={false}>
-                  {isMktActionsExpanded && (
-                    <motion.div 
-                      initial={{ height: 0, opacity: 0 }}
-                      animate={{ height: "auto", opacity: 1 }}
-                      exit={{ height: 0, opacity: 0 }}
-                      transition={{ duration: 0.2, ease: "easeInOut" }}
-                      className="overflow-hidden"
-                    >
-                      <div className="mt-4 pt-4 border-t border-slate-100 grid grid-cols-2 lg:grid-cols-3 gap-4">
-                        {[
-                          { key: 'colocarCartel', label: 'Colocar Cartel' },
-                          { key: 'produccionFotos', label: 'Producción de Fotos' },
-                          { key: 'publicarPortales', label: 'Publicar en Portales' },
-                          { key: 'marketplace', label: 'Marketplace' },
-                          { key: 'pautaPublicitaria', label: 'Pauta Publicitaria' },
-                          { key: 'reporteMensual1', label: 'Reporte Mensual 1' },
-                          { key: 'reporteMensual2', label: 'Reporte Mensual 2' },
-                          { key: 'reporteMensual3', label: 'Reporte Mensual 3' },
-                        ].map(({ key, label }) => {
-                          const mktChecklist = property.marketingChecklist || {} as any;
-                          const isChecked = !!mktChecklist[key];
-                          
-                          let presentationDate = '';
-                          if (key === 'reporteMensual1') presentationDate = mktChecklist.featReporte1Date;
-                          if (key === 'reporteMensual2') presentationDate = mktChecklist.featReporte2Date;
-                          if (key === 'reporteMensual3') presentationDate = mktChecklist.featReporte3Date;
-
-                          return (
-                              <div 
-                                key={key} 
-                                onClick={() => toggleMarketingChecklist(key as any)}
-                                className={`p-4 rounded-2xl border-2 transition-all cursor-pointer flex items-center justify-between group ${isChecked ? 'bg-blue-50 border-blue-500' : 'bg-slate-50 border-transparent hover:border-blue-200 hover:bg-blue-50/30'}`}
-                              >
-                                <div>
-                                  <span className={`text-xs font-black uppercase tracking-widest ${isChecked ? 'text-blue-700' : 'text-slate-500 group-hover:text-slate-700'}`}>{label}</span>
-                                  {isChecked && presentationDate && (
-                                    <p className="text-[9px] font-bold text-blue-500 uppercase mt-1 tracking-wider">Presentación: {presentationDate}</p>
-                                  )}
-                                </div>
-                                <div className={`w-6 h-6 rounded-lg flex items-center justify-center transition-all ${isChecked ? 'bg-blue-600 text-white shadow-md' : 'bg-white border-2 border-slate-200 text-transparent'}`}>
-                                  <Check size={14} className="stroke-[3]" />
-                                </div>
-                              </div>
-                          );
-                        })}
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-
-              <h4 className="flex items-center gap-2 font-black text-[#0F172A] uppercase italic tracking-tight pt-4">
-                <MessageSquare size={20} className="text-blue-600" />
-                Historial Operativo (Observaciones)
-              </h4>
-
-              <div className="bg-slate-50 p-6 rounded-[32px] border border-slate-100 flex items-center justify-between">
-                <div>
-                  <h5 className="text-xs font-black text-slate-900 uppercase italic tracking-widest">Acciones Rápidas</h5>
-                  <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mt-1">Registra eventos operativos clave</p>
-                </div>
-                <div className="flex gap-2">
-                  <button 
-                    onClick={() => {
-                      setPendingAction({ text: 'Cerrado', type: 'action' });
-                      setIsClientSelectionModalOpen(true);
-                    }} 
-                    className="px-5 py-2.5 bg-emerald-100 border border-emerald-200 text-emerald-800 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-emerald-600 hover:text-white transition-all shadow-sm cursor-pointer flex items-center gap-1.5"
-                  >
-                    <Star size={14} /> Registrar Cierre
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap gap-3 items-center">
-                <button 
-                  onClick={() => handleAddActionLog('Visita coordinada')} 
-                  className="px-5 py-2.5 bg-blue-50 border border-blue-100 text-blue-700 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-blue-600 hover:text-white transition-all shadow-sm cursor-pointer"
-                >
-                  Visita Coordinada
-                </button>
-                <button 
-                  onClick={() => handleAddActionLog('Visita realizada')} 
-                  className="px-5 py-2.5 bg-emerald-50 border border-emerald-100 text-emerald-700 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-emerald-600 hover:text-white transition-all shadow-sm cursor-pointer"
-                >
-                  Visita Realizada
-                </button>
-                <button 
-                  onClick={() => handleAddActionLog('Toma de conocimiento')} 
-                  className="px-5 py-2.5 bg-indigo-50 border border-indigo-100 text-indigo-700 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-indigo-600 hover:text-white transition-all shadow-sm cursor-pointer"
-                >
-                  Toma de Conocimiento
-                </button>
-                <button 
-                  onClick={() => handleAddActionLog('Consulta de portal')} 
-                  className="px-5 py-2.5 bg-pink-50 border border-pink-100 text-pink-700 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-pink-600 hover:text-white transition-all shadow-sm cursor-pointer"
-                >
-                  Consulta de Portal
-                </button>
-                <button 
-                  onClick={() => handleAddActionLog('Consulta de oficina')} 
-                  className="px-5 py-2.5 bg-slate-50 border border-slate-200 text-slate-700 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-slate-600 hover:text-white transition-all shadow-sm cursor-pointer"
-                >
-                  Consulta de Oficina
-                </button>
-                <button 
-                  onClick={() => handleAddActionLog('Consulta por cartel')} 
-                  className="px-5 py-2.5 bg-orange-50 border border-orange-100 text-orange-700 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-orange-600 hover:text-white transition-all shadow-sm cursor-pointer"
-                >
-                  Consulta por Cartel
-                </button>
-                <button 
-                  onClick={() => handleAddActionLog('Consulta redes sociales')} 
-                  className="px-5 py-2.5 bg-sky-50 border border-sky-100 text-sky-700 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-sky-600 hover:text-white transition-all shadow-sm cursor-pointer"
-                >
-                  Consulta Redes Sociales
-                </button>
-                <button 
-                  onClick={() => handleAddActionLog('Oferta presentada')} 
-                  className="px-5 py-2.5 bg-amber-50 border border-amber-100 text-amber-700 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-amber-600 hover:text-white transition-all shadow-sm cursor-pointer"
-                >
-                  Oferta Presentada
-                </button>
-                <button 
-                  onClick={() => handleAddActionLog('Oferta rechazada')} 
-                  className="px-5 py-2.5 bg-red-50 border border-red-100 text-red-700 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-red-600 hover:text-white transition-all shadow-sm cursor-pointer"
-                >
-                  Oferta Rechazada
-                </button>
-                <button 
-                  onClick={() => handleAddActionLog('Reserva tomada')} 
-                  className="px-5 py-2.5 bg-purple-50 border border-purple-100 text-purple-700 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-purple-600 hover:text-white transition-all shadow-sm cursor-pointer"
-                >
-                  Reserva Tomada
-                </button>
-                <button 
-                  onClick={() => handleAddActionLog('Reserva rechazada')} 
-                  className="px-5 py-2.5 bg-rose-50 border border-rose-100 text-rose-700 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-rose-600 hover:text-white transition-all shadow-sm cursor-pointer"
-                >
-                  Reserva Rechazada
-                </button>
-
-                {!isPriceAdjustOpen ? (
-                  <button 
-                    onClick={() => {
-                      setIsPriceAdjustOpen(true);
-                      setAdjustPriceValue('');
-                    }} 
-                    className="px-5 py-2.5 bg-teal-50 border border-teal-100 text-teal-700 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-teal-600 hover:text-white transition-all shadow-sm cursor-pointer"
-                  >
-                    Ajuste de Precio
-                  </button>
-                ) : (
-                  <div className="flex items-center gap-2 bg-teal-50 border border-teal-200 p-1.5 rounded-xl animate-fade-in-down">
-                    <input 
-                      type="text"
-                      placeholder="Nuevo precio (ej. U$S 125.000)..."
-                      value={adjustPriceValue}
-                      onChange={(e) => setAdjustPriceValue(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          if (adjustPriceValue.trim()) {
-                            handleAddActionLog(`Ajuste de precio: ${adjustPriceValue.trim()}`);
-                            setIsPriceAdjustOpen(false);
-                          }
-                        } else if (e.key === 'Escape') {
-                          setIsPriceAdjustOpen(false);
-                        }
-                      }}
-                      className="px-3 py-1 bg-white border border-teal-200 rounded-lg text-xs font-bold text-teal-900 placeholder:text-teal-400 outline-none w-52 focus:border-teal-400 focus:ring-1 focus:ring-teal-400"
-                      autoFocus
-                    />
-                    <button 
-                      onClick={() => {
-                        if (adjustPriceValue.trim()) {
-                          handleAddActionLog(`Ajuste de precio: ${adjustPriceValue.trim()}`);
-                          setIsPriceAdjustOpen(false);
-                        }
-                      }}
-                      className="px-3 py-1 bg-teal-600 text-white font-black text-[9px] uppercase tracking-wider rounded-lg hover:bg-teal-700 transition-all cursor-pointer"
-                    >
-                      Confirmar
-                    </button>
-                    <button 
-                      onClick={() => setIsPriceAdjustOpen(false)}
-                      className="px-2 py-1 text-teal-700 font-bold text-xs hover:bg-teal-100 transition-all rounded-lg cursor-pointer"
-                    >
-                      X
-                    </button>
-                  </div>
-                )}
-
                 <button 
                   onClick={() => {
-                    if (!selectedContactIdForLog) {
-                      toast.error('Debes seleccionar un cliente para registrar el cierre');
-                      return;
-                    }
-                    const contact = contacts.find(c => c.id === selectedContactIdForLog);
-                    const log: PropertyLog = {
-                      id: Math.random().toString(36).substr(2, 9),
-                      text: 'Cerrado',
-                      timestamp: new Date().toISOString(),
-                      user: 'Admin',
-                      type: 'action',
-                      contactId: contact?.id,
-                      contactName: contact?.name
-                    };
-                    onUpdate({
-                      ...property,
-                      status: 'Vendido',
-                      logs: [log, ...property.logs]
-                    });
-                    setSelectedContactIdForLog('');
-                  }} 
-                  className="px-5 py-2.5 bg-emerald-100 border border-emerald-200 text-emerald-800 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-emerald-600 hover:text-white transition-all shadow-sm cursor-pointer flex items-center gap-1.5"
+                    setEditingMetric(null);
+                    setIsMetricModalOpen(true);
+                  }}
+                  className="bg-black text-white px-6 py-2.5 rounded-2xl text-[10px] font-black uppercase tracking-widest hover:scale-105 transition-transform cursor-pointer"
                 >
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                  Cerrado
+                  Cargar Métricas del Mes
                 </button>
               </div>
+            </div>
 
-              <form onSubmit={handleAddLog} className="flex gap-4 pt-4 border-t border-slate-100">
-                <input 
-                  value={newLog}
-                  onChange={(e) => setNewLog(e.target.value)}
-                  placeholder="Escribir una nueva nota de gestión..."
-                  className="flex-1 bg-[#F8FAFC] border-2 border-[#F1F5F9] rounded-[24px] px-6 py-4 text-sm font-medium outline-none focus:border-blue-200 focus:bg-white transition-all shadow-inner"
-                />
-                <button className="bg-[#0F172A] text-white px-8 rounded-[24px] font-black uppercase tracking-widest text-xs hover:bg-blue-600 transition-all flex items-center gap-2">
-                  <Plus size={18} />
-                  Guardar Nota
-                </button>
-              </form>
-
-              <div className="space-y-4">
-                {property.logs.map(log => (
-                  <div key={log.id} className={`p-6 rounded-[32px] border transition-all flex gap-6 ${log.type === 'action' ? 'bg-amber-50 border-amber-100 hover:border-amber-200' : 'bg-white border-[#F1F5F9] hover:border-blue-100 group'}`}>
-                    {log.type === 'action' ? (
-                      <div className="flex flex-col items-center flex-shrink-0">
-                        <div className="w-10 h-10 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center font-black">
-                          <Activity size={20} />
-                        </div>
-                        <div className="flex-1 w-px bg-amber-100 my-2" />
-                      </div>
-                    ) : (
-                      <div className="flex flex-col items-center flex-shrink-0">
-                        <div className="w-10 h-10 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center font-black">
-                          {log.user[0]}
-                        </div>
-                        <div className="flex-1 w-px bg-slate-100 my-2" />
-                      </div>
-                    )}
-                    <div className="flex-1">
-                      <div className="flex items-center justify-between mb-2">
-                        <div className="flex items-center gap-3">
-                           <span className={`text-sm font-black ${log.type === 'action' ? 'text-amber-800' : 'text-[#0F172A]'}`}>{log.user}</span>
-                           {log.contactName && (
-                             <span className="flex items-center gap-1 bg-white px-2 py-0.5 rounded-full text-[9px] font-black text-blue-600 uppercase tracking-widest border border-blue-100">
-                               <Users size={10} /> {log.contactName}
-                             </span>
-                           )}
-                           <span className={`text-[10px] font-bold uppercase ${log.type === 'action' ? 'text-amber-600/70' : 'text-[#94A3B8]'}`}>
-                             {new Date(log.timestamp).toLocaleDateString()} · {new Date(log.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                           </span>
-                        </div>
-                      </div>
-                      <p className={`text-sm font-medium leading-relaxed ${log.type === 'action' ? 'text-amber-800/80 font-black tracking-wide uppercase' : 'text-[#475569] italic'}`}>
-                        {log.type === 'comment' ? `"${log.text}"` : log.text}
-                      </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+              {selectedPlatform === 'General' && property.metrics.length > 0 && (() => {
+                const getAggregated = (field: 'interactions' | 'leads' | 'clicks' | 'views' | 'shares' | 'saves') => {
+                  const platformSpecific = property.metrics.filter(m => m.platform && m.platform !== 'General');
+                  const source = platformSpecific.length > 0 ? platformSpecific : property.metrics.filter(m => m.platform === 'General' || !m.platform);
+                  return source.reduce((acc, m) => acc + ((m[field] ?? 0) as number), 0);
+                };
+                return (
+                  <div className="bg-[#0F172A] p-6 rounded-[32px] text-white shadow-xl relative overflow-hidden ring-4 ring-blue-500/20">
+                    <div className="absolute top-0 right-0 p-4">
+                      <TrendingUp size={16} className="text-blue-400" />
+                    </div>
+                    <p className="text-[10px] font-black text-blue-400 uppercase tracking-[0.2em] mb-4">Total Acumulado (Global)</p>
+                    <div className="space-y-3">
+                       <div className="flex justify-between text-xs font-bold italic">
+                          <span className="text-white/60">Visualizaciones</span>
+                          <span className="text-white">{getAggregated('views').toLocaleString()}</span>
+                       </div>
+                       <div className="flex justify-between text-xs font-bold italic">
+                          <span className="text-white/60">Interacciones</span>
+                          <span className="text-white">{getAggregated('interactions').toLocaleString()}</span>
+                       </div>
+                       <div className="flex justify-between text-xs font-bold italic">
+                          <span className="text-white/60">Shares</span>
+                          <span className="text-white">{getAggregated('shares').toLocaleString()}</span>
+                       </div>
+                       <div className="flex justify-between text-xs font-bold italic">
+                          <span className="text-white/60">Clics</span>
+                          <span className="text-white">{getAggregated('clicks').toLocaleString()}</span>
+                       </div>
+                       <div className="flex justify-between text-xs font-bold italic">
+                          <span className="text-white/60">Leads Total</span>
+                          <span className="text-blue-400">{getAggregated('leads')}</span>
+                       </div>
+                    </div>
+                    <div className="mt-4 pt-4 border-t border-white/10 flex justify-center">
+                       <span className="text-[8px] font-black uppercase tracking-widest text-white/40">Suma de plataformas</span>
                     </div>
                   </div>
-                ))}
-              </div>
-            </motion.div>
-          )}
+                );
+              })()}
+              {property.metrics.filter(m => selectedPlatform === 'General' || m.platform === selectedPlatform).length > 0 ? (
+                property.metrics
+                  .filter(m => selectedPlatform === 'General' || m.platform === selectedPlatform)
+                  .map(m => (
+                  <div key={m.id} className="bg-white p-6 rounded-[32px] border border-[#E2E8F0] shadow-sm relative group overflow-hidden">
+                    <div className="absolute top-0 right-0 p-4 flex items-center gap-2">
+                       <button 
+                         onClick={() => {
+                           setEditingMetric(m);
+                           setIsMetricModalOpen(true);
+                         }}
+                         className="text-blue-400 hover:text-blue-600 p-1 bg-white rounded-lg shadow-sm opacity-0 group-hover:opacity-100 transition-all border border-slate-100 cursor-pointer"
+                         title="Editar Reporte"
+                       >
+                         <Edit2 size={12} />
+                       </button>
+                       <button 
+                         onClick={() => handleDeleteMetric(m.id)}
+                         className="text-red-400 hover:text-red-600 p-1 bg-white rounded-lg shadow-sm opacity-0 group-hover:opacity-100 transition-all border border-slate-100 cursor-pointer"
+                         title="Eliminar Reporte"
+                       >
+                         <Trash2 size={12} />
+                       </button>
+                       <span className="text-[8px] font-black uppercase bg-[#F1F5F9] px-2 py-0.5 rounded text-[#64748B]">
+                         {m.platform || 'General'}
+                       </span>
+                    </div>
+                    <p className="text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em] mb-4">{m.month}</p>
+                    <div className="space-y-3">
+                       <div className="flex justify-between text-xs font-bold italic">
+                          <span className="text-[#64748B]">Visualizaciones</span>
+                          <span className="text-[#0F172A]">{m.views?.toLocaleString() || 0}</span>
+                       </div>
+                       <div className="flex justify-between text-xs font-bold italic">
+                          <span className="text-[#64748B]">{m.platform === 'Marketplace' ? 'Mensajes recibidos' : 'Interacciones'}</span>
+                          <span className="text-[#0F172A]">{m.interactions.toLocaleString()}</span>
+                       </div>
+                       <div className="flex justify-between text-xs font-bold italic">
+                          <span className="text-[#64748B]">Clics</span>
+                          <span className="text-[#0F172A]">{m.clicks.toLocaleString()}</span>
+                       </div>
+                       <div className="flex justify-between text-xs font-bold italic">
+                          <span className="text-[#64748B]">Compartidos</span>
+                          <span className="text-[#0F172A]">{m.shares?.toLocaleString() || 0}</span>
+                       </div>
+                       <div className="flex justify-between text-xs font-bold italic">
+                          <span className="text-[#64748B]">Guardados</span>
+                          <span className="text-[#0F172A]">{m.saves.toLocaleString()}</span>
+                       </div>
+                       <div className="flex justify-between text-xs font-bold italic">
+                          <span className="text-[#64748B]">Leads</span>
+                          <span className="text-emerald-600">{m.leads}</span>
+                       </div>
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <div className="col-span-full py-16 text-center flex flex-col items-center justify-center bg-white rounded-[32px] border-2 border-dashed border-[#E2E8F0] text-[#94A3B8]">
+                  <TrendingUp size={40} className="mb-3 opacity-20" />
+                  <p className="font-bold uppercase italic text-sm">Sin datos para {selectedPlatform}</p>
+                </div>
+              )}
+            </div>
+          </section>
 
-          {activeSubTab === 'campaña' && (
-            <motion.div 
-              key="campana"
-              initial={{ opacity: 0, x: -10 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: 10 }}
-              className="space-y-6"
-            >
+          <hr className="border-slate-200" />
+
+          {/* SECCIÓN 2: PIEZAS DE CONTENIDO Y RECETA DE CONTENIDOS */}
+          <section className="grid grid-cols-1 md:grid-cols-2 gap-10">
+            <div className="space-y-6">
               <div className="flex items-center justify-between">
-                <h4 className="flex items-center gap-2 font-black text-[#0F172A] uppercase italic tracking-tight">
+                <h4 className="flex items-center gap-2 font-black text-[#0F172A] uppercase italic tracking-tight text-lg">
                   <FileText size={20} className="text-purple-600" />
-                  Contenidos Vinculados
+                  Piezas de Contenido en Campaña
                 </h4>
+                <button 
+                  onClick={() => setIsAddContentModalOpen(true)}
+                  className="flex items-center gap-2 px-4 py-2 bg-purple-50 text-purple-600 rounded-xl hover:bg-purple-100 transition-all text-xs font-black uppercase tracking-widest cursor-pointer"
+                >
+                  <Plus size={14} />
+                  Agregar Contenido
+                </button>
               </div>
               
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 max-h-[400px] overflow-y-auto pr-2 custom-scrollbar">
                 {allContents.filter(c => c.propertyId === property.id).length === 0 ? (
-                  <div className="md:col-span-2 py-10 flex flex-col items-center justify-center text-[#94A3B8] bg-[#F8FAFC] border-2 border-dashed border-[#F1F5F9] rounded-[32px]">
-                    <FileText size={48} className="mb-4 opacity-20" />
-                    <p className="font-bold">No hay contendos asociados a esta propiedad.</p>
-                    <p className="text-xs mt-2">Ve al calendario y vincula piezas de contenido a esta propiedad.</p>
+                  <div className="py-12 flex flex-col items-center justify-center text-[#94A3B8] bg-white border-2 border-dashed border-slate-200 rounded-[32px]">
+                    <p className="text-xs font-bold uppercase italic tracking-widest text-center px-4">No hay piezas vinculadas aún</p>
                   </div>
                 ) : (
-                  allContents.filter(c => c.propertyId === property.id).map(content => (
-                    <div key={content.id} className="bg-white p-5 rounded-[24px] border-2 border-[#E2E8F0] shadow-sm flex flex-col justify-between">
-                       <div>
-                         <div className="flex items-center justify-between mb-2">
-                           <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
-                             content.format === 'Reel' ? 'bg-purple-100 text-purple-700' :
-                             content.format === 'Carrusel' ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-700'
-                           }`}>
-                             {content.format}
-                           </span>
-                           <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
-                             content.status === 'Aprobado' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'
-                           }`}>
-                             {content.status}
-                           </span>
-                         </div>
-                         <h5 className="font-bold text-[#0F172A] mb-2 leading-tight">{content.title}</h5>
+                  allContents.filter(c => c.propertyId === property.id).map((content, idx) => (
+                    <div 
+                      key={`${content.id}-${idx}`} 
+                      onClick={() => onContentClick && onContentClick(content)}
+                      className="bg-white p-6 rounded-[32px] border border-[#E2E8F0] shadow-sm hover:shadow-md hover:border-purple-200 transition-all cursor-pointer group"
+                    >
+                       <div className="flex items-center justify-between mb-4">
+                         <span className="text-[10px] font-black uppercase tracking-widest bg-purple-50 text-purple-600 px-2 py-1 rounded-lg">
+                           {content.format}
+                         </span>
+                         <span className="text-[10px] font-black uppercase tracking-widest text-[#64748B] group-hover:text-purple-600">
+                           Ver Detalle <ChevronRight size={12} className="inline opacity-0 group-hover:opacity-100 transition-all -ml-2 group-hover:ml-0" />
+                         </span>
                        </div>
-                       
-                       <div className="flex flex-col gap-1 mt-4 border-t border-slate-100 pt-4">
-                         {content.publishDate && (
-                           <div className="text-[10px] font-bold text-[#64748B] flex items-center gap-1">
-                             <Calendar size={12} />
-                             Publicado: {content.publishDate}
-                           </div>
-                         )}
-                         <div className="text-[10px] font-bold text-[#64748B] flex items-center gap-1 mt-1">
-                            <Activity size={12} />
-                            Rendimiento: {content.metrics ? `${content.metrics.views || 0} vistas, ${content.metrics.likes || 0} likes` : 'Analíticas pendientes'}
-                         </div>
+                       <h5 className="font-bold text-[#0F172A] mb-4 line-clamp-2 leading-tight">{content.title}</h5>
+                       <div className="pt-4 border-t border-[#F1F5F9] flex items-center justify-between">
+                          <span className={`text-[9px] font-black uppercase tracking-widest px-2 py-1 rounded-full ${
+                             content.status === 'Aprobado' ? 'bg-emerald-50 text-emerald-600' : 'bg-amber-50 text-amber-600'
+                          }`}>
+                             {content.status}
+                          </span>
+                          {content.metrics && (
+                             <div className="flex items-center gap-2 text-blue-600">
+                                <TrendingUp size={12} />
+                                <span className="text-[10px] font-bold">{content.metrics.views}</span>
+                             </div>
+                          )}
                        </div>
                     </div>
                   ))
                 )}
               </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
-    </div>
+            </div>
+
+            <div className="space-y-6">
+              <div className="flex items-center justify-between">
+                <h4 className="flex items-center gap-2 font-black text-[#0F172A] uppercase italic tracking-tight text-lg">
+                  <ClipboardCheck size={20} className="text-blue-600" />
+                  Receta de Contenidos
+                </h4>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                {(Object.keys(CHECKLIST_LABELS) as (keyof PropertyChecklist)[]).map((typedKey) => {
+                  const value = property.checklist[typedKey] || false;
+                  const isAllowed = RECIPE_BY_CATEGORY[property.category].includes(typedKey);
+                  const label = CHECKLIST_LABELS[typedKey];
+
+                  if (!isAllowed) {
+                    return (
+                      <div 
+                        key={typedKey}
+                        className="p-4 rounded-2xl border-2 border-slate-100 bg-slate-50 text-slate-400 flex items-center justify-between opacity-50 cursor-not-allowed"
+                        title="Acción no requerida para esta categoría de propiedad"
+                      >
+                        <div className="flex flex-col items-start gap-1">
+                          <span className="text-xs font-black uppercase tracking-tighter">{label}</span>
+                          <span className="text-[8px] font-bold bg-slate-200 px-1.5 py-0.5 rounded uppercase tracking-widest">Bloqueado</span>
+                        </div>
+                        <Info size={16} className="text-slate-300" />
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <button 
+                      key={typedKey}
+                      type="button"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setDocumentingChecklist(typedKey);
+                        setDocReadyState(value);
+                        setDocLinkState(property.checklistLinks?.[typedKey] || '');
+                      }}
+                      className={`p-4 rounded-2xl border-2 flex items-center justify-between transition-all group relative overflow-hidden ${
+                        value ? 'border-emerald-200 bg-emerald-50 text-emerald-900 border-b-4 hover:bg-emerald-100 cursor-pointer' : 'border-red-200 bg-red-50 text-red-700 hover:bg-red-100 cursor-pointer'
+                      }`}
+                    >
+                      <div className="flex flex-col items-start gap-1">
+                        <span className="text-xs font-black uppercase tracking-tighter">{label}</span>
+                        {value && property.checklistLinks?.[typedKey] && (
+                            <span className="text-[8px] font-bold text-emerald-600 bg-emerald-100/50 px-1.5 py-0.5 rounded uppercase tracking-widest">Link Listo</span>
+                        )}
+                      </div>
+                      {value ? (
+                        <CheckCircle2 size={18} className="text-emerald-500" />
+                      ) : <div className="w-5 h-5 rounded-lg border-2 border-red-300 group-hover:border-red-400 group-hover:bg-red-200 transition-all" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </section>
+        </div>
     <AnimatePresence>
         {isMetricModalOpen && (
           <motion.div key="metric" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} className="fixed inset-0 z-[140] flex items-center justify-center p-0 md:p-6 bg-[#0F172A]/90 backdrop-blur-xl">
@@ -2519,7 +2174,7 @@ const PropertyDetailSheet: React.FC<{
                     value={newDocName}
                     onChange={(e) => setNewDocName(e.target.value)}
                     placeholder="Ej: Escritura de Compraventa"
-                    className="w-full bg-[#F8FAFC] border-2 border-[#F1F5F9] rounded-2xl px-5 py-4 font-bold text-sm outline-none focus:border-blue-200 transition-all"
+                    className="w-full bg-white border-2 border-slate-200 rounded-2xl px-5 py-4 font-bold text-sm text-[#0F172A] outline-none focus:border-blue-500 transition-all"
                   />
                 </div>
                 <div className="space-y-3">
@@ -2530,7 +2185,7 @@ const PropertyDetailSheet: React.FC<{
                     value={newDocUrl}
                     onChange={(e) => setNewDocUrl(e.target.value)}
                     placeholder="https://drive.google.com/..."
-                    className="w-full bg-[#F8FAFC] border-2 border-[#F1F5F9] rounded-2xl px-5 py-4 font-bold text-sm outline-none focus:border-blue-200 transition-all"
+                    className="w-full bg-white border-2 border-slate-200 rounded-2xl px-5 py-4 font-bold text-sm text-[#0F172A] outline-none focus:border-blue-500 transition-all"
                   />
                 </div>
                 <button type="submit" className="w-full py-5 bg-[#0F172A] text-white rounded-[24px] font-black uppercase tracking-widest text-[10px] hover:bg-blue-600 transition-all shadow-xl shadow-slate-200 mt-4 active:scale-95">
@@ -2577,7 +2232,7 @@ const PropertyDetailSheet: React.FC<{
                     type="text"
                     value={editLocalModel?.name || ''}
                     onChange={(e) => setEditLocalModel(prev => prev ? { ...prev, name: e.target.value } : null)}
-                    className="w-full bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg px-4 py-3 text-sm outline-none focus:border-[#2563EB]"
+                    className="w-full bg-white border border-slate-300 rounded-lg px-4 py-3 text-sm font-bold text-[#0F172A] outline-none focus:border-[#2563EB]"
                   />
                 </div>
 
@@ -2586,12 +2241,12 @@ const PropertyDetailSheet: React.FC<{
                   <select
                     value={editLocalModel?.category || 'Tipo B'}
                     onChange={(e) => setEditLocalModel(prev => prev ? { ...prev, category: e.target.value as any } : null)}
-                    className="w-full bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg px-4 py-3 text-sm outline-none focus:border-[#2563EB]"
+                    className="w-full bg-white border border-slate-300 rounded-lg px-4 py-3 text-sm font-bold text-[#0F172A] outline-none focus:border-[#2563EB]"
                   >
-                    <option value="Tipo A+">Tipo A+</option>
-                    <option value="Tipo A">Tipo A</option>
-                    <option value="Tipo B">Tipo B</option>
-                    <option value="Tipo C">Tipo C</option>
+                    <option value="Tipo A+" className="bg-white text-[#0F172A]">Tipo A+</option>
+                    <option value="Tipo A" className="bg-white text-[#0F172A]">Tipo A</option>
+                    <option value="Tipo B" className="bg-white text-[#0F172A]">Tipo B</option>
+                    <option value="Tipo C" className="bg-white text-[#0F172A]">Tipo C</option>
                   </select>
                 </div>
 
@@ -2600,14 +2255,14 @@ const PropertyDetailSheet: React.FC<{
                   <select
                     value={editLocalModel?.status || 'Prelisting'}
                     onChange={(e) => setEditLocalModel(prev => prev ? { ...prev, status: e.target.value as any } : null)}
-                    className="w-full bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg px-4 py-3 text-sm outline-none focus:border-[#2563EB]"
+                    className="w-full bg-white border border-slate-300 rounded-lg px-4 py-3 text-sm font-bold text-[#0F172A] outline-none focus:border-[#2563EB]"
                   >
-                    <option value="Por Ingresar">Por Ingresar</option>
-                    <option value="Prelisting">Prelisting</option>
-                    <option value="Producido">Producido</option>
-                    <option value="Reservado">Reservado</option>
-                    <option value="Vendido">Vendido</option>
-                    <option value="Fuera de comercialización">Fuera de comercialización</option>
+                    <option value="Por Ingresar" className="bg-white text-[#0F172A]">Por Ingresar</option>
+                    <option value="Prelisting" className="bg-white text-[#0F172A]">Prelisting</option>
+                    <option value="Producido" className="bg-white text-[#0F172A]">Producido</option>
+                    <option value="Reservado" className="bg-white text-[#0F172A]">Reservado</option>
+                    <option value="Vendido" className="bg-white text-[#0F172A]">Vendido</option>
+                    <option value="Fuera de comercialización" className="bg-white text-[#0F172A]">Fuera de comercialización</option>
                   </select>
                 </div>
                 
@@ -2668,7 +2323,7 @@ const PropertyDetailSheet: React.FC<{
                     value={docLinkState}
                     onChange={(e) => setDocLinkState(e.target.value)}
                     placeholder="https://..."
-                    className="w-full bg-[#F8FAFC] border-2 border-[#F1F5F9] rounded-2xl px-5 py-4 font-bold text-sm outline-none focus:border-blue-200 transition-all"
+                    className="w-full bg-white border-2 border-slate-200 rounded-2xl px-5 py-4 font-bold text-sm text-[#0F172A] outline-none focus:border-blue-500 transition-all"
                   />
                   <p className="text-[10px] text-slate-400 font-bold mt-2">Al colocar el enlace, la pieza se marcará automáticamente como producida.</p>
                 </div>
@@ -2777,7 +2432,7 @@ const PropertyDetailSheet: React.FC<{
                 setIsClientSelectionModalOpen(false);
                 setPendingAction(null);
               }} className="p-3 bg-slate-50 text-slate-400 hover:text-slate-600 rounded-2xl transition-all">
-                <X size={20} />
+                <XIcon size={20} />
               </button>
             </div>
 
@@ -3019,13 +2674,6 @@ const MetricModalContent: React.FC<{
             />
           </div>
         ))}
-      </div>
-      <div className="space-y-3">
-         <label className="block text-[10px] font-black text-[#64748B] uppercase tracking-widest">Evidencia de Gestión</label>
-         <div className="w-full h-32 bg-slate-50 border-2 border-dashed border-slate-200 rounded-[32px] flex flex-col items-center justify-center gap-2 text-slate-400 cursor-pointer hover:bg-slate-100 transition-all group">
-            <ImageIcon size={32} strokeWidth={1.5} className="group-hover:scale-110 transition-transform" />
-            <span className="text-[10px] font-black uppercase tracking-widest italic">Captura de Pantalla / PDF</span>
-         </div>
       </div>
       <button className="w-full py-5 bg-[#0F172A] text-white rounded-[24px] font-black uppercase tracking-widest text-[10px] hover:bg-blue-600 transition-all shadow-xl shadow-slate-200 mt-4 active:scale-95">
         Consolidar Métricas

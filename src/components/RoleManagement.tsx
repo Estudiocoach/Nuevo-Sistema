@@ -2,9 +2,9 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   Shield, LayoutDashboard, Calendar, ClipboardCheck, Handshake, 
-  Home, Video, Palette, PlayCircle, Share2, Target, 
+  Home, Video, Palette, PlayCircle, Share2, 
   Sparkles, Rocket, Camera, DollarSign, Users, TrendingUp, 
-  Fingerprint, X, Plus, Trash2, Terminal, Zap, Megaphone, Sprout, 
+  Fingerprint, X, Plus, Trash2, Terminal, Zap, Megaphone, 
   Compass, MessageSquare, ListTree, BookOpen, BarChart3
 } from 'lucide-react';
 import { CustomRole, AppModule } from '../types';
@@ -22,26 +22,21 @@ export const RoleManagement: React.FC<RoleManagementProps> = ({ roles, onAddRole
   const [selectedPermissions, setSelectedPermissions] = useState<AppModule[]>([]);
 
   const allModules: { id: AppModule, label: string, icon: any }[] = [
-    { id: 'overview', label: 'Tu Espacio (Dashboard)', icon: <LayoutDashboard size={14} /> },
     { id: 'prioridades', label: 'Prioridades', icon: <Zap size={14} /> },
     { id: 'calendar', label: 'Calendario de Contenidos', icon: <Calendar size={14} /> },
     { id: 'tasks', label: 'To-do List (Tareas)', icon: <ClipboardCheck size={14} /> },
     { id: 'properties', label: 'Cartera Activa (Propiedades)', icon: <Home size={14} /> },
     { id: 'anuncios', label: 'Meta Ads (Anuncios)', icon: <Megaphone size={14} /> },
-    { id: 'farming', label: 'Farming Inmobiliario', icon: <Sprout size={14} /> },
     { id: 'seguimiento_organico', label: 'Seguimiento Orgánico', icon: <Compass size={14} /> },
     { id: 'estadisticas_organico', label: 'Estadísticas Orgánico', icon: <TrendingUp size={14} /> },
     { id: 'community_manager', label: 'Community Manager', icon: <Users size={14} /> },
     { id: 'editor', label: 'Edición de Video', icon: <Video size={14} /> },
     { id: 'diseno', label: 'Diseño Gráfico', icon: <Palette size={14} /> },
-    { id: 'youtube', label: 'Videos Portal', icon: <PlayCircle size={14} /> },
     { id: 'publicador', label: 'Publicación', icon: <Share2 size={14} /> },
     { id: 'cliente', label: 'Plan de MKT (Portal)', icon: <Rocket size={14} /> },
     { id: 'chat_cliente', label: 'Chat Cliente / Interacciones', icon: <MessageSquare size={14} /> },
-    { id: 'planificacion', label: 'Planificación Semanal', icon: <ListTree size={14} /> },
     { id: 'cercania', label: 'Estrategia Cercanía', icon: <Handshake size={14} /> },
     { id: 'filmmaker', label: 'Producciones (Filmmaker)', icon: <Camera size={14} /> },
-    { id: 'leads', label: 'Gestión de Leads', icon: <Target size={14} /> },
     { id: 'landing', label: 'Landing Pages', icon: <Sparkles size={14} /> },
     { id: 'brand', label: 'ADN de Marca', icon: <Fingerprint size={14} /> },
     { id: 'pixel_guide', label: 'Guía Meta Pixel & Reseñas', icon: <Terminal size={14} /> },

@@ -87,6 +87,7 @@ const getStatusBadgeStyle = (status: CampaignStatus) => {
     case 'Crudo': return 'bg-indigo-50 text-indigo-700 border-indigo-200';
     case 'Revisar': return 'bg-amber-50 text-amber-700 border-amber-200';
     case 'Modificando': return 'bg-purple-50 text-purple-700 border-purple-200';
+    case 'En Edición': return 'bg-sky-50 text-sky-700 border-sky-200';
     case 'En Producción': return 'bg-blue-50 text-blue-700 border-blue-200';
     case 'Aprobado': return 'bg-teal-50 text-teal-700 border-teal-200';
     default: return 'bg-blue-50 text-blue-700 border-blue-200';
@@ -129,7 +130,7 @@ const DraggableKanbanCard: React.FC<DraggableKanbanCardProps> = ({
   const availableStatuses: CampaignStatus[] = [
     'Pendiente',
     'Crudo',
-    'En Producción',
+    'En Edición',
     'Revisar',
     'Modificando',
     'Aprobado',
@@ -328,9 +329,16 @@ const DroppableSprintColumn: React.FC<DroppableSprintColumnProps> = ({
     id: `sprint-${sprint.id}`,
   });
 
-  // Flatten contents from all weeks in this sprint
+  // Flatten and deduplicate contents from all weeks in this sprint
+  const seenSprintContentIds = new Set<string>();
   const allContentsInSprint = sprint.weeks.flatMap((w) =>
-    w.contents.map((c) => ({ ...c, weekNumber: w.weekNumber }))
+    w.contents
+      .filter((c) => {
+        if (seenSprintContentIds.has(c.id)) return false;
+        seenSprintContentIds.add(c.id);
+        return true;
+      })
+      .map((c) => ({ ...c, weekNumber: w.weekNumber }))
   );
 
   // Filter contents by search query if set
@@ -406,9 +414,9 @@ const DroppableSprintColumn: React.FC<DroppableSprintColumnProps> = ({
             </p>
           </div>
         ) : (
-          filteredContents.map((content) => (
+          filteredContents.map((content, idx) => (
             <DraggableKanbanCard
-              key={content.id}
+              key={`${sprint.id}-${content.id}-${idx}`}
               content={content}
               sprintId={sprint.id}
               allSprints={allSprints}
@@ -501,7 +509,7 @@ export const ContentKanban: React.FC<ContentKanbanProps> = ({
   const totalCount = allContents.length;
 
   const formatsList: ContentFormat[] = ['Reel', 'Carrusel', 'Foto', 'Single Post', 'Story', 'Video', 'Documento'];
-  const statusesList: CampaignStatus[] = ['Pendiente', 'Crudo', 'En Producción', 'Revisar', 'Modificando', 'Aprobado', 'Publicado'];
+  const statusesList: CampaignStatus[] = ['Pendiente', 'Crudo', 'En Edición', 'Revisar', 'Modificando', 'Aprobado', 'Publicado'];
 
   return (
     <div className="space-y-6">

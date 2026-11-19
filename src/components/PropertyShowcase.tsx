@@ -17,7 +17,7 @@ import {
   Check
 } from 'lucide-react';
 import Logo from './ui/Logo';
-import { ShowcaseProperty, PropertyFormField, LandingLead } from '../types';
+import { ShowcaseProperty, PropertyFormField, LandingLead, Quarter } from '../types';
 import { db } from '../services/firebase';
 import { collection, addDoc } from 'firebase/firestore';
 
@@ -25,11 +25,44 @@ interface PropertyShowcaseProps {
   property: ShowcaseProperty;
   onClose: () => void;
   clientId?: string;
+  quarter?: Quarter;
 }
 
-const PropertyShowcase: React.FC<PropertyShowcaseProps> = ({ property, onClose, clientId }) => {
+const getYouTubeEmbedUrl = (urlOrId?: string): string | null => {
+  if (!urlOrId) return null;
+  const trimmed = urlOrId.trim();
+  if (!trimmed) return null;
+  if (trimmed.includes('youtube.com/embed/')) return trimmed;
+  const match = trimmed.match(/(?:youtu\.be\/|youtube\.com\/(?:embed\/|v\/|watch\?v=|watch\?.+&v=|shorts\/))([a-zA-Z0-9_-]{6,})/);
+  if (match && match[1]) {
+    return `https://www.youtube.com/embed/${match[1]}?autoplay=0&controls=1&rel=0`;
+  }
+  if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed)) {
+    return `https://www.youtube.com/embed/${trimmed}?autoplay=0&controls=1&rel=0`;
+  }
+  return trimmed;
+};
+
+const getInstagramReelEmbedUrl = (reelUrlOrCode: string): string => {
+  const trimmed = reelUrlOrCode.trim();
+  if (trimmed.includes('/embed')) return trimmed;
+  const match = trimmed.match(/instagram\.com\/(?:reel|reels|p)\/([a-zA-Z0-9_-]+)/);
+  const code = match && match[1] ? match[1] : trimmed.replace(/^\/+|\/+$/g, '');
+  return `https://www.instagram.com/reel/${code}/embed`;
+};
+
+const getCurrentQuarter = (): Quarter => {
+  const month = new Date().getMonth();
+  if (month < 3) return 'Q1';
+  if (month < 6) return 'Q2';
+  if (month < 9) return 'Q3';
+  return 'Q4';
+};
+
+const PropertyShowcase: React.FC<PropertyShowcaseProps> = ({ property, onClose, clientId, quarter }) => {
   const photos = (property.photos || []).filter(p => p && p.trim() !== '');
   const reels = (property.reels || []).filter(r => r && r.trim() !== '');
+  const filmEmbedUrl = getYouTubeEmbedUrl(property.horizontalVideoUrl || property.mainVideoUrl);
 
   const [formValues, setFormValues] = useState<Record<string, string>>({});
   const [submittingForm, setSubmittingForm] = useState(false);
@@ -50,15 +83,42 @@ const PropertyShowcase: React.FC<PropertyShowcaseProps> = ({ property, onClose, 
 
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!clientId) {
+      toast.info('Vista previa: guarda y publica tu landing para capturar leads reales.');
+      return;
+    }
     setSubmittingForm(true);
     try {
+      const emailField = fieldsToRender.find(f => f.type === 'email' || /email|correo/i.test(f.label));
+      const phoneField = fieldsToRender.find(f => f.type === 'tel' || /tel|whatsapp|cel/i.test(f.label));
+      const nameField = fieldsToRender.find(f => f.type === 'text' && /nombre|name|apellido/i.test(f.label)) || fieldsToRender.find(f => f.type === 'text');
+
+      const extractedName =
+        (nameField && formValues[nameField.label]) ||
+        formValues['Nombre Completo'] ||
+        formValues['Nombre'] ||
+        Object.values(formValues).find(v => v && v.trim()) ||
+        'Lead Propiedad';
+      const extractedEmail =
+        (emailField && formValues[emailField.label]) ||
+        formValues['Email de Contacto'] ||
+        formValues['Email'] ||
+        formValues['email'] ||
+        '';
+      const extractedPhone =
+        (phoneField && formValues[phoneField.label]) ||
+        formValues['WhatsApp / Teléfono'] ||
+        formValues['Teléfono'] ||
+        formValues['phone'] ||
+        '';
+
       const leadData: Partial<LandingLead> = {
-        name: formValues['Nombre Completo'] || formValues['Nombre'] || Object.values(formValues)[0] || 'Lead Propiedad',
-        email: formValues['Email de Contacto'] || formValues['Email'] || formValues['email'] || '',
-        phone: formValues['WhatsApp / Teléfono'] || formValues['Teléfono'] || formValues['phone'] || '',
+        name: extractedName,
+        email: extractedEmail,
+        phone: extractedPhone,
         date: new Date().toLocaleString(),
-        clientId: clientId || '',
-        quarter: 'Q1',
+        clientId,
+        quarter: quarter || getCurrentQuarter(),
         sourceLandingId: property.id || property.name,
         status: 'nuevo',
         additionalData: {
@@ -74,8 +134,7 @@ const PropertyShowcase: React.FC<PropertyShowcaseProps> = ({ property, onClose, 
       setFormValues({});
     } catch (error) {
       console.error('Error al enviar formulario:', error);
-      toast.error('Solicitud registrada correctamente.');
-      setSubmittedSuccess(true);
+      toast.error('No se pudo enviar la solicitud. Por favor intenta nuevamente.');
     } finally {
       setSubmittingForm(false);
     }
@@ -156,25 +215,26 @@ const PropertyShowcase: React.FC<PropertyShowcaseProps> = ({ property, onClose, 
       </section>
 
       {/* 2. Commercial Film (Horizontal Video) */}
-      <section className="py-32 px-6 bg-[#050505]">
-        <div className="max-w-7xl mx-auto">
-          <div className="text-center mb-20">
-            <span className="text-[10px] font-black text-blue-500 uppercase tracking-[0.4em] block mb-4 italic">El Film</span>
-            <h2 className="text-4xl md:text-6xl font-black text-white tracking-tighter italic uppercase">Cinematografía Inmobiliaria</h2>
-          </div>
+      {filmEmbedUrl && (
+        <section className="py-32 px-6 bg-[#050505]">
+          <div className="max-w-7xl mx-auto">
+            <div className="text-center mb-20">
+              <span className="text-[10px] font-black text-blue-500 uppercase tracking-[0.4em] block mb-4 italic">El Film</span>
+              <h2 className="text-4xl md:text-6xl font-black text-white tracking-tighter italic uppercase">Cinematografía Inmobiliaria</h2>
+            </div>
 
-          <div className="aspect-video bg-white/5 rounded-[40px] overflow-hidden border border-white/10 shadow-2xl relative group">
-            <iframe 
-              className="w-full h-full"
-              src={`${property.horizontalVideoUrl || property.mainVideoUrl}?autoplay=0&controls=1&rel=0`} 
-              title={property.name} 
-              frameBorder="0" 
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" 
-              allowFullScreen
-            ></iframe>
+            <div className="aspect-video bg-white/5 rounded-[40px] overflow-hidden border border-white/10 shadow-2xl relative group">
+              <iframe 
+                className="w-full h-full"
+                src={filmEmbedUrl} 
+                title={property.name} 
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" 
+                allowFullScreen
+              />
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       {/* 3. "El Porqué" Section - Full Image with Text */}
       <section className="relative min-h-[90vh] flex items-center justify-center overflow-hidden">
@@ -215,58 +275,60 @@ const PropertyShowcase: React.FC<PropertyShowcaseProps> = ({ property, onClose, 
       </section>
 
       {/* 5. Photo Gallery Section */}
-      <section className="py-32 px-6 bg-black">
-        <div className="max-w-7xl mx-auto">
-          <div className="flex items-center justify-between mb-20">
-             <h3 className="text-4xl font-black text-white italic uppercase tracking-tighter">Galería Publicitaria</h3>
-             <Camera className="text-white/20" size={32} />
+      {photos.length > 0 && (
+        <section className="py-32 px-6 bg-black">
+          <div className="max-w-7xl mx-auto">
+            <div className="flex items-center justify-between mb-20">
+               <h3 className="text-4xl font-black text-white italic uppercase tracking-tighter">Galería Publicitaria</h3>
+               <Camera className="text-white/20" size={32} />
+            </div>
+            
+            <div className="columns-1 md:columns-2 lg:columns-3 gap-6 space-y-6">
+              {photos.map((photo, i) => (
+                <motion.div 
+                  key={i}
+                  initial={{ opacity: 0, y: 20 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.6, delay: i * 0.1 }}
+                  whileHover={{ scale: 0.98 }}
+                  className="rounded-[40px] overflow-hidden border border-white/10 break-inside-avoid shadow-2xl"
+                >
+                  <img src={photo} className="w-full h-auto object-cover" alt={`Galería ${i}`} />
+                </motion.div>
+              ))}
+            </div>
           </div>
-          
-          <div className="columns-1 md:columns-2 lg:columns-3 gap-6 space-y-6">
-            {photos.map((photo, i) => (
-              <motion.div 
-                key={i}
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.6, delay: i * 0.1 }}
-                whileHover={{ scale: 0.98 }}
-                className="rounded-[40px] overflow-hidden border border-white/10 break-inside-avoid shadow-2xl"
-              >
-                <img src={photo} className="w-full h-auto object-cover" alt={`Galería ${i}`} />
-              </motion.div>
-            ))}
-          </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       {/* 6. Reels & Social Impact */}
-      <section className="py-32 px-6 bg-black">
-        <div className="max-w-7xl mx-auto">
-          <div className="flex items-center justify-between mb-20">
-             <h3 className="text-4xl font-black text-white italic uppercase tracking-tighter flex items-center gap-4">
-                Viral Micro-Content
-             </h3>
-             <span className="hidden md:block text-[10px] font-black text-white/20 uppercase tracking-[0.4em] italic">Social Media Strategy</span>
-          </div>
+      {reels.length > 0 && (
+        <section className="py-32 px-6 bg-black">
+          <div className="max-w-7xl mx-auto">
+            <div className="flex items-center justify-between mb-20">
+               <h3 className="text-4xl font-black text-white italic uppercase tracking-tighter flex items-center gap-4">
+                  Viral Micro-Content
+               </h3>
+               <span className="hidden md:block text-[10px] font-black text-white/20 uppercase tracking-[0.4em] italic">Social Media Strategy</span>
+            </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
-             {reels.map((reel, i) => (
-                <div key={i} className="aspect-[9/16] bg-white/5 rounded-[40px] border border-white/10 overflow-hidden relative group">
-                   <iframe 
-                      className="w-full h-full opacity-80 group-hover:opacity-100 transition-opacity"
-                      src={reel.includes('embed') ? reel : `https://www.instagram.com/reel/${reel}/embed`}
-                      frameBorder="0"
-                      scrolling="no"
-                      allowtransparency="true"
-                   />
-                   <div className="absolute top-6 left-6 z-20 pointer-events-none">
-                      <p className="text-[8px] font-black text-white bg-black/40 backdrop-blur-md px-2 py-1 rounded-full uppercase tracking-widest italic">Content #{i+1}</p>
-                   </div>
-                </div>
-             ))}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
+               {reels.map((reel, i) => (
+                  <div key={i} className="aspect-[9/16] bg-white/5 rounded-[40px] border border-white/10 overflow-hidden relative group">
+                     <iframe 
+                        className="w-full h-full opacity-80 group-hover:opacity-100 transition-opacity border-0"
+                        src={getInstagramReelEmbedUrl(reel)}
+                        title={`Content #${i + 1}`}
+                     />
+                     <div className="absolute top-6 left-6 z-20 pointer-events-none">
+                        <p className="text-[8px] font-black text-white bg-black/40 backdrop-blur-md px-2 py-1 rounded-full uppercase tracking-widest italic">Content #{i+1}</p>
+                     </div>
+                  </div>
+               ))}
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       {/* 7. Director's Cut & Testimony */}
       <section className="py-40 px-6 bg-[#050505] overflow-hidden relative">

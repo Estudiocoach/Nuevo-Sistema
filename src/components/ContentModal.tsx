@@ -32,26 +32,6 @@ interface ContentModalProps {
   activeClientId?: string | null;
 }
 
-const getCountdown = (dateString: string | undefined, status?: CampaignStatus): string | null => {
-  if (status === 'Publicado' || status === 'Aprobado' || (status as string) === 'Hecho') return null;
-  if (!dateString) return null;
-  const target = new Date(dateString + 'T00:00:00');
-  if (isNaN(target.getTime())) return null;
-  
-  const now = new Date();
-  now.setHours(0, 0, 0, 0);
-  const targetMidnight = new Date(target);
-  targetMidnight.setHours(0, 0, 0, 0);
-  
-  const diffTime = targetMidnight.getTime() - now.getTime();
-  const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
-  
-  if (diffDays < 0) return 'Vencido';
-  if (diffDays === 0) return 'Hoy';
-  if (diffDays === 1) return 'Mañana';
-  return `Faltan ${diffDays} días`;
-};
-
 export function ContentModal({
   selectedContent,
   setSelectedContent,
@@ -91,6 +71,9 @@ export function ContentModal({
   const [localSampleDate, setLocalSampleDate] = React.useState(selectedContent.sampleDate || '');
   const [localDeliveryDate, setLocalDeliveryDate] = React.useState(selectedContent.deliveryDate || '');
   const [localPublishDate, setLocalPublishDate] = React.useState(selectedContent.publishDate || '');
+  const [localDeliveryCompleted, setLocalDeliveryCompleted] = React.useState(selectedContent.deliveryCompleted || false);
+  const [localSampleCompleted, setLocalSampleCompleted] = React.useState(selectedContent.sampleCompleted || false);
+  const [localPublishCompleted, setLocalPublishCompleted] = React.useState(selectedContent.publishCompleted || false);
   const [localMetrics, setLocalMetrics] = React.useState(selectedContent.metrics || { views: 0, likes: 0, interactions: 0, shares: 0, clicks: 0 });
   const [newCommentText, setNewCommentText] = useState('');
 
@@ -112,6 +95,9 @@ export function ContentModal({
     setLocalSampleDate(selectedContent.sampleDate || '');
     setLocalDeliveryDate(selectedContent.deliveryDate || '');
     setLocalPublishDate(selectedContent.publishDate || '');
+    setLocalDeliveryCompleted(selectedContent.deliveryCompleted || false);
+    setLocalSampleCompleted(selectedContent.sampleCompleted || false);
+    setLocalPublishCompleted(selectedContent.publishCompleted || false);
     setLocalMetrics(selectedContent.metrics || { views: 0, likes: 0, interactions: 0, shares: 0, clicks: 0 });
   }, [selectedContent.id]);
 
@@ -140,6 +126,9 @@ export function ContentModal({
     if (localSampleDate !== (selectedContent.sampleDate || '')) updates.sampleDate = localSampleDate;
     if (localDeliveryDate !== (selectedContent.deliveryDate || '')) updates.deliveryDate = localDeliveryDate;
     if (localPublishDate !== (selectedContent.publishDate || '')) updates.publishDate = localPublishDate;
+    if (localDeliveryCompleted !== !!selectedContent.deliveryCompleted) updates.deliveryCompleted = localDeliveryCompleted;
+    if (localSampleCompleted !== !!selectedContent.sampleCompleted) updates.sampleCompleted = localSampleCompleted;
+    if (localPublishCompleted !== !!selectedContent.publishCompleted) updates.publishCompleted = localPublishCompleted;
     if (JSON.stringify(localMetrics) !== JSON.stringify(selectedContent.metrics || {})) {
       updates.metrics = localMetrics;
     }
@@ -224,9 +213,6 @@ export function ContentModal({
   const displayShootingDate = selectedContent.shootingDate || parentShooting?.date;
   const displayShootingLocation = selectedContent.shootingLocation || parentShooting?.location;
   const displayShootingObservations = selectedContent.shootingObservations || parentShooting?.observations;
-
-  const countdownDelivery = getCountdown(localDeliveryDate, localStatus);
-  const countdownPublish = getCountdown(localPublishDate, localStatus);
 
   return (
     <motion.div 
@@ -324,82 +310,85 @@ export function ContentModal({
           ) : (
             <div className="space-y-10 animate-in fade-in slide-in-from-bottom-4">
               
-              {/* 2. ESTADO Y FECHAS (Una al lado del otro) */}
-              <div className="bg-white p-6 rounded-[28px] border border-slate-200 shadow-sm flex flex-wrap items-center gap-4 justify-between">
-                {/* Estado */}
-                <div className="flex flex-col gap-1.5 flex-1 min-w-[140px]">
-                  <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest italic">Estado de la Pieza</label>
-                  {effectiveCanEditParams ? (
-                    <select
-                      value={localStatus === 'Review' ? 'Revisar' : localStatus}
-                      onChange={(e) => setLocalStatus(e.target.value as any)}
-                      className={`py-2 px-4 rounded-xl text-xs font-black uppercase tracking-wider italic shadow-sm border-none appearance-none cursor-pointer ${getStatusColor(localStatus)}`}
-                    >
-                      {['Pendiente', 'Crudo', 'En Edición', 'Revisar', 'Modificando', 'Aprobado', 'Publicado'].map(s => (
-                        <option key={s} value={s}>{s}</option>
-                      ))}
-                    </select>
-                  ) : (
-                    <div className={`py-2 px-4 rounded-xl text-xs font-black uppercase tracking-wider italic shadow-sm text-center ${getStatusColor(localStatus)}`}>
-                      {localStatus === 'Review' ? 'Revisar' : localStatus}
+              {/* 1. LAS 3 FECHAS Y SUS CHECKBOXES DE COMPLETADO */}
+              <div className="bg-white p-6 md:p-8 rounded-[32px] border border-slate-200 shadow-sm space-y-6">
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-black text-xs">01</div>
+                  <h3 className="text-sm font-black text-[#0F172A] uppercase tracking-tighter">Fechas y Control de Entrega</h3>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  {/* Fecha de Entrega */}
+                  <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <label className="text-[10px] font-black text-slate-700 uppercase tracking-wider italic">Entrega</label>
+                      <label className="flex items-center gap-1.5 cursor-pointer text-[10px] font-bold text-slate-600">
+                        <input 
+                          type="checkbox"
+                          checked={localDeliveryCompleted}
+                          onChange={(e) => setLocalDeliveryCompleted(e.target.checked)}
+                          className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 cursor-pointer"
+                        />
+                        Listo
+                      </label>
                     </div>
-                  )}
-                </div>
+                    <input 
+                      type="date"
+                      disabled={!effectiveCanEditParams}
+                      value={localDeliveryDate}
+                      onChange={(e) => setLocalDeliveryDate(e.target.value)}
+                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-[#0F172A] outline-none"
+                      onClick={(e) => (e.target as any).showPicker?.()}
+                    />
+                  </div>
 
-                {/* Fecha de Compartido */}
-                <div className="flex flex-col gap-1.5 flex-1 min-w-[120px]">
-                  <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest italic">Compartido</label>
-                  <input 
-                    type="date"
-                    disabled={!effectiveCanEditParams}
-                    value={localCreatedAt}
-                    onChange={(e) => setLocalCreatedAt(e.target.value)}
-                    className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-[10px] font-bold text-[#0F172A] outline-none"
-                    onClick={(e) => (e.target as any).showPicker?.()}
-                  />
-                </div>
+                  {/* Fecha de Muestra / Presentación */}
+                  <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <label className="text-[10px] font-black text-slate-700 uppercase tracking-wider italic">Presentación</label>
+                      <label className="flex items-center gap-1.5 cursor-pointer text-[10px] font-bold text-slate-600">
+                        <input 
+                          type="checkbox"
+                          checked={localSampleCompleted}
+                          onChange={(e) => setLocalSampleCompleted(e.target.checked)}
+                          className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 cursor-pointer"
+                        />
+                        Listo
+                      </label>
+                    </div>
+                    <input 
+                      type="date"
+                      disabled={!effectiveCanEditParams}
+                      value={localSampleDate}
+                      onChange={(e) => setLocalSampleDate(e.target.value)}
+                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-[#0F172A] outline-none"
+                      onClick={(e) => (e.target as any).showPicker?.()}
+                    />
+                  </div>
 
-                {/* Fecha de Muestra */}
-                <div className="flex flex-col gap-1.5 flex-1 min-w-[120px]">
-                  <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest italic">Muestra</label>
-                  <input 
-                    type="date"
-                    disabled={!effectiveCanEditParams}
-                    value={localSampleDate}
-                    onChange={(e) => setLocalSampleDate(e.target.value)}
-                    className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-[10px] font-bold text-[#0F172A] outline-none"
-                    onClick={(e) => (e.target as any).showPicker?.()}
-                  />
-                </div>
-
-                {/* Fecha de Entrega */}
-                <div className="flex flex-col gap-1.5 flex-1 min-w-[120px]">
-                  <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest italic">
-                    Entrega {countdownDelivery && <span className="text-red-500">({countdownDelivery})</span>}
-                  </label>
-                  <input 
-                    type="date"
-                    disabled={!effectiveCanEditParams}
-                    value={localDeliveryDate}
-                    onChange={(e) => setLocalDeliveryDate(e.target.value)}
-                    className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-[10px] font-bold text-[#0F172A] outline-none"
-                    onClick={(e) => (e.target as any).showPicker?.()}
-                  />
-                </div>
-
-                {/* Fecha de Publicación */}
-                <div className="flex flex-col gap-1.5 flex-1 min-w-[120px]">
-                  <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest italic">
-                    Publicación {countdownPublish && <span className="text-emerald-600">({countdownPublish})</span>}
-                  </label>
-                  <input 
-                    type="date"
-                    disabled={!effectiveCanEditParams}
-                    value={localPublishDate}
-                    onChange={(e) => setLocalPublishDate(e.target.value)}
-                    className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-[10px] font-bold text-[#0F172A] outline-none"
-                    onClick={(e) => (e.target as any).showPicker?.()}
-                  />
+                  {/* Fecha de Publicación */}
+                  <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <label className="text-[10px] font-black text-slate-700 uppercase tracking-wider italic">Publicación</label>
+                      <label className="flex items-center gap-1.5 cursor-pointer text-[10px] font-bold text-slate-600">
+                        <input 
+                          type="checkbox"
+                          checked={localPublishCompleted}
+                          onChange={(e) => setLocalPublishCompleted(e.target.checked)}
+                          className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 cursor-pointer"
+                        />
+                        Listo
+                      </label>
+                    </div>
+                    <input 
+                      type="date"
+                      disabled={!effectiveCanEditParams}
+                      value={localPublishDate}
+                      onChange={(e) => setLocalPublishDate(e.target.value)}
+                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-[#0F172A] outline-none"
+                      onClick={(e) => (e.target as any).showPicker?.()}
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -556,11 +545,11 @@ export function ContentModal({
                      value={localMemberId} 
                      onChange={(e) => setLocalMemberId(e.target.value)}
                      disabled={!effectiveCanEditParams && !isEditor && !isDesigner && !isAdmin}
-                     className="w-full text-[10px] font-black text-[#0F172A] bg-transparent outline-none cursor-pointer uppercase italic"
+                     className="w-full text-[10px] font-black text-[#0F172A] bg-white outline-none cursor-pointer uppercase italic"
                    >
-                     <option value="">Sin Asignar (Genérico)</option>
+                     <option value="" className="bg-white text-[#0F172A]">Sin Asignar (Genérico)</option>
                      {users.map(u => (
-                       <option key={u.id} value={u.id}>{u.name || u.email} ({u.role})</option>
+                       <option key={u.id} value={u.id} className="bg-white text-[#0F172A]">{u.name || u.email} ({u.role})</option>
                      ))}
                    </select>
                 </div>
@@ -570,10 +559,10 @@ export function ContentModal({
                      value={localPropertyId} 
                      onChange={(e) => setLocalPropertyId(e.target.value)}
                      disabled={!effectiveCanEditParams && !isEditor && !isDesigner}
-                     className="w-full text-[10px] font-black text-[#0F172A] bg-transparent outline-none cursor-pointer uppercase italic"
+                     className="w-full text-[10px] font-black text-[#0F172A] bg-white outline-none cursor-pointer uppercase italic"
                    >
-                     <option value="">Genérico</option>
-                     {properties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                     <option value="" className="bg-white text-[#0F172A]">Genérico</option>
+                     {properties.map(p => <option key={p.id} value={p.id} className="bg-white text-[#0F172A]">{p.name}</option>)}
                    </select>
                 </div>
                 <div className="p-5 bg-white rounded-[24px] border border-slate-200 shadow-sm">
@@ -582,9 +571,9 @@ export function ContentModal({
                      <select 
                        value={localFormat} 
                        onChange={(e) => setLocalFormat(e.target.value as any)}
-                       className="w-full text-[10px] font-black text-[#0F172A] bg-transparent outline-none cursor-pointer uppercase italic"
+                       className="w-full text-[10px] font-black text-[#0F172A] bg-white outline-none cursor-pointer uppercase italic"
                      >
-                       {['Reel', 'Carrusel', 'Foto', 'YouTube', 'TikTok', 'Doc', 'Historia', 'Catálogo WhatsApp', 'Video Horizontal'].map(fmt => <option key={fmt} value={fmt}>{fmt}</option>)}
+                       {['Reel', 'Carrusel', 'Foto', 'YouTube', 'TikTok', 'Doc', 'Historia', 'Catálogo WhatsApp', 'Video Horizontal'].map(fmt => <option key={fmt} value={fmt} className="bg-white text-[#0F172A]">{fmt}</option>)}
                      </select>
                    ) : (
                      <div className="text-[10px] font-black text-[#0F172A] uppercase italic">{localFormat}</div>
@@ -596,9 +585,49 @@ export function ContentModal({
           )}
         </div>
 
-        {/* RIGHT COLUMN: 3 Links */}
+        {/* RIGHT COLUMN: Estado y Compartido arriba de Links */}
         <div className="w-full lg:w-[420px] bg-[#F1F5F9] md:bg-transparent shrink-0 p-6 md:p-10 space-y-8">
           
+          {/* ESTADO DE LA PIEZA Y FECHA DE COMPARTIDO */}
+          <div className="bg-white p-6 md:p-8 rounded-[32px] shadow-sm border border-slate-200 space-y-6">
+            <h4 className="text-xs font-black text-[#0F172A] uppercase italic tracking-wider">Estado y Compartido</h4>
+            
+            <div className="space-y-4">
+              {/* Estado */}
+              <div className="space-y-1.5">
+                <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest italic">Estado de la Pieza</label>
+                {effectiveCanEditParams ? (
+                  <select
+                    value={localStatus === 'Review' ? 'Revisar' : localStatus}
+                    onChange={(e) => setLocalStatus(e.target.value as any)}
+                    className={`w-full py-2.5 px-4 rounded-xl text-xs font-black uppercase tracking-wider italic shadow-sm border-none appearance-none cursor-pointer ${getStatusColor(localStatus)}`}
+                  >
+                    {['Pendiente', 'Crudo', 'En Edición', 'Revisar', 'Modificando', 'Aprobado', 'Publicado'].map(s => (
+                      <option key={s} value={s} className="bg-white text-[#0F172A]">{s}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <div className={`w-full py-2.5 px-4 rounded-xl text-xs font-black uppercase tracking-wider italic shadow-sm text-center ${getStatusColor(localStatus)}`}>
+                    {localStatus === 'Review' ? 'Revisar' : localStatus}
+                  </div>
+                )}
+              </div>
+
+              {/* Fecha de Compartido */}
+              <div className="space-y-1.5">
+                <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest italic">Fecha de Compartido</label>
+                <input 
+                  type="date"
+                  disabled={!effectiveCanEditParams}
+                  value={localCreatedAt}
+                  onChange={(e) => setLocalCreatedAt(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-bold text-[#0F172A] outline-none"
+                  onClick={(e) => (e.target as any).showPicker?.()}
+                />
+              </div>
+            </div>
+          </div>
+
           {/* LOS 3 LINKS */}
           <div className="bg-white p-6 md:p-8 rounded-[32px] shadow-sm border border-slate-200 space-y-6">
             <h4 className="text-xs font-black text-[#0F172A] uppercase italic tracking-wider">Links de los Contenidos</h4>

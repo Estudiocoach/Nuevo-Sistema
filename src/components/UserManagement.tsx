@@ -161,6 +161,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
     { id: 'cercania', label: 'Estrategia Cercanía' },
     { id: 'seguimiento_organico', label: 'Seguimiento Orgánico' },
     { id: 'landing', label: 'Landing Pages' },
+    { id: 'property_landings', label: 'Landings Propiedades (SEO)' },
     { id: 'pixel_guide', label: 'Guía Pixel & Reseñas' },
     { id: 'anuncios', label: 'Ads & Campañas (Meta Ads)' },
     { id: 'chat_cliente', label: 'Chat del Cliente' },

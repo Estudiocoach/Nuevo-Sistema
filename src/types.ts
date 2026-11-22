@@ -371,8 +371,69 @@ export interface PropertyFormField {
   options?: string[];
 }
 
+export interface PropertyPointOfInterest {
+  id: string;
+  label: string;
+  travelTime: string;
+}
+
+export interface PropertyFaqItem {
+  id: string;
+  question: string;
+  answer: string;
+}
+
+export interface PropertySeoMetadata {
+  metaTitle: string;
+  metaDescription: string;
+  h1Title?: string;
+  city?: string;
+  neighborhood?: string;
+  keyDifferential?: string;
+  keywords?: string[];
+  ogImageUrl?: string;
+  canonicalUrl?: string;
+  indexingEnabled?: boolean;
+  propertyType?: string;
+  operationType?: 'Venta' | 'Alquiler' | 'Alquiler Temporal' | 'Pre-venta';
+  price?: string;
+  currency?: 'USD' | 'ARS' | 'EUR';
+  thumbnailAlt?: string;
+  photoAlts?: string[];
+  hyperlocalEditorial?: string;
+  connectivitySummary?: string;
+  pointsOfInterest?: PropertyPointOfInterest[];
+  latitude?: string;
+  longitude?: string;
+  mapEmbedQuery?: string;
+  faqs?: PropertyFaqItem[];
+  commercialStatus?: 'disponible' | 'reservada' | 'vendida';
+  soldRedirectUrl?: string;
+}
+
+export interface NeighborhoodPillarPage {
+  id: string;
+  clientId: string;
+  slug: string; // casas-en-venta-en-[barrio]
+  neighborhood: string;
+  city: string;
+  title: string;
+  guideText: string;
+  coverImage?: string;
+  coverImageAlt?: string;
+  metaTitle: string;
+  metaDescription: string;
+  keywords?: string[];
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface ShowcaseProperty {
   id: string;
+  clientId?: string;
+  linkedPropertyId?: string;
+  slug?: string;
+  isPublished?: boolean;
   name: string;
   location: string;
   description: string;
@@ -396,7 +457,16 @@ export interface ShowcaseProperty {
   customFormSubtitle?: string;
   customFormButtonText?: string;
   customFormFields?: PropertyFormField[];
+  // Per-property SEO positioning
+  seo?: PropertySeoMetadata;
+  createdAt?: string;
+  updatedAt?: string;
 }
+
+export type PropertyLandingPage = ShowcaseProperty & {
+  clientId: string;
+  slug: string;
+};
 
 export type UserRole = 'admin' | 'editor' | 'designer' | 'cm' | 'client' | 'filmmaker' | 'director' | 'asistente' | 'administrativo' | string;
 
@@ -407,7 +477,7 @@ export interface CustomRole {
   createdAt: string;
 }
 
-export type AppModule = 'admin' | 'calendar' | 'users' | 'editor' | 'diseno' | 'publicador' | 'cliente' | 'stats' | 'properties' | 'tasks' | 'filmmaker' | 'help' | 'finance' | 'landing' | 'brand' | 'community_manager' | 'seguimiento_organico' | 'cercania' | 'anuncios' | 'estadisticas_organico' | 'notifications' | 'pixel_guide' | 'prioridades' | 'chat_cliente' | 'agency-web';
+export type AppModule = 'admin' | 'calendar' | 'users' | 'editor' | 'diseno' | 'publicador' | 'cliente' | 'stats' | 'properties' | 'tasks' | 'filmmaker' | 'help' | 'finance' | 'landing' | 'property_landings' | 'brand' | 'community_manager' | 'seguimiento_organico' | 'cercania' | 'anuncios' | 'estadisticas_organico' | 'notifications' | 'pixel_guide' | 'prioridades' | 'chat_cliente' | 'agency-web';
 
 export interface ClientChatMessage {
   id: string;
@@ -723,6 +793,7 @@ export interface AgentLandingPage {
     formFields: FormField[];
   };
   featuredLinks: [FeaturedLink, FeaturedLink, FeaturedLink];
+  featuredPropertyIds?: string[]; // Max 3 selected property landing IDs
   propertyCatalog: {
     title: string;
     properties: ShowcaseProperty[];

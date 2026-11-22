@@ -457,6 +457,38 @@
         "status": { "type": "string" }
       },
       "required": ["id", "fullName"]
+    },
+    "PropertyLandingPage": {
+      "title": "Property Landing Page",
+      "description": "Standalone SEO-optimized cinematic landing page for an individual property",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "clientId": { "type": "string" },
+        "slug": { "type": "string" },
+        "name": { "type": "string" },
+        "location": { "type": "string" },
+        "description": { "type": "string" },
+        "thumbnail": { "type": "string" },
+        "isPublished": { "type": "boolean" },
+        "seo": { "type": "object" }
+      },
+      "required": ["id", "clientId", "slug", "name"]
+    },
+    "NeighborhoodPillarPage": {
+      "title": "Neighborhood Pillar Page",
+      "description": "Evergreen SEO pillar guide page per neighborhood listing active properties",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "clientId": { "type": "string" },
+        "slug": { "type": "string" },
+        "neighborhood": { "type": "string" },
+        "city": { "type": "string" },
+        "title": { "type": "string" },
+        "guideText": { "type": "string" }
+      },
+      "required": ["id", "clientId", "slug", "neighborhood"]
     }
   },
   "firestore": {
@@ -523,6 +555,14 @@
     "/landings/{landingId}": {
       "schema": { "$ref": "#/entities/AgentLandingPage" },
       "description": "Stores agent landing page configurations"
+    },
+    "/property_landings/{landingId}": {
+      "schema": { "$ref": "#/entities/PropertyLandingPage" },
+      "description": "Stores standalone SEO property landing pages associated with clients"
+    },
+    "/neighborhood_pillars/{pillarId}": {
+      "schema": { "$ref": "#/entities/NeighborhoodPillarPage" },
+      "description": "Stores evergreen neighborhood SEO pillar pages"
     },
     "/leads/{leadId}": {
       "schema": { "$ref": "#/entities/LandingLead" },

@@ -323,7 +323,7 @@ const SortableSprintCard: React.FC<{
   );
 };
 
-import { Property, MarketingChecklist, CampaignPost, DashboardStats, CalendarSprint, CalendarContent, ContentFormat, Client, Campaign, ContentComment, ContentMetrics, Quarter, User, Contact, UserRole, AppModule, QuarterSettings, Task, Shooting, MeetingMinute, StoryItem, AppNotification, FinancialService, ClientAgreement, TeamOutput, TeamPayout, ElementValue, LandingLead, AgentLandingPage, Follower, Interaction, InteractionType, CampaignStatus, OrganicFollow, ShowcaseProperty, StatusEntry, ContentChecklistItem } from './types';
+import { Property, MarketingChecklist, CampaignPost, DashboardStats, CalendarSprint, CalendarContent, ContentFormat, Client, Campaign, ContentComment, ContentMetrics, Quarter, User, Contact, UserRole, AppModule, QuarterSettings, Task, Shooting, MeetingMinute, StoryItem, AppNotification, FinancialService, ClientAgreement, TeamOutput, TeamPayout, ElementValue, LandingLead, AgentLandingPage, Follower, Interaction, InteractionType, CampaignStatus, OrganicFollow, ShowcaseProperty, PropertyLandingPage, NeighborhoodPillarPage, StatusEntry, ContentChecklistItem } from './types';
 import { PropertyModule } from './components/PropertyModule';
 import { AdsModule } from './components/AdsModule';
 import { BrandModule } from './components/BrandModule';
@@ -336,6 +336,11 @@ import { StoriesPerformanceModal } from './components/StoriesPerformanceModal';
 import { StoriesRankingModal } from './components/StoriesRankingModal';
 import { StoriesImportModal } from './components/StoriesImportModal';
 import PublicLandingView from './components/PublicLandingView';
+import PropertyShowcase from './components/PropertyShowcase';
+import NeighborhoodPillarPublicView from './components/NeighborhoodPillarPublicView';
+import PropertyLandingsModule from './components/PropertyLandingsModule';
+import { findPublicNeighborhoodPillar, findPublicPropertyLanding } from './lib/propertyLandingsService';
+import { applyNeighborhoodPillarSeoToDocument, applyPropertySeoToDocument } from './lib/seoUtils';
 import { AccountReportModal } from './components/AccountReportModal';
 import { StoriesReportModal } from './components/StoriesReportModal';
 import { MktPlanReportModal } from './components/MktPlanReportModal';
@@ -807,6 +812,8 @@ export default function App() {
   const [isPublicLanding, setIsPublicLanding] = useState(false);
   const [isFetchingLanding, setIsFetchingLanding] = useState(true);
   const [publicConfig, setPublicConfig] = useState<AgentLandingPage | null>(null);
+  const [publicPropertyConfig, setPublicPropertyConfig] = useState<PropertyLandingPage | null>(null);
+  const [publicPillarData, setPublicPillarData] = useState<{ pillar: NeighborhoodPillarPage; properties: PropertyLandingPage[] } | null>(null);
   const [selectedLeadForCRM, setSelectedLeadForCRM] = useState<Contact | null>(null);
   const [originalLeadId, setOriginalLeadId] = useState<string | null>(null);
   const [activeAgencySubTab, setActiveAgencySubTab] = useState<'preview' | 'editor'>('preview');
@@ -901,13 +908,13 @@ export default function App() {
   });
   
   const DEFAULT_ROLE_PERMISSIONS: Record<UserRole, AppModule[]> = {
-    admin: ['prioridades', 'calendar', 'tasks', 'properties', 'anuncios', 'seguimiento_organico', 'estadisticas_organico', 'community_manager', 'editor', 'filmmaker', 'diseno', 'publicador', 'cliente', 'chat_cliente', 'cercania', 'landing', 'brand', 'pixel_guide', 'finance', 'agency-web', 'users', 'admin', 'stats', 'help', 'notifications'],
+    admin: ['prioridades', 'calendar', 'tasks', 'properties', 'anuncios', 'seguimiento_organico', 'estadisticas_organico', 'community_manager', 'editor', 'filmmaker', 'diseno', 'publicador', 'cliente', 'chat_cliente', 'cercania', 'landing', 'property_landings', 'brand', 'pixel_guide', 'finance', 'agency-web', 'users', 'admin', 'stats', 'help', 'notifications'],
     editor: ['prioridades', 'calendar', 'tasks', 'properties', 'editor', 'filmmaker', 'brand', 'notifications', 'help'],
     designer: ['prioridades', 'calendar', 'tasks', 'properties', 'diseno', 'brand', 'notifications', 'help'],
     cm: ['prioridades', 'calendar', 'tasks', 'properties', 'publicador', 'community_manager', 'seguimiento_organico', 'estadisticas_organico', 'chat_cliente', 'cercania', 'stats', 'brand', 'notifications', 'help'],
     client: ['prioridades', 'calendar', 'tasks', 'properties', 'cliente', 'chat_cliente', 'stats', 'notifications', 'help'],
     filmmaker: ['prioridades', 'calendar', 'tasks', 'properties', 'filmmaker', 'notifications', 'help'],
-    director: ['prioridades', 'calendar', 'tasks', 'properties', 'anuncios', 'seguimiento_organico', 'estadisticas_organico', 'community_manager', 'editor', 'filmmaker', 'diseno', 'publicador', 'cliente', 'chat_cliente', 'cercania', 'landing', 'brand', 'pixel_guide', 'finance', 'stats', 'notifications', 'help'],
+    director: ['prioridades', 'calendar', 'tasks', 'properties', 'anuncios', 'seguimiento_organico', 'estadisticas_organico', 'community_manager', 'editor', 'filmmaker', 'diseno', 'publicador', 'cliente', 'chat_cliente', 'cercania', 'landing', 'property_landings', 'brand', 'pixel_guide', 'finance', 'stats', 'notifications', 'help'],
     asistente: ['prioridades', 'calendar', 'tasks', 'properties', 'notifications', 'help'],
     administrativo: ['prioridades', 'calendar', 'tasks', 'properties', 'finance', 'users', 'admin', 'notifications', 'help']
   };
@@ -1178,6 +1185,71 @@ export default function App() {
 
   useEffect(() => {
     const path = window.location.pathname;
+    if (path.startsWith('/propiedades/') || path.startsWith('/propiedad/')) {
+      const prefix = path.startsWith('/propiedades/') ? '/propiedades/' : '/propiedad/';
+      const rawPropSlug = path.split(prefix)[1]?.split('/')[0] || '';
+      const propSlug = decodeURIComponent(rawPropSlug).trim();
+      setIsPublicLanding(true);
+      if (propSlug) {
+        findPublicPropertyLanding(propSlug)
+          .then((found) => {
+            if (found) {
+              if (
+                found.seo?.commercialStatus === 'vendida' &&
+                found.seo?.soldRedirectUrl?.trim()
+              ) {
+                window.location.replace(found.seo.soldRedirectUrl.trim());
+                return;
+              }
+              setPublicPropertyConfig(found);
+              applyPropertySeoToDocument(found, {
+                canonicalUrl: `${window.location.origin}/propiedades/${found.slug || propSlug}`,
+              });
+            } else {
+              setPublicPropertyConfig(null);
+            }
+          })
+          .catch((error) => {
+            console.error('Error fetching public property landing:', error);
+            setPublicPropertyConfig(null);
+          })
+          .finally(() => {
+            setIsFetchingLanding(false);
+          });
+      } else {
+        setPublicPropertyConfig(null);
+        setIsFetchingLanding(false);
+      }
+      return;
+    }
+
+    if (path.startsWith('/casas-en-venta-en-')) {
+      const pillarSlug = decodeURIComponent(path.replace(/^\/+/, '').split('/')[0] || '').trim();
+      setIsPublicLanding(true);
+      if (pillarSlug) {
+        findPublicNeighborhoodPillar(pillarSlug)
+          .then((res) => {
+            if (res) {
+              setPublicPillarData(res);
+              applyNeighborhoodPillarSeoToDocument(res.pillar);
+            } else {
+              setPublicPillarData(null);
+            }
+          })
+          .catch((error) => {
+            console.error('Error fetching neighborhood pillar:', error);
+            setPublicPillarData(null);
+          })
+          .finally(() => {
+            setIsFetchingLanding(false);
+          });
+      } else {
+        setPublicPillarData(null);
+        setIsFetchingLanding(false);
+      }
+      return;
+    }
+
     if (path.startsWith('/landing/')) {
       const rawSlug = path.split('/landing/')[1]?.split('/')[0] || '';
       const slug = decodeURIComponent(rawSlug).trim();
@@ -1981,17 +2053,27 @@ export default function App() {
     
     // 1. Direct custom per-user permissions override role defaults when configured
     if (Array.isArray(currentUser.allowedModules) && currentUser.allowedModules.length > 0) {
+      if (module === 'property_landings') {
+        return currentUser.allowedModules.includes('property_landings') || currentUser.allowedModules.includes('landing');
+      }
       return currentUser.allowedModules.includes(module);
     }
 
     // 2. Check custom dynamic roles
     const customRole = allRoles.find(r => r.id === currentUser.role);
     if (customRole) {
+      if (module === 'property_landings') {
+        return customRole.permissions.includes('property_landings') || customRole.permissions.includes('landing');
+      }
       return customRole.permissions.includes(module);
     }
 
     // 3. Fallback to default role permissions
-    return rolePermissions[currentUser.role]?.includes(module) || false;
+    const rolePerms = rolePermissions[currentUser.role] || [];
+    if (module === 'property_landings') {
+      return rolePerms.includes('property_landings') || rolePerms.includes('landing');
+    }
+    return rolePerms.includes(module);
   }, [currentUser, allRoles, rolePermissions]);
 
   const isFormatVisibleForUser = useCallback((format: ContentFormat) => {
@@ -4395,6 +4477,32 @@ export default function App() {
         </div>
       );
     }
+    if (publicPropertyConfig) {
+      return (
+        <>
+          <Toaster position="bottom-right" richColors />
+          <PropertyShowcase
+            property={publicPropertyConfig}
+            clientId={publicPropertyConfig.clientId}
+            hideCloseButton
+            onClose={() => {
+              window.location.href = '/';
+            }}
+          />
+        </>
+      );
+    }
+    if (publicPillarData) {
+      return (
+        <>
+          <Toaster position="bottom-right" richColors />
+          <NeighborhoodPillarPublicView
+            pillar={publicPillarData.pillar}
+            properties={publicPillarData.properties}
+          />
+        </>
+      );
+    }
     if (publicConfig) {
       return (
         <>
@@ -5082,6 +5190,7 @@ export default function App() {
       case 'cercania': return { label: 'Cercanía', icon: <Star size={18} /> };
       case 'seguimiento_organico': return { label: 'Seguimiento Orgánico', icon: <Compass size={20} /> };
       case 'landing': return { label: 'Landing Pages', icon: <Sparkles size={18} /> };
+      case 'property_landings': return { label: 'Landings Propiedades (SEO)', icon: <Video size={18} /> };
       case 'crm': return { label: 'CRM de Relaciones', icon: <Handshake size={20} /> };
       case 'appointments': return { label: 'Citas y Agenda', icon: <CalendarDays size={20} /> };
       case 'cliente': return { label: 'Plan de MKT', icon: <Rocket size={18} /> };
@@ -5228,49 +5337,56 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
       <div className="mb-10 pt-2">
           <label className="text-[9px] font-black text-slate-400 uppercase mb-4 block tracking-[0.3em] italic pl-3 opacity-50">Social Media</label>
           <div className="space-y-1">
-              {isModuleAllowed('community_manager') && <NavItem icon={<Users size={20} />} label="Sobre la audiencia" active={activeTab === 'community_manager'} onClick={() => { setActiveTab('community_manager'); setIsMobileMenuOpen(false); }} />}
-              {isModuleAllowed('community_manager') && <NavItem icon={<LineChart size={20} />} label="Estadísticas Orgánico" active={activeTab === 'estadisticas_organico'} onClick={() => { setActiveTab('estadisticas_organico'); setIsMobileMenuOpen(false); }} />}
-              {isModuleAllowed('community_manager') && <NavItem icon={<Star size={18} />} label="Cercanía" active={activeTab === 'cercania'} onClick={() => { setActiveTab('cercania'); setIsMobileMenuOpen(false); }} />}
               {isModuleAllowed('seguimiento_organico') && <NavItem icon={<Compass size={20} />} label="Seguimiento Orgánico" active={activeTab === 'seguimiento_organico'} onClick={() => { setActiveTab('seguimiento_organico'); setIsMobileMenuOpen(false); }} />}
+              {isModuleAllowed('community_manager') && <NavItem icon={<Users size={20} />} label="Sobre la audiencia" active={activeTab === 'community_manager'} onClick={() => { setActiveTab('community_manager'); setIsMobileMenuOpen(false); }} />}
+              {isModuleAllowed('community_manager') && <NavItem icon={<Star size={18} />} label="Cercanía" active={activeTab === 'cercania'} onClick={() => { setActiveTab('cercania'); setIsMobileMenuOpen(false); }} />}
+              {isModuleAllowed('community_manager') && <NavItem icon={<LineChart size={20} />} label="Estadísticas Orgánico" active={activeTab === 'estadisticas_organico'} onClick={() => { setActiveTab('estadisticas_organico'); setIsMobileMenuOpen(false); }} />}
           </div>
       </div>
       )}
       
-      {(isModuleAllowed('landing') || isModuleAllowed('pixel_guide') || isModuleAllowed('anuncios')) && (
+      {(isModuleAllowed('anuncios') || isModuleAllowed('landing') || isModuleAllowed('property_landings') || isModuleAllowed('pixel_guide')) && (
       <div className="mb-10 pt-2">
           <label className="text-[9px] font-black text-slate-400 uppercase mb-4 block tracking-[0.3em] italic pl-3 opacity-50">Captación y Relaciones</label>
           <div className="space-y-1">
+              {isModuleAllowed('anuncios') && <NavItem icon={<Megaphone size={18} />} label="Ads y Campaña" active={activeTab === 'anuncios'} onClick={() => { setActiveTab('anuncios'); setIsMobileMenuOpen(false); }} />}
               {isModuleAllowed('landing') && <NavItem icon={<Sparkles size={18} />} label="Landing Pages" active={activeTab === 'landing'} onClick={() => { setActiveTab('landing'); setIsMobileMenuOpen(false); }} />}
-              {isModuleAllowed('pixel_guide') && <NavItem icon={<Globe size={18} />} label="Guía Pixel & Reseñas" active={activeTab === 'pixel_guide'} onClick={() => { setActiveTab('pixel_guide'); setIsMobileMenuOpen(false); }} />}
-              {isModuleAllowed('anuncios') && <NavItem icon={<Megaphone size={18} />} label="Ads & Campañas" active={activeTab === 'anuncios'} onClick={() => { setActiveTab('anuncios'); setIsMobileMenuOpen(false); }} />}
+              {isModuleAllowed('property_landings') && <NavItem icon={<Video size={18} />} label="Landings Propiedades (SEO)" active={activeTab === 'property_landings'} onClick={() => { setActiveTab('property_landings'); setIsMobileMenuOpen(false); }} />}
+              {isModuleAllowed('pixel_guide') && <NavItem icon={<Globe size={18} />} label="Guía Pixel y Reseñas" active={activeTab === 'pixel_guide'} onClick={() => { setActiveTab('pixel_guide'); setIsMobileMenuOpen(false); }} />}
           </div>
       </div>
       )}
 
-      {(isModuleAllowed('cliente') || isModuleAllowed('brand') || isModuleAllowed('properties') || isModuleAllowed('chat_cliente')) && (
+      {(isModuleAllowed('properties') || isModuleAllowed('cliente') || isModuleAllowed('brand') || isModuleAllowed('chat_cliente')) && (
       <div className="mb-10 pt-2">
-          <label className="text-[9px] font-black text-slate-400 uppercase mb-4 block tracking-[0.3em] italic pl-3 opacity-50">Estrategia MKT y Comunicación</label>
+          <label className="text-[9px] font-black text-slate-400 uppercase mb-4 block tracking-[0.3em] italic pl-3 opacity-50">Cliente</label>
           <div className="space-y-1">
-              {isModuleAllowed('chat_cliente') && <NavItem icon={<MessageSquare size={18} />} label="Chat del Cliente" active={activeTab === 'chat_cliente'} onClick={() => { setActiveTab('chat_cliente'); setIsMobileMenuOpen(false); }} />}
+              {isModuleAllowed('properties') && <NavItem icon={<Presentation size={18} />} label="Cartera Activa" active={activeTab === 'properties'} onClick={() => { setActiveTab('properties'); setIsMobileMenuOpen(false); }} />}
               {isModuleAllowed('cliente') && <NavItem icon={<Rocket size={18} />} label="Plan de MKT" active={activeTab === 'cliente'} onClick={() => { setActiveTab('cliente'); setIsMobileMenuOpen(false); }} />}
               {isModuleAllowed('brand') && <NavItem icon={<Fingerprint size={18} />} label="ADN de Marca" active={activeTab === 'brand'} onClick={() => { setActiveTab('brand'); setIsMobileMenuOpen(false); }} />}
-              {isModuleAllowed('properties') && <NavItem icon={<Presentation size={18} />} label="Cartera Activa" active={activeTab === 'properties'} onClick={() => { setActiveTab('properties'); setIsMobileMenuOpen(false); }} />}
+              {isModuleAllowed('chat_cliente') && <NavItem icon={<MessageSquare size={18} />} label="Chat del Cliente" active={activeTab === 'chat_cliente'} onClick={() => { setActiveTab('chat_cliente'); setIsMobileMenuOpen(false); }} />}
           </div>
       </div>
       )}
 
-      {(isModuleAllowed('admin') || isModuleAllowed('finance') || isModuleAllowed('agency-web') || isModuleAllowed('users') || currentUser?.role === 'admin') && (
+      {(isModuleAllowed('finance') || isModuleAllowed('admin') || isModuleAllowed('agency-web')) && (
       <div className="mb-10 pt-2">
           <label className="text-[9px] font-black text-slate-400 uppercase mb-4 block tracking-[0.3em] italic pl-3 opacity-50">Administración</label>
           <div className="space-y-1">
-              {isModuleAllowed('admin') && <NavItem icon={<LayoutDashboard size={20} />} label="Administración" active={activeTab === 'admin'} onClick={() => { setActiveTab('admin'); setIsMobileMenuOpen(false); }} />}
               {isModuleAllowed('finance') && <NavItem icon={<DollarSign size={20} />} label="Contable" active={activeTab === 'finance'} onClick={() => { setActiveTab('finance'); setIsMobileMenuOpen(false); }} />}
+              {isModuleAllowed('admin') && <NavItem icon={<LayoutDashboard size={20} />} label="Administración" active={activeTab === 'admin'} onClick={() => { setActiveTab('admin'); setIsMobileMenuOpen(false); }} />}
               {isModuleAllowed('agency-web') && <NavItem icon={<Globe size={18} />} label="Web Agencia" active={activeTab === 'agency-web'} onClick={() => { setActiveTab('agency-web'); setIsMobileMenuOpen(false); }} />}
+          </div>
+      </div>
+      )}
+
+      <div className="mb-10 pt-2">
+          <label className="text-[9px] font-black text-slate-400 uppercase mb-4 block tracking-[0.3em] italic pl-3 opacity-50">Capital Humano</label>
+          <div className="space-y-1">
               {isModuleAllowed('users') && <NavItem icon={<Users size={20} />} label="Equipo y Roles" active={activeTab === 'users'} onClick={() => { setActiveTab('users'); setIsMobileMenuOpen(false); }} />}
               <NavItem icon={<UserIcon size={18} />} label="Mi Cuenta" active={activeTab === 'profile'} onClick={() => { setActiveTab('profile'); setIsMobileMenuOpen(false); }} />
           </div>
       </div>
-      )}
 
     </>
   );
@@ -5672,6 +5788,7 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                 activeClientId={activeClientId}
                 leads={allLeads}
                 activeQuarter={activeQuarter}
+                onNavigateToPropertyLandings={() => setActiveTab('property_landings')}
                 onPassToCRM={(lead) => {
                   const tempContact: Contact = {
                     id: `contact_from_lead_${lead.id}`,
@@ -5738,6 +5855,16 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                     toast.error('No se pudo eliminar el lead');
                   }
                 }}
+              />
+            )}
+
+            {activeTab === 'property_landings' && (
+              <PropertyLandingsModule
+                clients={clients}
+                activeClientId={activeClientId}
+                properties={allProperties}
+                activeQuarter={activeQuarter}
+                onNavigateToAgentLanding={() => setActiveTab('landing')}
               />
             )}
 

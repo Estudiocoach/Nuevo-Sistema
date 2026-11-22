@@ -311,7 +311,11 @@ const AgencyLanding: React.FC<AgencyLandingProps> = ({ onLogin, brands, config: 
                 className="group cursor-pointer bg-white rounded-[40px] overflow-hidden border border-slate-200 shadow-sm hover:shadow-2xl transition-all"
               >
                 <div className="aspect-[4/3] overflow-hidden relative">
-                  <img src={prop.thumbnail} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110" alt={prop.name} />
+                  {prop.thumbnail?.trim() ? (
+                    <img src={prop.thumbnail} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110" alt={prop.name} />
+                  ) : (
+                    <div className="w-full h-full bg-slate-200" />
+                  )}
                   <div className="absolute inset-0 bg-black/20 group-hover:bg-transparent transition-colors" />
                   <div className="absolute top-6 left-6">
                     <span className="px-3 py-1 bg-white/90 backdrop-blur-md rounded-full text-[8px] font-black uppercase tracking-widest text-[#0F172A]">{prop.location}</span>

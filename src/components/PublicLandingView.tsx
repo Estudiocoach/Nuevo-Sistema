@@ -12,11 +12,13 @@ import {
   Share2
 } from 'lucide-react';
 import Logo from './ui/Logo';
-import { AgentLandingPage, LandingLead, Quarter, ShowcaseProperty } from '../types';
+import { AgentLandingPage, LandingLead, PropertyLandingPage, Quarter, ShowcaseProperty } from '../types';
 import { db } from '../services/firebase';
 import { collection, addDoc } from 'firebase/firestore';
 import { toast } from 'sonner';
 import PropertyShowcase from './PropertyShowcase';
+import { fetchClientPropertyLandings, findPublicPropertyLanding } from '../lib/propertyLandingsService';
+import { applyAgentLandingSeoToDocument, applyPropertySeoToDocument } from '../lib/seoUtils';
 
 interface PublicLandingViewProps {
   config: Partial<AgentLandingPage>;
@@ -61,21 +63,99 @@ export default function PublicLandingView({ config }: PublicLandingViewProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
   const [selectedProperty, setSelectedProperty] = useState<ShowcaseProperty | null>(null);
+  const [resolvedProperties, setResolvedProperties] = useState<ShowcaseProperty[]>(
+    (config.propertyCatalog?.properties || []).slice(0, 3)
+  );
 
+  // Sync featured properties (max 3) from standalone property_landings when clientId & featuredPropertyIds are present
   useEffect(() => {
+    let mounted = true;
+    const fallbackProps = (config.propertyCatalog?.properties || []).slice(0, 3);
+
+    if (!config.clientId) {
+      setResolvedProperties(fallbackProps);
+      return;
+    }
+
+    const featuredIds = Array.isArray(config.featuredPropertyIds)
+      ? config.featuredPropertyIds.slice(0, 3)
+      : null;
+
+    fetchClientPropertyLandings(config.clientId)
+      .then((standaloneProps: PropertyLandingPage[]) => {
+        if (!mounted) return;
+        if (featuredIds !== null) {
+          const picked = featuredIds
+            .map((id) => standaloneProps.find((p) => p.id === id))
+            .filter((p): p is PropertyLandingPage => Boolean(p));
+          setResolvedProperties(picked.length > 0 ? picked.slice(0, 3) : fallbackProps);
+        } else if (standaloneProps.length > 0) {
+          const catalogIds = (config.propertyCatalog?.properties || []).map((p) => p.id);
+          const matched = standaloneProps.filter((sp) => catalogIds.includes(sp.id));
+          setResolvedProperties(
+            (matched.length > 0 ? matched : standaloneProps).slice(0, 3)
+          );
+        } else {
+          setResolvedProperties(fallbackProps);
+        }
+      })
+      .catch(() => {
+        if (mounted) setResolvedProperties(fallbackProps);
+      });
+
+    return () => {
+      mounted = false;
+    };
+  }, [config.clientId, config.featuredPropertyIds, config.propertyCatalog?.properties]);
+
+  // Resolve direct ?property= / ?cine= parameter from featured list OR standalone property_landings
+  useEffect(() => {
+    let mounted = true;
     const params = new URLSearchParams(window.location.search);
     const propId = params.get('property') || params.get('cine');
-    if (propId && config.propertyCatalog?.properties) {
-      const found = config.propertyCatalog.properties.find((p, idx) =>
+    if (!propId) return;
+
+    const candidates = [
+      ...resolvedProperties,
+      ...(config.propertyCatalog?.properties || []),
+    ];
+    const localFound = candidates.find(
+      (p, idx) =>
         (p.id || '') === propId ||
+        (p.slug || '') === propId ||
         String(idx) === propId ||
         p.name?.toLowerCase().replace(/\s+/g, '-') === propId.toLowerCase()
-      );
-      if (found) {
-        setSelectedProperty(found);
-      }
+    );
+
+    if (localFound) {
+      setSelectedProperty(localFound);
+      return;
     }
-  }, [config.propertyCatalog?.properties]);
+
+    findPublicPropertyLanding(propId, config.clientId)
+      .then((found) => {
+        if (mounted && found) setSelectedProperty(found);
+      })
+      .catch(() => {});
+
+    return () => {
+      mounted = false;
+    };
+  }, [resolvedProperties, config.propertyCatalog?.properties, config.clientId]);
+
+  // Dynamically manage SEO metadata when switching between Agent Landing and Property Landing
+  useEffect(() => {
+    if (selectedProperty) {
+      applyPropertySeoToDocument(selectedProperty, {
+        clientName: config.agentProfile?.title,
+        canonicalUrl: selectedProperty.slug
+          ? `${window.location.origin}/propiedades/${selectedProperty.slug}`
+          : window.location.href,
+      });
+    } else {
+      applyAgentLandingSeoToDocument(config);
+    }
+  }, [selectedProperty, config]);
 
   const scrollToForm = () => {
     const el = document.getElementById('contact-form');
@@ -318,7 +398,7 @@ export default function PublicLandingView({ config }: PublicLandingViewProps) {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {(config.propertyCatalog?.properties || []).map((property, idx) => (
+            {resolvedProperties.slice(0, 3).map((property, idx) => (
               <motion.div 
                 key={property.id || idx}
                 initial={{ opacity: 0, y: 20 }}

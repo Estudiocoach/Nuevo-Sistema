@@ -1,5 +1,5 @@
 import { toast } from 'sonner';
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   X, 
@@ -11,21 +11,29 @@ import {
   Maximize2, 
   Quote,
   ChevronRight,
+  ChevronDown,
   TrendingUp,
   Star,
   Send,
-  Check
+  Check,
+  Clock,
+  HelpCircle,
+  Home,
+  ArrowRight
 } from 'lucide-react';
 import Logo from './ui/Logo';
-import { ShowcaseProperty, PropertyFormField, LandingLead, Quarter } from '../types';
+import { ShowcaseProperty, PropertyFormField, LandingLead, Quarter, PropertyLandingPage } from '../types';
 import { db } from '../services/firebase';
 import { collection, addDoc } from 'firebase/firestore';
+import { fetchSimilarPropertiesInNeighborhood } from '../lib/propertyLandingsService';
+import { buildNeighborhoodPillarSlug, parseLocationParts } from '../lib/seoUtils';
 
 interface PropertyShowcaseProps {
   property: ShowcaseProperty;
   onClose: () => void;
   clientId?: string;
   quarter?: Quarter;
+  hideCloseButton?: boolean;
 }
 
 const getYouTubeEmbedUrl = (urlOrId?: string): string | null => {
@@ -59,7 +67,7 @@ const getCurrentQuarter = (): Quarter => {
   return 'Q4';
 };
 
-const PropertyShowcase: React.FC<PropertyShowcaseProps> = ({ property, onClose, clientId, quarter }) => {
+const PropertyShowcase: React.FC<PropertyShowcaseProps> = ({ property, onClose, clientId, quarter, hideCloseButton = false }) => {
   const photos = (property.photos || []).filter(p => p && p.trim() !== '');
   const reels = (property.reels || []).filter(r => r && r.trim() !== '');
   const filmEmbedUrl = getYouTubeEmbedUrl(property.horizontalVideoUrl || property.mainVideoUrl);
@@ -67,6 +75,38 @@ const PropertyShowcase: React.FC<PropertyShowcaseProps> = ({ property, onClose, 
   const [formValues, setFormValues] = useState<Record<string, string>>({});
   const [submittingForm, setSubmittingForm] = useState(false);
   const [submittedSuccess, setSubmittedSuccess] = useState(false);
+  const [openFaqId, setOpenFaqId] = useState<string | null>(null);
+  const [similarProperties, setSimilarProperties] = useState<PropertyLandingPage[]>([]);
+
+  const isSold = property.seo?.commercialStatus === 'vendida';
+  const parsedLoc = parseLocationParts(property.location);
+  const seoNeighborhood = property.seo?.neighborhood || parsedLoc.neighborhood;
+  const seoCity = property.seo?.city || parsedLoc.city;
+  const pillarSlug = seoNeighborhood ? buildNeighborhoodPillarSlug(seoNeighborhood) : '';
+  const hyperlocalText = (property.seo?.hyperlocalEditorial || '').trim();
+  const pointsOfInterest = (property.seo?.pointsOfInterest || []).filter(p => p.label?.trim());
+  const faqs = (property.seo?.faqs || []).filter(f => f.question?.trim() && f.answer?.trim());
+  const mapQuery =
+    property.seo?.latitude && property.seo?.longitude
+      ? `${property.seo.latitude},${property.seo.longitude}`
+      : property.seo?.mapEmbedQuery?.trim() ||
+        [seoNeighborhood, seoCity].filter(Boolean).join(', ') ||
+        property.location ||
+        '';
+
+  useEffect(() => {
+    if (!isSold) {
+      setSimilarProperties([]);
+      return;
+    }
+    let mounted = true;
+    fetchSimilarPropertiesInNeighborhood(property, 3).then((list) => {
+      if (mounted) setSimilarProperties(list);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [isSold, property.id, property.clientId, property.seo?.neighborhood]);
 
   // Default fields if no custom fields are set
   const defaultFields: PropertyFormField[] = [
@@ -148,22 +188,28 @@ const PropertyShowcase: React.FC<PropertyShowcaseProps> = ({ property, onClose, 
       className="fixed inset-0 z-[100] bg-black overflow-y-auto custom-scrollbar"
     >
       {/* Cinematic Close Button */}
-      <button 
-        onClick={onClose}
-        className="fixed top-8 right-8 z-[110] p-4 bg-white/10 hover:bg-white/20 backdrop-blur-md rounded-full text-white transition-all border border-white/20 group cursor-pointer"
-      >
-        <X size={24} className="group-hover:rotate-90 transition-transform duration-500" />
-      </button>
+      {!hideCloseButton && (
+        <button 
+          onClick={onClose}
+          className="fixed top-8 right-8 z-[110] p-4 bg-white/10 hover:bg-white/20 backdrop-blur-md rounded-full text-white transition-all border border-white/20 group cursor-pointer"
+        >
+          <X size={24} className="group-hover:rotate-90 transition-transform duration-500" />
+        </button>
+      )}
 
       {/* 1. Hero Section - Immersive Video/Image */}
       <section className="relative h-screen flex items-center justify-center overflow-hidden">
         <div className="absolute inset-0 z-0">
           <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-transparent to-black z-10" />
-          <img 
-            src={property.thumbnail} 
-            className="w-full h-full object-cover scale-105"
-            alt={property.name}
-          />
+          {property.thumbnail?.trim() ? (
+            <img 
+              src={property.thumbnail} 
+              className="w-full h-full object-cover scale-105"
+              alt={property.seo?.thumbnailAlt || `${property.name} en ${property.location || 'ubicación exclusiva'}`}
+            />
+          ) : (
+            <div className="w-full h-full bg-gradient-to-br from-slate-900 via-black to-slate-950" />
+          )}
         </div>
 
         <div className="relative z-20 text-center px-6 max-w-5xl mx-auto">
@@ -172,15 +218,59 @@ const PropertyShowcase: React.FC<PropertyShowcaseProps> = ({ property, onClose, 
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 1, delay: 0.2 }}
           >
-            <span className="inline-block px-4 py-1.5 bg-white/20 backdrop-blur-md text-white rounded-full text-[10px] font-black uppercase tracking-[0.4em] mb-8 border border-white/10 italic">
-              Exclusive Production {property.year}
-            </span>
-            <h1 className="text-6xl md:text-9xl font-black text-white tracking-tighter italic uppercase leading-[0.8] mb-8">
-              {property.name}
+            {(seoNeighborhood || seoCity) && (
+              <nav
+                aria-label="Breadcrumb"
+                className="flex items-center justify-center flex-wrap gap-1.5 text-[10px] font-bold uppercase tracking-[0.2em] text-white/55 mb-5"
+              >
+                <a href="/" className="hover:text-white transition-colors">Inicio</a>
+                <ChevronRight size={11} />
+                <span>{property.seo?.propertyType || 'Casas'} en {property.seo?.operationType || 'Venta'}</span>
+                {seoCity && (
+                  <>
+                    <ChevronRight size={11} />
+                    <span>{seoCity}</span>
+                  </>
+                )}
+                {seoNeighborhood && (
+                  <>
+                    <ChevronRight size={11} />
+                    {pillarSlug ? (
+                      <a href={`/${pillarSlug}`} className="text-blue-400 hover:underline">
+                        {seoNeighborhood}
+                      </a>
+                    ) : (
+                      <span>{seoNeighborhood}</span>
+                    )}
+                  </>
+                )}
+                <ChevronRight size={11} />
+                <span className="text-white/85 truncate max-w-[200px]">{property.name}</span>
+              </nav>
+            )}
+
+            {isSold ? (
+              <span className="inline-block px-5 py-2 bg-rose-600/90 backdrop-blur-md text-white rounded-full text-[11px] font-black uppercase tracking-[0.35em] mb-8 border border-rose-400/30 italic">
+                Propiedad Vendida
+              </span>
+            ) : (
+              <span className="inline-block px-4 py-1.5 bg-white/20 backdrop-blur-md text-white rounded-full text-[10px] font-black uppercase tracking-[0.4em] mb-8 border border-white/10 italic">
+                Exclusive Production {property.year}
+              </span>
+            )}
+            <h1 className="text-5xl md:text-8xl font-black text-white tracking-tighter italic uppercase leading-[0.88] mb-8">
+              {property.seo?.h1Title || property.name}
             </h1>
-            <div className="flex items-center justify-center gap-4 text-white/60 font-black uppercase text-xs tracking-widest italic">
-              <MapPin size={16} className="text-blue-500" />
-              {property.location}
+            <div className="flex items-center justify-center flex-wrap gap-4 text-white/60 font-black uppercase text-xs tracking-widest italic">
+              <span className="flex items-center gap-2">
+                <MapPin size={16} className="text-blue-500" />
+                {property.location}
+              </span>
+              {!isSold && property.seo?.price && (
+                <span className="text-white bg-white/10 border border-white/15 px-4 py-1.5 rounded-xl not-italic">
+                  {property.seo.currency || 'USD'} {property.seo.price}
+                </span>
+              )}
             </div>
 
             {/* CTA Button below title to scroll directly to the contact form */}
@@ -192,7 +282,7 @@ const PropertyShowcase: React.FC<PropertyShowcaseProps> = ({ property, onClose, 
                 className="px-8 py-4 bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-2xl font-black uppercase text-xs tracking-[0.25em] transition-all shadow-2xl shadow-blue-600/50 hover:scale-105 active:scale-95 italic flex items-center gap-3 border border-blue-400/30 cursor-pointer group"
               >
                 <MessageSquare size={16} className="group-hover:scale-110 transition-transform" />
-                Solicitar Información
+                {isSold ? 'Consultar Similares en la Zona' : 'Solicitar Información'}
               </button>
             </div>
           </motion.div>
@@ -240,11 +330,15 @@ const PropertyShowcase: React.FC<PropertyShowcaseProps> = ({ property, onClose, 
       <section className="relative min-h-[90vh] flex items-center justify-center overflow-hidden">
         <div className="absolute inset-0 z-0">
           <div className="absolute inset-0 bg-black/40 z-10" />
-          <img 
-            src={photos[0] || property.thumbnail} 
-            className="w-full h-full object-cover"
-            alt="Propiedad"
-          />
+          {(photos[0] || property.thumbnail)?.trim() ? (
+            <img 
+              src={photos[0] || property.thumbnail} 
+              className="w-full h-full object-cover"
+              alt={property.seo?.photoAlts?.[0] || property.seo?.thumbnailAlt || `${property.name} vista principal`}
+            />
+          ) : (
+            <div className="w-full h-full bg-gradient-to-b from-black via-slate-950 to-black" />
+          )}
         </div>
         <div className="relative z-20 max-w-4xl mx-auto text-center px-6">
           <span className="text-[9px] font-black text-blue-500 bg-white/10 backdrop-blur-md px-3 py-1 rounded-full uppercase tracking-[0.4em] inline-block mb-6 italic border border-white/10">Nuestra Selección</span>
@@ -274,6 +368,23 @@ const PropertyShowcase: React.FC<PropertyShowcaseProps> = ({ property, onClose, 
         </div>
       </section>
 
+      {/* 4B. Editorial Hiperlocal (only when configured) */}
+      {hyperlocalText && (
+        <section className="py-24 px-6 bg-[#050505] border-b border-white/10">
+          <div className="max-w-4xl mx-auto space-y-6">
+            <span className="text-[10px] font-black text-blue-500 uppercase tracking-[0.4em] block italic">
+              La Experiencia de Vivir Aquí
+            </span>
+            <h2 className="text-2xl md:text-4xl font-black text-white italic uppercase tracking-tighter">
+              {seoNeighborhood ? `Vida en ${seoNeighborhood}` : property.name}
+            </h2>
+            <p className="text-base md:text-lg text-white/75 leading-relaxed whitespace-pre-line font-medium">
+              {hyperlocalText}
+            </p>
+          </div>
+        </section>
+      )}
+
       {/* 5. Photo Gallery Section */}
       {photos.length > 0 && (
         <section className="py-32 px-6 bg-black">
@@ -293,7 +404,12 @@ const PropertyShowcase: React.FC<PropertyShowcaseProps> = ({ property, onClose, 
                   whileHover={{ scale: 0.98 }}
                   className="rounded-[40px] overflow-hidden border border-white/10 break-inside-avoid shadow-2xl"
                 >
-                  <img src={photo} className="w-full h-auto object-cover" alt={`Galería ${i}`} />
+                  <img
+                    src={photo}
+                    loading="lazy"
+                    className="w-full h-auto object-cover"
+                    alt={property.seo?.photoAlts?.[i] || `${property.name} fotografía ${i + 1}${seoNeighborhood ? ` en ${seoNeighborhood}` : ''}`}
+                  />
                 </motion.div>
               ))}
             </div>
@@ -463,6 +579,159 @@ const PropertyShowcase: React.FC<PropertyShowcaseProps> = ({ property, onClose, 
           </div>
         </div>
       </section>
+
+      {/* 9. Entorno y Conectividad (only when configured) */}
+      {(pointsOfInterest.length > 0 || (property.seo?.latitude && property.seo?.longitude) || property.seo?.mapEmbedQuery) && (
+        <section className="py-24 px-6 bg-[#050505] border-t border-white/10">
+          <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
+            <div className="space-y-6">
+              <span className="text-[10px] font-black text-blue-500 uppercase tracking-[0.4em] block italic">
+                Entorno y Conectividad
+              </span>
+              <h3 className="text-3xl md:text-4xl font-black text-white uppercase italic tracking-tighter">
+                Puntos de Interés Cercanos
+              </h3>
+              {pointsOfInterest.length > 0 && (
+                <div className="space-y-3">
+                  {pointsOfInterest.map((poi) => (
+                    <div
+                      key={poi.id}
+                      className="flex items-center justify-between gap-4 p-4 rounded-2xl bg-white/5 border border-white/10"
+                    >
+                      <span className="text-sm font-bold text-white flex items-center gap-2.5">
+                        <MapPin size={15} className="text-blue-500 shrink-0" />
+                        {poi.label}
+                      </span>
+                      <span className="text-xs font-black text-blue-400 uppercase tracking-wider flex items-center gap-1.5 shrink-0">
+                        <Clock size={13} />
+                        {poi.travelTime}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+            {mapQuery && (
+              <div className="aspect-[16/10] rounded-[32px] overflow-hidden border border-white/10 bg-black shadow-2xl">
+                <iframe
+                  title={`Mapa de ${property.name}`}
+                  className="w-full h-full border-0"
+                  loading="lazy"
+                  src={`https://maps.google.com/maps?q=${encodeURIComponent(mapQuery)}&z=14&output=embed`}
+                />
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* 10. Preguntas Frecuentes FAQ (only when configured) */}
+      {faqs.length > 0 && (
+        <section className="py-24 px-6 bg-black border-t border-white/10">
+          <div className="max-w-4xl mx-auto space-y-10">
+            <div className="text-center space-y-3">
+              <span className="text-[10px] font-black text-blue-500 uppercase tracking-[0.4em] block italic">
+                Información Clave
+              </span>
+              <h3 className="text-3xl md:text-4xl font-black text-white uppercase italic tracking-tighter">
+                Preguntas Frecuentes
+              </h3>
+            </div>
+            <div className="space-y-4">
+              {faqs.map((faq) => {
+                const isOpen = openFaqId === faq.id;
+                return (
+                  <div
+                    key={faq.id}
+                    className="rounded-3xl bg-white/5 border border-white/10 overflow-hidden"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setOpenFaqId(isOpen ? null : faq.id)}
+                      className="w-full px-6 py-5 flex items-center justify-between gap-4 text-left cursor-pointer"
+                    >
+                      <span className="text-sm md:text-base font-black text-white flex items-center gap-3">
+                        <HelpCircle size={16} className="text-blue-500 shrink-0" />
+                        {faq.question}
+                      </span>
+                      <ChevronDown
+                        size={18}
+                        className={`text-white/50 shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`}
+                      />
+                    </button>
+                    {isOpen && (
+                      <div className="px-6 pb-6 pt-1 text-sm text-white/75 leading-relaxed border-t border-white/5">
+                        {faq.answer}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* 11. Propiedades Similares cuando esta propiedad está Vendida */}
+      {isSold && similarProperties.length > 0 && (
+        <section className="py-24 px-6 bg-[#050505] border-t border-white/10">
+          <div className="max-w-7xl mx-auto space-y-10">
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+              <div>
+                <span className="text-[10px] font-black text-emerald-400 uppercase tracking-[0.4em] block mb-2 italic">
+                  Inventario Activo en la Zona
+                </span>
+                <h3 className="text-3xl md:text-4xl font-black text-white uppercase italic tracking-tighter">
+                  Propiedades Similares {seoNeighborhood ? `en ${seoNeighborhood}` : 'Disponibles'}
+                </h3>
+              </div>
+              {pillarSlug && (
+                <a
+                  href={`/${pillarSlug}`}
+                  className="inline-flex items-center gap-2 text-xs font-black uppercase tracking-widest text-blue-400 hover:text-white transition-colors"
+                >
+                  Ver Guía de {seoNeighborhood} <ArrowRight size={14} />
+                </a>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {similarProperties.map((sim) => (
+                <a
+                  key={sim.id}
+                  href={`/propiedades/${sim.slug}`}
+                  className="group bg-white/5 border border-white/10 rounded-[28px] overflow-hidden hover:border-blue-500/60 transition-all block"
+                >
+                  <div className="aspect-[4/3] bg-black overflow-hidden relative">
+                    {sim.thumbnail?.trim() ? (
+                      <img
+                        src={sim.thumbnail}
+                        alt={sim.seo?.thumbnailAlt || sim.name}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center text-white/20">
+                        <Home size={28} />
+                      </div>
+                    )}
+                    {sim.seo?.price && (
+                      <span className="absolute bottom-3 left-3 bg-black/75 backdrop-blur-md px-3 py-1 rounded-xl text-[11px] font-black text-white">
+                        {sim.seo.currency || 'USD'} {sim.seo.price}
+                      </span>
+                    )}
+                  </div>
+                  <div className="p-5 space-y-2">
+                    <h4 className="text-base font-black text-white uppercase italic truncate group-hover:text-blue-400">
+                      {sim.seo?.h1Title || sim.name}
+                    </h4>
+                    <p className="text-xs text-white/50 truncate">{sim.location}</p>
+                  </div>
+                </a>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* Footer Area */}
       <footer className="py-20 px-6 bg-black border-t border-white/10 text-center">

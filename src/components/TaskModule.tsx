@@ -100,7 +100,7 @@ export const TaskModule: React.FC<TaskModuleProps> = ({
   }, [selectedTask?.id]);
 
   React.useEffect(() => {
-    if (activeView === 'tasks') {
+    if (activeView === 'tasks' && typeof window !== 'undefined' && window.innerWidth >= 768) {
       const timer = setTimeout(() => {
         quickInputRef.current?.focus();
       }, 60);
@@ -208,7 +208,9 @@ export const TaskModule: React.FC<TaskModuleProps> = ({
 
     setQuickTaskText('');
     await onAddTask(newTask);
-    quickInputRef.current?.focus();
+    if (typeof window !== 'undefined' && window.innerWidth >= 768) {
+      quickInputRef.current?.focus();
+    }
   };
 
   const toggleTaskSelection = (id: string, e?: React.MouseEvent) => {
@@ -420,12 +422,12 @@ export const TaskModule: React.FC<TaskModuleProps> = ({
   const teamMembersToShare = users.filter((u) => u.id !== currentUserId && u.role !== 'client');
 
   return (
-    <div className="p-6 md:p-8 pb-32 max-w-5xl mx-auto">
+    <div className="p-3 sm:p-6 md:p-8 pb-12 md:pb-24 max-w-5xl mx-auto">
       {/* View Switcher: solo Tareas y Minutas */}
-      <div className="flex flex-wrap items-center gap-2 mb-8 bg-slate-50 p-1.5 rounded-[28px] border border-slate-200 w-fit max-w-full">
+      <div className="flex flex-wrap items-center gap-2 mb-4 md:mb-8 bg-slate-50 p-1.5 rounded-[28px] border border-slate-200 w-fit max-w-full">
         <button
           onClick={() => setActiveView('tasks')}
-          className={`flex-1 sm:flex-none flex items-center justify-center gap-3 px-6 sm:px-8 py-3 rounded-[24px] text-[10px] font-black uppercase tracking-widest italic transition-all cursor-pointer ${
+          className={`flex-1 sm:flex-none flex items-center justify-center gap-2.5 px-5 sm:px-8 py-2.5 md:py-3 rounded-[24px] text-[10px] font-black uppercase tracking-widest italic transition-all cursor-pointer ${
             activeView === 'tasks' ? 'bg-[#0F172A] text-white shadow-xl' : 'text-slate-500 hover:text-[#0F172A]'
           }`}
         >
@@ -434,7 +436,7 @@ export const TaskModule: React.FC<TaskModuleProps> = ({
         </button>
         <button
           onClick={() => setActiveView('minutes')}
-          className={`flex-1 sm:flex-none flex items-center justify-center gap-3 px-6 sm:px-8 py-3 rounded-[24px] text-[10px] font-black uppercase tracking-widest italic transition-all cursor-pointer ${
+          className={`flex-1 sm:flex-none flex items-center justify-center gap-2.5 px-5 sm:px-8 py-2.5 md:py-3 rounded-[24px] text-[10px] font-black uppercase tracking-widest italic transition-all cursor-pointer ${
             activeView === 'minutes' ? 'bg-[#0F172A] text-white shadow-xl' : 'text-slate-500 hover:text-[#0F172A]'
           }`}
         >
@@ -444,9 +446,9 @@ export const TaskModule: React.FC<TaskModuleProps> = ({
       </div>
 
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-8">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 md:gap-6 mb-4 md:mb-8">
         <div>
-          <h2 className="text-3xl md:text-4xl font-black text-[#0F172A] tracking-tight mb-1 uppercase italic">
+          <h2 className="text-2xl sm:text-3xl md:text-4xl font-black text-[#0F172A] tracking-tight mb-0.5 md:mb-1 uppercase italic">
             {activeView === 'tasks' ? (
               <>
                 To Do <span className="text-blue-600">List</span>
@@ -466,18 +468,18 @@ export const TaskModule: React.FC<TaskModuleProps> = ({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
+        <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
           <div className="relative group flex-1 md:flex-none">
             <Search
-              className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-blue-600 transition-colors"
-              size={16}
+              className="absolute left-3.5 md:left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-blue-600 transition-colors"
+              size={15}
             />
             <input
               type="text"
               placeholder={activeView === 'tasks' ? 'Buscar tarea...' : 'Buscar minuta...'}
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="pl-11 pr-5 py-3 bg-white border-2 border-slate-200 rounded-2xl text-sm font-bold text-[#0F172A] outline-none focus:border-blue-600 transition-all w-full md:w-64 shadow-xs"
+              className="pl-10 md:pl-11 pr-4 md:pr-5 py-2.5 md:py-3 bg-white border-2 border-slate-200 rounded-2xl text-sm font-bold text-[#0F172A] outline-none focus:border-blue-600 transition-all w-full md:w-64 shadow-xs"
             />
           </div>
 
@@ -495,9 +497,35 @@ export const TaskModule: React.FC<TaskModuleProps> = ({
 
       {/* Main Content */}
       {activeView === 'tasks' ? (
-        <div className="bg-white rounded-[32px] border border-slate-200 shadow-sm overflow-hidden flex flex-col">
-          {/* Top Selection / Bulk Action Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 bg-slate-50 border-b border-slate-200">
+        <div className="bg-white rounded-[24px] md:rounded-[32px] border border-slate-200 shadow-sm flex flex-col">
+          {/* Top Direct Quick-Add Input Bar (Always sticky at the top on mobile & desktop) */}
+          <form
+            onSubmit={handleQuickCreateTask}
+            className="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200 px-3 sm:px-5 py-3 sm:py-4 rounded-t-[24px] md:rounded-t-[32px] flex items-center gap-2 sm:gap-3"
+          >
+            <div className="hidden sm:flex w-8 h-8 rounded-xl bg-blue-50 text-blue-600 items-center justify-center shrink-0">
+              <Plus size={18} />
+            </div>
+            <input
+              ref={quickInputRef}
+              type="text"
+              value={quickTaskText}
+              onChange={(e) => setQuickTaskText(e.target.value)}
+              placeholder="Agregar nueva tarea..."
+              className="flex-1 min-w-0 h-11 md:h-auto bg-slate-50 border-2 border-slate-200 focus:border-blue-600 focus:bg-white rounded-xl md:rounded-2xl px-3.5 md:px-4 md:py-3 text-sm font-bold text-[#0F172A] placeholder:text-slate-400 outline-none transition-all"
+            />
+            <button
+              type="submit"
+              disabled={!quickTaskText.trim()}
+              className="flex items-center justify-center gap-1.5 min-h-[44px] px-4 md:px-5 bg-[#0F172A] text-white rounded-xl md:rounded-2xl text-xs font-black uppercase tracking-wider hover:bg-blue-600 transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shrink-0 whitespace-nowrap"
+            >
+              <span>Confirmar</span>
+              <CornerDownLeft size={14} className="hidden sm:inline" />
+            </button>
+          </form>
+
+          {/* Selection / Bulk Action Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 md:px-5 py-3 bg-slate-50 border-b border-slate-200">
             <div className="flex items-center gap-3">
               <button
                 type="button"
@@ -552,11 +580,11 @@ export const TaskModule: React.FC<TaskModuleProps> = ({
           </div>
 
           {/* Google Tasks Style List */}
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-slate-100 rounded-b-[24px] md:rounded-b-[32px] overflow-hidden">
             {filteredTasks.length === 0 ? (
               <div className="px-6 py-14 text-center">
                 <p className="text-sm font-bold text-slate-400">
-                  No hay tareas registradas. Escribe una abajo para comenzar.
+                  No hay tareas registradas. Escribe una arriba para comenzar.
                 </p>
               </div>
             ) : (
@@ -573,7 +601,7 @@ export const TaskModule: React.FC<TaskModuleProps> = ({
                 return (
                   <div
                     key={task.id}
-                    className={`group flex items-center gap-3.5 px-5 py-3.5 transition-colors ${
+                    className={`group flex items-center gap-2.5 sm:gap-3.5 px-3 sm:px-5 py-3 sm:py-3.5 transition-colors ${
                       isSharedPendingAccept
                         ? 'bg-amber-50 border-l-4 border-l-amber-500 hover:bg-amber-100/70'
                         : isSelected
@@ -587,7 +615,7 @@ export const TaskModule: React.FC<TaskModuleProps> = ({
                     <button
                       type="button"
                       onClick={(e) => toggleTaskSelection(task.id, e)}
-                      className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-blue-600 transition-colors shrink-0 cursor-pointer"
+                      className="min-h-[40px] min-w-[36px] flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 hover:text-blue-600 transition-colors shrink-0 cursor-pointer"
                       aria-label="Seleccionar tarea"
                       title="Seleccionar tarea"
                     >
@@ -639,12 +667,12 @@ export const TaskModule: React.FC<TaskModuleProps> = ({
                     </button>
 
                     {/* Right: "Aceptar" (if incoming shared pending) or "Hecho"/"Hecha" */}
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                       {isSharedPendingAccept ? (
                         <button
                           type="button"
                           onClick={(e) => handleAcceptSharedTask(task, e)}
-                          className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer bg-amber-500 text-white hover:bg-amber-600 shadow-xs"
+                          className="flex items-center gap-1.5 min-h-[38px] px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer bg-amber-500 text-white hover:bg-amber-600 shadow-xs"
                           title="Aceptar tarea compartida"
                         >
                           <Check size={15} strokeWidth={3} />
@@ -654,7 +682,7 @@ export const TaskModule: React.FC<TaskModuleProps> = ({
                         <button
                           type="button"
                           onClick={(e) => handleToggleDone(task, e)}
-                          className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer border ${
+                          className={`flex items-center gap-1.5 min-h-[38px] px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer border ${
                             isDone
                               ? 'bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-700'
                               : 'bg-white text-[#0F172A] border-slate-200 hover:border-emerald-500 hover:bg-emerald-50 hover:text-emerald-700'
@@ -672,7 +700,7 @@ export const TaskModule: React.FC<TaskModuleProps> = ({
                           e.stopPropagation();
                           onDeleteTask(task.id);
                         }}
-                        className="p-2 text-slate-300 hover:text-red-500 hover:bg-red-50 rounded-xl transition-all opacity-0 group-hover:opacity-100 focus:opacity-100 cursor-pointer"
+                        className="hidden sm:inline-flex p-2 text-slate-300 hover:text-red-500 hover:bg-red-50 rounded-xl transition-all opacity-0 group-hover:opacity-100 focus:opacity-100 cursor-pointer"
                         title="Eliminar tarea"
                       >
                         <Trash2 size={16} />
@@ -683,32 +711,6 @@ export const TaskModule: React.FC<TaskModuleProps> = ({
               })
             )}
           </div>
-
-          {/* Bottom Direct Quick-Add Input Bar */}
-          <form
-            onSubmit={handleQuickCreateTask}
-            className="flex items-center gap-3 px-5 py-4 bg-slate-50 border-t border-slate-200"
-          >
-            <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-              <Plus size={18} />
-            </div>
-            <input
-              ref={quickInputRef}
-              type="text"
-              value={quickTaskText}
-              onChange={(e) => setQuickTaskText(e.target.value)}
-              placeholder="Escribe una nueva tarea y presiona Enter..."
-              className="flex-1 bg-white border-2 border-slate-200 focus:border-blue-600 rounded-2xl px-4 py-3 text-sm font-bold text-[#0F172A] placeholder:text-slate-400 outline-none transition-all"
-            />
-            <button
-              type="submit"
-              disabled={!quickTaskText.trim()}
-              className="flex items-center gap-2 px-5 py-3 bg-[#0F172A] text-white rounded-2xl text-xs font-black uppercase tracking-wider hover:bg-blue-600 transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shrink-0"
-            >
-              <span>Confirmar</span>
-              <CornerDownLeft size={14} />
-            </button>
-          </form>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

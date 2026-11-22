@@ -1,8 +1,200 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Global default deny safety net
     match /{document=**} {
-      allow read, write: if true;
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 256;
+    }
+
+    function isValidStrictId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9._-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function isValidPropertyLanding(data) {
+      return data.keys().hasAll(['id', 'clientId', 'slug', 'name']) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.clientId is string && data.clientId.size() > 0 && data.clientId.size() <= 128 &&
+        data.slug is string && data.slug.size() > 0 && data.slug.size() <= 200 &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 200;
+    }
+
+    function isValidNeighborhoodPillar(data) {
+      return data.keys().hasAll(['id', 'clientId', 'slug', 'neighborhood']) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.clientId is string && data.clientId.size() > 0 && data.clientId.size() <= 128 &&
+        data.slug is string && data.slug.size() > 0 && data.slug.size() <= 200 &&
+        data.neighborhood is string && data.neighborhood.size() <= 200;
+    }
+
+    // Connection health check
+    match /test/{docId} {
+      allow read: if true;
+    }
+
+    // Public SEO Property Landings & Neighborhood Pillar Pages (SSR / Sitemap / Public URLs)
+    match /property_landings/{landingId} {
+      allow get: if isValidStrictId(landingId);
+      allow list: if true;
+      allow create, update: if isSignedIn() && isValidStrictId(landingId) && isValidPropertyLanding(incoming());
+      allow delete: if isSignedIn() && isValidStrictId(landingId);
+    }
+
+    match /neighborhood_pillars/{pillarId} {
+      allow get: if isValidStrictId(pillarId);
+      allow list: if true;
+      allow create, update: if isSignedIn() && isValidStrictId(pillarId) && isValidNeighborhoodPillar(incoming());
+      allow delete: if isSignedIn() && isValidStrictId(pillarId);
+    }
+
+    // Public Agent Link-in-Bio Landings & Agency Landing Config
+    match /landings/{landingId} {
+      allow get, list: if true;
+      allow create, update, delete: if isSignedIn() && isValidId(landingId);
+    }
+
+    match /agency_landing_config/{docId} {
+      allow get, list: if true;
+      allow create, update, delete: if isSignedIn() && isValidId(docId);
+    }
+
+    // Public Lead Submission Forms + Authenticated Management
+    match /leads/{leadId} {
+      allow create: if isValidId(leadId);
+      allow read, update, delete: if isSignedIn();
+    }
+
+    match /agency_contacts/{contactId} {
+      allow create: if isValidId(contactId);
+      allow read, update, delete: if isSignedIn();
+    }
+
+    // Authenticated Agency Workspace Collections
+    match /users/{userId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /clients/{clientId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /roles/{roleId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /settings/{settingId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /properties/{propertyId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /contacts/{contactId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /campaigns/{campaignId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /tasks/{taskId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /minutes/{minuteId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /shootings/{shootingId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /services/{serviceId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /agreements/{agreementId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /payouts/{payoutId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /element_values/{valueId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /team_output/{outputId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /followers/{followerId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /organic_follows/{organicFollowId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /notifications/{notificationId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /brand_categories/{categoryId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /brand_assets/{assetId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /brand_google_photos/{albumId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /demographicOverrides/{overrideId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /adCampaigns/{campaignId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /weeklyReports/{reportId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /farmingLeads/{leadId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /activity_logs/{logId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /chat_rooms/{roomId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /chat_messages/{messageId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /backups/{backupId} {
+      allow read, write: if isSignedIn();
     }
   }
 }

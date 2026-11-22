@@ -15,14 +15,16 @@ import {
   ExternalLink,
   MessageSquare,
   X,
-  ChevronDown,
-  ChevronUp,
   Target,
   Copy,
   Check,
-  Loader2
+  Loader2,
+  Home,
+  ArrowUp,
+  ArrowDown,
+  Globe
 } from 'lucide-react';
-import { AgentLandingPage, Client, ShowcaseProperty, PropertyFormField, LandingLead, Quarter } from '../types';
+import { AgentLandingPage, Client, LandingLead, PropertyLandingPage, Quarter } from '../types';
 import PublicLandingView from './PublicLandingView';
 import LeadsModule from './LeadsModule';
 import { db } from '../services/firebase';
@@ -31,6 +33,7 @@ import { collection, query, where, setDoc, doc, getDocs } from 'firebase/firesto
 import { toast } from 'sonner';
 import { uploadFile } from '../lib/storage';
 import { AGENT_LANDING_DEFAULT_CONFIG } from '../constants/landingDefaults';
+import { fetchClientPropertyLandings } from '../lib/propertyLandingsService';
 
 interface LandingModuleProps {
   clients: Client[];
@@ -40,6 +43,7 @@ interface LandingModuleProps {
   onPassToCRM?: (lead: LandingLead) => void;
   onUpdateLeadStatus?: (leadId: string, status: LandingLead['status']) => void;
   onDeleteLead?: (leadId: string) => void;
+  onNavigateToPropertyLandings?: () => void;
 }
 
 const sanitizeSlug = (raw: string): string => {
@@ -89,7 +93,8 @@ export default function LandingModule({
   activeQuarter = 'Q1',
   onPassToCRM,
   onUpdateLeadStatus,
-  onDeleteLead
+  onDeleteLead,
+  onNavigateToPropertyLandings
 }: LandingModuleProps) {
   const [selectedClientId, setSelectedClientId] = useState<string>(
     activeClientId && activeClientId !== 'all' ? activeClientId : clients[0]?.id || ''
@@ -111,7 +116,8 @@ export default function LandingModule({
   const [uploadingBg, setUploadingBg] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [uploadingLinks, setUploadingLinks] = useState<{ [key: string]: boolean }>({});
-  const [expandedPropertyIds, setExpandedPropertyIds] = useState<Record<string, boolean>>({});
+  const [clientPropertyLandings, setClientPropertyLandings] = useState<PropertyLandingPage[]>([]);
+  const [loadingPropertyLandings, setLoadingPropertyLandings] = useState(false);
   const [landingConfig, setLandingConfig] = useState<Partial<AgentLandingPage>>(() =>
     createDefaultLandingConfig(clients[0], clients[0]?.id || '')
   );
@@ -142,9 +148,14 @@ export default function LandingModule({
     const baseDefaults = createDefaultLandingConfig(clientObj, selectedClientId);
 
     const q = query(collection(db, 'landings'), where('clientId', '==', selectedClientId));
-    getDocsSmart<AgentLandingPage>(q, `landings_${selectedClientId}`, { ttlMs: FS_TTL_OPERATIONAL })
-      .then((docs) => {
+    setLoadingPropertyLandings(true);
+    Promise.all([
+      getDocsSmart<AgentLandingPage>(q, `landings_${selectedClientId}`, { ttlMs: FS_TTL_OPERATIONAL }),
+      fetchClientPropertyLandings(selectedClientId, clientObj?.name)
+    ])
+      .then(([docs, standaloneProps]) => {
         if (!isMounted) return;
+        setClientPropertyLandings(standaloneProps);
         if (docs.length > 0) {
           const data = docs[0];
           const savedSocials = data.agentProfile?.socialLinks || [];
@@ -153,9 +164,17 @@ export default function LandingModule({
             savedSocials.find(s => s.platform === 'whatsapp') || { platform: 'whatsapp' as const, url: '' },
             ...savedSocials.filter(s => s.platform !== 'instagram' && s.platform !== 'whatsapp')
           ];
+          const existingFeatured = Array.isArray(data.featuredPropertyIds)
+            ? data.featuredPropertyIds.slice(0, 3)
+            : (data.propertyCatalog?.properties || [])
+                .filter(p => standaloneProps.some(sp => sp.id === p.id))
+                .slice(0, 3)
+                .map(p => p.id);
+
           setLandingConfig({
             ...baseDefaults,
             ...data,
+            featuredPropertyIds: existingFeatured,
             hero: { ...baseDefaults.hero, ...(data.hero || {}) },
             propertyCatalog: { ...baseDefaults.propertyCatalog, ...(data.propertyCatalog || {}) },
             ctaBar: { ...baseDefaults.ctaBar, ...(data.ctaBar || {}) },
@@ -168,7 +187,10 @@ export default function LandingModule({
             footer: { ...baseDefaults.footer, ...(data.footer || {}) }
           } as AgentLandingPage);
         } else {
-          setLandingConfig(baseDefaults);
+          setLandingConfig({
+            ...baseDefaults,
+            featuredPropertyIds: standaloneProps.slice(0, 3).map(p => p.id)
+          });
         }
       })
       .catch((error) => {
@@ -176,13 +198,72 @@ export default function LandingModule({
         if (isMounted) setLandingConfig(baseDefaults);
       })
       .finally(() => {
-        if (isMounted) setIsLoading(false);
+        if (isMounted) {
+          setIsLoading(false);
+          setLoadingPropertyLandings(false);
+        }
       });
     return () => { isMounted = false; };
   }, [selectedClientId]);
 
   const effectiveSlug = sanitizeSlug(landingConfig.slug || '') || `agente-${(selectedClientId || 'demo').split('-')[0]}`;
   const activeLandingUrl = `${window.location.origin}/landing/${effectiveSlug}`;
+
+  const selectedFeaturedIds = useMemo(() => {
+    const raw = landingConfig.featuredPropertyIds || [];
+    const validIds = raw.filter(id => clientPropertyLandings.some(p => p.id === id));
+    return validIds.slice(0, 3);
+  }, [landingConfig.featuredPropertyIds, clientPropertyLandings]);
+
+  const selectedFeaturedProperties = useMemo(() => {
+    return selectedFeaturedIds
+      .map(id => clientPropertyLandings.find(p => p.id === id))
+      .filter((p): p is PropertyLandingPage => Boolean(p));
+  }, [selectedFeaturedIds, clientPropertyLandings]);
+
+  const toggleFeaturedProperty = (propId: string) => {
+    const current = [...selectedFeaturedIds];
+    const idx = current.indexOf(propId);
+    if (idx >= 0) {
+      current.splice(idx, 1);
+    } else {
+      if (current.length >= 3) {
+        toast.error('Solo puedes destacar un máximo de 3 propiedades en tu Landing Page.');
+        return;
+      }
+      current.push(propId);
+    }
+    const syncedProps = current
+      .map(id => clientPropertyLandings.find(p => p.id === id))
+      .filter((p): p is PropertyLandingPage => Boolean(p));
+    setLandingConfig(prev => ({
+      ...prev,
+      featuredPropertyIds: current,
+      propertyCatalog: {
+        ...(prev.propertyCatalog || { title: 'Cine Inmobiliario.', portalLink: '', properties: [] }),
+        properties: syncedProps
+      }
+    }));
+  };
+
+  const moveFeaturedProperty = (propId: string, direction: -1 | 1) => {
+    const current = [...selectedFeaturedIds];
+    const idx = current.indexOf(propId);
+    const targetIdx = idx + direction;
+    if (idx < 0 || targetIdx < 0 || targetIdx >= current.length) return;
+    [current[idx], current[targetIdx]] = [current[targetIdx], current[idx]];
+    const syncedProps = current
+      .map(id => clientPropertyLandings.find(p => p.id === id))
+      .filter((p): p is PropertyLandingPage => Boolean(p));
+    setLandingConfig(prev => ({
+      ...prev,
+      featuredPropertyIds: current,
+      propertyCatalog: {
+        ...(prev.propertyCatalog || { title: 'Cine Inmobiliario.', portalLink: '', properties: [] }),
+        properties: syncedProps
+      }
+    }));
+  };
 
   const handleSave = async () => {
     if (!selectedClientId) {
@@ -203,11 +284,27 @@ export default function LandingModule({
         return;
       }
 
-      const fullConfig = {
+      const cappedIds = selectedFeaturedIds.slice(0, 3);
+      const syncedFeaturedProps = cappedIds
+        .map(pid => clientPropertyLandings.find(p => p.id === pid))
+        .filter((p): p is PropertyLandingPage => Boolean(p));
+
+      const fullConfig: Partial<AgentLandingPage> = {
         ...landingConfig,
         id,
         clientId: selectedClientId,
-        slug: cleanSlug
+        slug: cleanSlug,
+        featuredPropertyIds: cappedIds,
+        propertyCatalog: {
+          title: landingConfig.propertyCatalog?.title || 'Cine Inmobiliario.',
+          portalLink: landingConfig.propertyCatalog?.portalLink || '',
+          properties:
+            syncedFeaturedProps.length > 0
+              ? syncedFeaturedProps
+              : clientPropertyLandings.length > 0
+              ? []
+              : (landingConfig.propertyCatalog?.properties || []).slice(0, 3),
+        },
       };
       await setDoc(doc(db, 'landings', id), fullConfig);
       setLandingConfig(fullConfig);
@@ -366,7 +463,7 @@ export default function LandingModule({
             { id: 'hero', label: 'Hero y Perfil', icon: <Layout size={18} /> },
             { id: 'titles', label: 'Títulos y Textos', icon: <Type size={18} /> },
             { id: 'links', label: 'Links Destacados', icon: <LinkIcon size={18} /> },
-            { id: 'catalog', label: 'Cine Inmobiliario', icon: <Video size={18} /> },
+            { id: 'catalog', label: 'Propiedades (Máx. 3)', icon: <Video size={18} /> },
             { id: 'profile', label: 'Formulario de Contacto', icon: <User size={18} /> },
             { id: 'video', label: 'Video Promocional', icon: <Play size={18} /> },
             { id: 'footer', label: 'Footer y Legal', icon: <Type size={18} /> },
@@ -581,7 +678,7 @@ export default function LandingModule({
               <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-8">
                 <div className="grid grid-cols-1 gap-6">
                   <div className="space-y-2">
-                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Título: Cine Inmobiliario</label>
+                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Título: Propiedades Destacadas</label>
                     <input 
                       type="text" 
                       value={landingConfig.propertyCatalog?.title}
@@ -721,558 +818,190 @@ export default function LandingModule({
             )}
 
             {activeSection === 'catalog' && (
-              <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-12">
-                <div className="flex items-center justify-between">
+              <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-10">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                   <div className="flex items-center gap-4">
                     <div className="w-12 h-12 bg-blue-50 rounded-2xl flex items-center justify-center text-blue-600">
-                      <Video size={24} />
+                      <Home size={24} />
                     </div>
                     <div>
-                      <h3 className="text-lg font-black text-[#0F172A] italic uppercase tracking-tighter leading-none">CINE INMOBILIARIO (SHOWCASE)</h3>
-                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1">Gestión de Propiedades en Exclusiva</p>
+                      <h3 className="text-lg font-black text-[#0F172A] italic uppercase tracking-tighter leading-none">
+                        PROPIEDADES DESTACADAS EN LANDING
+                      </h3>
+                      <p className="text-[11px] font-bold text-slate-500 mt-1">
+                        Elige hasta <strong className="text-blue-600">3 landings de propiedades</strong> de{' '}
+                        {selectedClient?.name || 'este cliente'} para mostrar en su Landing Principal.
+                      </p>
                     </div>
                   </div>
-                  <button 
-                    type="button"
-                    onClick={() => {
-                      const newId = 'prop_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6);
-                      const currentProps = [...(landingConfig.propertyCatalog?.properties || [])];
-                      const newProperty: ShowcaseProperty = { 
-                        id: newId, 
-                        name: 'NUEVA PROPIEDAD', 
-                        location: '', 
-                        description: '', 
-                        mainVideoUrl: '', 
-                        horizontalVideoUrl: '', 
-                        thumbnail: '', 
-                        photos: Array(10).fill(''), 
-                        reels: Array(10).fill(''), 
-                        specs: { area: '', rooms: '', bathrooms: '', extra: '' },
-                        directorComment: '', 
-                        producerTestimony: '', 
-                        producerName: 'ESTUDIO COACH TEAM', 
-                        year: new Date().getFullYear().toString()
-                      };
-                      currentProps.push(newProperty);
-                      updateNestedField('propertyCatalog', 'properties', currentProps);
-                      setExpandedPropertyIds(prev => ({ ...prev, [newId]: true }));
-                      toast.success('Nueva pieza añadida');
-                    }}
-                    className="flex items-center gap-3 bg-[#0F172A] text-white px-8 py-4 rounded-2xl text-[10px] font-black uppercase tracking-widest shadow-xl hover:bg-blue-600 transition-all hover:scale-105 cursor-pointer"
-                  >
-                    <Plus size={16} /> Añadir Nueva Pieza
-                  </button>
+
+                  <div className="flex items-center gap-3">
+                    <span
+                      className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider border ${
+                        selectedFeaturedIds.length === 3
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : 'bg-blue-50 text-blue-700 border-blue-200'
+                      }`}
+                    >
+                      {selectedFeaturedIds.length} / 3 seleccionadas
+                    </span>
+                    {onNavigateToPropertyLandings && (
+                      <button
+                        type="button"
+                        onClick={onNavigateToPropertyLandings}
+                        className="flex items-center gap-2 bg-[#0F172A] text-white px-5 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest shadow-lg hover:bg-blue-600 transition-all cursor-pointer"
+                      >
+                        <Globe size={14} /> Crear / Editar Propiedades SEO
+                      </button>
+                    )}
+                  </div>
                 </div>
 
-                <div className="space-y-6">
-                  {(landingConfig.propertyCatalog?.properties || []).map((property, idx) => {
-                    const propKey = property.id || `prop_${idx}`;
-                    const isExpanded = expandedPropertyIds[propKey] ?? false;
-
-                    return (
-                      <div 
-                        key={propKey} 
-                        className="bg-white rounded-[32px] md:rounded-[40px] border border-slate-200/80 shadow-md hover:shadow-xl p-6 md:p-8 transition-all relative overflow-hidden group"
-                      >
-                        <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-blue-600 to-indigo-600 opacity-0 group-hover:opacity-100 transition-opacity" />
-                        
-                        {/* Collapsible Card Header */}
-                        <div 
-                          onClick={() => setExpandedPropertyIds(prev => ({ ...prev, [propKey]: !isExpanded }))}
-                          className="flex flex-col md:flex-row md:items-center justify-between gap-4 cursor-pointer"
+                {/* Selected Order Strip */}
+                {selectedFeaturedProperties.length > 0 && (
+                  <div className="p-5 bg-blue-50/50 rounded-[28px] border border-blue-100 space-y-3">
+                    <span className="text-[10px] font-black text-blue-700 uppercase tracking-widest block">
+                      Orden visible en tu Landing Page ({selectedFeaturedProperties.length}/3)
+                    </span>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                      {selectedFeaturedProperties.map((prop, sIdx) => (
+                        <div
+                          key={prop.id}
+                          className="bg-white rounded-2xl p-3.5 border border-blue-100 flex items-center justify-between gap-3 shadow-sm"
                         >
-                          <div className="flex items-center gap-4 min-w-0">
-                            <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center font-black text-sm shrink-0">
-                              #{idx + 1}
-                            </div>
+                          <div className="flex items-center gap-3 min-w-0">
+                            <span className="w-7 h-7 rounded-lg bg-blue-600 text-white text-xs font-black flex items-center justify-center shrink-0">
+                              #{sIdx + 1}
+                            </span>
                             <div className="min-w-0">
-                              <h4 className="text-lg md:text-xl font-black text-[#0F172A] uppercase italic tracking-tighter truncate">
-                                {property.name || 'Nueva Pieza Sin Nombre'}
-                              </h4>
-                              <div className="flex items-center gap-2 mt-0.5">
-                                <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest italic">
-                                  {property.location || 'Exclusiva'}
-                                </span>
-                                {property.id && (
-                                  <span className="text-[9px] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">
-                                    ID: {property.id}
-                                  </span>
-                                )}
-                              </div>
+                              <p className="text-xs font-black text-[#0F172A] uppercase truncate">
+                                {prop.name}
+                              </p>
+                              <p className="text-[10px] font-semibold text-slate-400 truncate">
+                                {prop.location || 'Sin ubicación'}
+                              </p>
                             </div>
                           </div>
-
-                          <div className="flex items-center gap-3 shrink-0 self-end md:self-auto">
-                            <button 
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
                               type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                const url = `${window.location.origin}/landing/${effectiveSlug}?property=${property.id || idx}`;
-                                navigator.clipboard.writeText(url);
-                                toast.success('¡URL única copiada al portapapeles!');
-                              }}
-                              className="px-4 py-2.5 bg-blue-50 text-blue-600 hover:bg-blue-100 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all flex items-center gap-2 shadow-sm cursor-pointer"
-                              title="Copiar URL Única"
+                              disabled={sIdx === 0}
+                              onClick={() => moveFeaturedProperty(prop.id, -1)}
+                              className="p-1.5 text-slate-400 hover:text-blue-600 disabled:opacity-30 cursor-pointer"
+                              title="Subir orden"
                             >
-                              <LinkIcon size={14} /> Copiar URL Única
+                              <ArrowUp size={14} />
                             </button>
-
-                            <button 
+                            <button
                               type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                const currentProps = [...(landingConfig.propertyCatalog?.properties || [])];
-                                currentProps.splice(idx, 1);
-                                updateNestedField('propertyCatalog', 'properties', currentProps);
-                                toast.success('Pieza eliminada');
-                              }}
-                              className="p-2.5 text-slate-300 hover:text-rose-500 hover:bg-rose-50 rounded-xl transition-all cursor-pointer"
-                              title="Eliminar Pieza"
+                              disabled={sIdx === selectedFeaturedProperties.length - 1}
+                              onClick={() => moveFeaturedProperty(prop.id, 1)}
+                              className="p-1.5 text-slate-400 hover:text-blue-600 disabled:opacity-30 cursor-pointer"
+                              title="Bajar orden"
                             >
-                              <X size={18} />
+                              <ArrowDown size={14} />
                             </button>
-
-                            <div className="p-2.5 bg-slate-100 text-slate-600 rounded-xl group-hover:bg-blue-600 group-hover:text-white transition-all">
-                              {isExpanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
-                            </div>
+                            <button
+                              type="button"
+                              onClick={() => toggleFeaturedProperty(prop.id)}
+                              className="p-1.5 text-slate-400 hover:text-rose-500 cursor-pointer"
+                              title="Quitar de destacadas"
+                            >
+                              <X size={14} />
+                            </button>
                           </div>
                         </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
-                        {/* Collapsible Body */}
-                        {isExpanded && (
-                          <div className="mt-8 pt-8 border-t border-slate-100 space-y-10 cursor-default" onClick={(e) => e.stopPropagation()}>
-                            <div className="flex flex-col md:flex-row items-center justify-between gap-4 p-6 bg-blue-50/50 rounded-[28px] border border-blue-100">
-                               <div className="min-w-0 flex-1">
-                                  <span className="text-[9px] font-black text-blue-600 uppercase tracking-widest block mb-1 italic">URL Única de esta Propiedad</span>
-                                  <p className="text-xs font-mono text-slate-700 truncate">
-                                    {`${window.location.origin}/landing/${effectiveSlug}?property=${property.id || idx}`}
-                                  </p>
-                               </div>
-                               <button 
-                                 type="button"
-                                 onClick={() => {
-                                   const url = `${window.location.origin}/landing/${effectiveSlug}?property=${property.id || idx}`;
-                                   navigator.clipboard.writeText(url);
-                                   toast.success('¡URL única copiada al portapapeles!');
-                                 }}
-                                 className="px-6 py-3 bg-blue-600 text-white rounded-2xl text-[10px] font-black uppercase tracking-wider hover:bg-blue-700 transition-all shrink-0 shadow-lg shadow-blue-200 cursor-pointer"
-                               >
-                                 Copiar URL Única
-                               </button>
-                            </div>
+                {/* Selector Grid from Standalone Property Landings */}
+                {loadingPropertyLandings ? (
+                  <div className="p-12 flex items-center justify-center gap-3 text-slate-400 font-bold text-sm">
+                    <Loader2 size={18} className="animate-spin text-blue-600" />
+                    Cargando landings de propiedades del cliente...
+                  </div>
+                ) : clientPropertyLandings.length === 0 ? (
+                  <div className="p-12 bg-slate-50 rounded-[32px] border border-dashed border-slate-200 text-center space-y-4">
+                    <Video size={32} className="mx-auto text-slate-300" />
+                    <div className="space-y-1">
+                      <p className="text-base font-black text-[#0F172A] uppercase italic">
+                        No hay landings de propiedades creadas para {selectedClient?.name || 'este cliente'}
+                      </p>
+                      <p className="text-xs text-slate-500 font-medium max-w-md mx-auto">
+                        Ahora las páginas de propiedades y su posicionamiento SEO se crean desde la sección independiente "Landings Propiedades (SEO)". Luego vuelve aquí para elegir hasta 3 destacadas.
+                      </p>
+                    </div>
+                    {onNavigateToPropertyLandings && (
+                      <button
+                        type="button"
+                        onClick={onNavigateToPropertyLandings}
+                        className="inline-flex items-center gap-2 bg-blue-600 text-white px-6 py-3 rounded-2xl text-xs font-black uppercase tracking-widest hover:bg-blue-700 transition-all cursor-pointer"
+                      >
+                        <Plus size={15} /> Ir a Crear Landings de Propiedades
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {clientPropertyLandings.map((prop) => {
+                      const isSelected = selectedFeaturedIds.includes(prop.id);
+                      const disabledSelect = !isSelected && selectedFeaturedIds.length >= 3;
 
-                            <div className="space-y-12">
-                               {/* Row 1: Name & Location */}
-                               <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                                  <div className="space-y-2">
-                                     <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest pl-4 italic">Nombre Comercial</label>
-                                     <input 
-                                       value={property.name}
-                                       placeholder="LAS YUNGAS"
-                                       onChange={(e) => {
-                                         const newProps = [...(landingConfig.propertyCatalog?.properties || [])];
-                                         newProps[idx].name = e.target.value;
-                                         updateNestedField('propertyCatalog', 'properties', newProps);
-                                       }}
-                                       className="w-full bg-slate-50/50 border border-slate-100 rounded-[28px] px-8 py-6 text-xl font-black italic uppercase tracking-tighter text-[#0F172A] focus:bg-white focus:border-blue-500 outline-none transition-all"
-                                     />
-                                  </div>
-                                  <div className="space-y-2">
-                                     <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest pl-4 italic">Ubicación</label>
-                                     <input 
-                                       value={property.location}
-                                       placeholder="San Miguel de Tucumán, Argentina"
-                                       onChange={(e) => {
-                                         const newProps = [...(landingConfig.propertyCatalog?.properties || [])];
-                                         newProps[idx].location = e.target.value;
-                                         updateNestedField('propertyCatalog', 'properties', newProps);
-                                       }}
-                                       className="w-full bg-slate-50/50 border border-slate-100 rounded-[28px] px-8 py-6 text-sm font-bold text-[#0F172A] focus:bg-white focus:border-blue-500 outline-none transition-all"
-                                     />
-                                  </div>
-                               </div>
-
-                               {/* Row 2: Description */}
-                               <div className="space-y-2">
-                                  <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest pl-4 italic">Descripción (El Porqué Seleccionamos)</label>
-                                  <textarea 
-                                    value={property.description}
-                                    placeholder="Descripción de la propiedad..."
-                                    onChange={(e) => {
-                                      const newProps = [...(landingConfig.propertyCatalog?.properties || [])];
-                                      newProps[idx].description = e.target.value;
-                                      updateNestedField('propertyCatalog', 'properties', newProps);
-                                    }}
-                                    rows={4}
-                                    className="w-full bg-slate-50/50 border border-slate-100 rounded-[32px] px-8 py-6 text-sm font-medium italic text-slate-600 focus:bg-white focus:border-blue-500 outline-none transition-all resize-none"
-                                  />
-                               </div>
-
-                               {/* Row 3: Visuals */}
-                               <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                                  <div className="space-y-2">
-                                     <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest pl-4 italic">Miniatura Vertical (Thumbnail)</label>
-                                     <input 
-                                       value={property.thumbnail}
-                                       placeholder="https://..."
-                                       onChange={(e) => {
-                                         const newProps = [...(landingConfig.propertyCatalog?.properties || [])];
-                                         newProps[idx].thumbnail = e.target.value;
-                                         updateNestedField('propertyCatalog', 'properties', newProps);
-                                       }}
-                                       className="w-full bg-slate-50/50 border border-slate-100 rounded-[28px] px-8 py-5 text-[11px] font-bold text-blue-600 focus:bg-white focus:border-blue-500 outline-none transition-all"
-                                     />
-                                  </div>
-                                  <div className="space-y-2">
-                                     <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest pl-4 italic">Video Horizontal Principal</label>
-                                     <input 
-                                       value={property.horizontalVideoUrl || property.mainVideoUrl}
-                                       placeholder="https://youtube.com/watch?v=..."
-                                       onChange={(e) => {
-                                         const newProps = [...(landingConfig.propertyCatalog?.properties || [])];
-                                         newProps[idx].horizontalVideoUrl = e.target.value;
-                                         newProps[idx].mainVideoUrl = e.target.value;
-                                         updateNestedField('propertyCatalog', 'properties', newProps);
-                                       }}
-                                       className="w-full bg-slate-50/50 border border-slate-100 rounded-[28px] px-8 py-5 text-[11px] font-bold text-blue-600 focus:bg-white focus:border-blue-500 outline-none transition-all"
-                                     />
-                                  </div>
-                               </div>
-
-                               {/* Row 4: Photo Gallery */}
-                               <div className="space-y-6">
-                                  <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest pl-4 block border-b border-slate-100 pb-2 italic">Galería de Fotos (Individualizada - Máx 10)</label>
-                                  <div className="grid grid-cols-2 gap-4">
-                                     {[...Array(10)].map((_, pIdx) => (
-                                       <div key={pIdx} className="space-y-1">
-                                         <span className="text-[7px] font-black text-slate-300 uppercase tracking-widest pl-2">Foto {pIdx + 1}</span>
-                                         <input 
-                                           value={property.photos?.[pIdx] || ''}
-                                           placeholder="https://..."
-                                           onChange={(e) => {
-                                             const newProps = [...(landingConfig.propertyCatalog?.properties || [])];
-                                             const newPhotos = [...(newProps[idx].photos || Array(10).fill(''))];
-                                             newPhotos[pIdx] = e.target.value;
-                                             newProps[idx].photos = newPhotos;
-                                             updateNestedField('propertyCatalog', 'properties', newProps);
-                                           }}
-                                           className="w-full bg-white border border-slate-100 rounded-xl px-4 py-3 text-[10px] text-slate-500 outline-none focus:border-blue-500"
-                                         />
-                                       </div>
-                                     ))}
-                                  </div>
-                               </div>
-
-                               {/* Row 5: Reels */}
-                               <div className="space-y-6">
-                                  <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest pl-4 block border-b border-slate-100 pb-2 italic">Viral Micro Content / Reels (Individualizada - Máx 10)</label>
-                                  <div className="grid grid-cols-2 gap-4">
-                                     {[...Array(10)].map((_, rIdx) => (
-                                       <div key={rIdx} className="space-y-1">
-                                         <span className="text-[7px] font-black text-slate-300 uppercase tracking-widest pl-2">Reel {rIdx + 1}</span>
-                                         <input 
-                                           value={property.reels?.[rIdx] || ''}
-                                           placeholder="https://..."
-                                           onChange={(e) => {
-                                             const newProps = [...(landingConfig.propertyCatalog?.properties || [])];
-                                             const newReels = [...(newProps[idx].reels || Array(10).fill(''))];
-                                             newReels[rIdx] = e.target.value;
-                                             newProps[idx].reels = newReels;
-                                             updateNestedField('propertyCatalog', 'properties', newProps);
-                                           }}
-                                           className="w-full bg-white border border-slate-100 rounded-xl px-4 py-3 text-[10px] text-slate-500 outline-none focus:border-blue-500"
-                                         />
-                                       </div>
-                                     ))}
-                                  </div>
-                               </div>
-
-                               {/* Row 6: Producer & Year */}
-                               <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                                  <div className="space-y-2">
-                                     <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest pl-4 italic">Nombre del Productor</label>
-                                     <input 
-                                       value={property.producerName}
-                                       placeholder="ESTUDIO COACH TEAM"
-                                       onChange={(e) => {
-                                         const newProps = [...(landingConfig.propertyCatalog?.properties || [])];
-                                         newProps[idx].producerName = e.target.value;
-                                         updateNestedField('propertyCatalog', 'properties', newProps);
-                                       }}
-                                       className="w-full bg-slate-50/50 border border-slate-100 rounded-[28px] px-8 py-5 text-sm font-black uppercase tracking-widest text-[#0F172A] focus:bg-white focus:border-blue-500 outline-none transition-all"
-                                     />
-                                  </div>
-                                  <div className="space-y-2">
-                                     <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest pl-4 italic">Año de Producción</label>
-                                     <input 
-                                       value={property.year}
-                                       placeholder="2026"
-                                       onChange={(e) => {
-                                         const newProps = [...(landingConfig.propertyCatalog?.properties || [])];
-                                         newProps[idx].year = e.target.value;
-                                         updateNestedField('propertyCatalog', 'properties', newProps);
-                                       }}
-                                       className="w-full bg-slate-50/50 border border-slate-100 rounded-[28px] px-8 py-5 text-sm font-black uppercase tracking-widest text-[#0F172A] focus:bg-white focus:border-blue-500 outline-none transition-all"
-                                     />
-                                  </div>
-                               </div>
-
-                               {/* Row 7: Specs */}
-                               <div className="grid grid-cols-2 lg:grid-cols-4 gap-6 pt-4">
-                                  {[
-                                    { label: 'M²', key: 'area' },
-                                    { label: 'Amb.', key: 'rooms' },
-                                    { label: 'Baños', key: 'bathrooms' },
-                                    { label: 'Extra', key: 'extra' }
-                                  ].map((spec) => (
-                                    <div key={spec.key} className="space-y-2">
-                                      <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest pl-4 italic">{spec.label}</label>
-                                      <input 
-                                        type="text" 
-                                        placeholder="123"
-                                        value={(property.specs as any)?.[spec.key] || ''}
-                                        onChange={(e) => {
-                                           const newProps = [...(landingConfig.propertyCatalog?.properties || [])];
-                                           newProps[idx].specs = { ...newProps[idx].specs, [spec.key]: e.target.value };
-                                           updateNestedField('propertyCatalog', 'properties', newProps);
-                                        }}
-                                        className="w-full bg-slate-50/50 border border-slate-100 rounded-2xl px-6 py-4 text-xs font-black text-[#0F172A] focus:bg-white focus:border-blue-500 outline-none transition-all"
-                                      />
-                                    </div>
-                                  ))}
-                               </div>
-                               
-                               {/* Row 8: Agent Comment (Director's Note) */}
-                               <div className="space-y-2">
-                                  <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest pl-4 italic">Nota del Director (Comentario Agente)</label>
-                                  <textarea 
-                                    value={property.directorComment}
-                                    placeholder="¿Qué destaca de esta propiedad?"
-                                    onChange={(e) => {
-                                      const newProps = [...(landingConfig.propertyCatalog?.properties || [])];
-                                      newProps[idx].directorComment = e.target.value;
-                                      updateNestedField('propertyCatalog', 'properties', newProps);
-                                    }}
-                                    rows={3}
-                                    className="w-full bg-slate-100/50 border border-slate-100 rounded-[28px] px-8 py-6 text-sm font-bold italic text-slate-900 focus:bg-white focus:border-blue-500 outline-none transition-all resize-none"
-                                  />
-                               </div>
-
-                               {/* Row 9: Formulario Único de esta Propiedad */}
-                               <div className="p-6 md:p-8 bg-gradient-to-br from-blue-50/70 via-indigo-50/40 to-slate-50 rounded-[32px] border border-blue-100/80 space-y-6">
-                                 <div className="flex items-center gap-3 border-b border-blue-100 pb-4">
-                                   <div className="w-10 h-10 rounded-2xl bg-blue-600 text-white flex items-center justify-center font-black">
-                                     <MessageSquare size={18} />
-                                   </div>
-                                   <div>
-                                     <h5 className="text-sm font-black text-[#0F172A] uppercase italic tracking-wider">Formulario Único de esta Propiedad</h5>
-                                     <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Personaliza los campos y mensajes del formulario para {property.name || 'esta propiedad'}</p>
-                                   </div>
-                                 </div>
-
-                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                                   <div className="space-y-2">
-                                     <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest pl-2 italic">Título del Formulario</label>
-                                     <input 
-                                       type="text"
-                                       value={property.customFormTitle || ''}
-                                       placeholder="¿Desea conocer más sobre esta propiedad?"
-                                       onChange={(e) => {
-                                         const newProps = [...(landingConfig.propertyCatalog?.properties || [])];
-                                         newProps[idx].customFormTitle = e.target.value;
-                                         updateNestedField('propertyCatalog', 'properties', newProps);
-                                       }}
-                                       className="w-full bg-white border border-slate-200 rounded-2xl px-5 py-3 text-xs font-bold text-[#0F172A] focus:border-blue-500 outline-none transition-all"
-                                     />
-                                   </div>
-
-                                   <div className="space-y-2">
-                                     <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest pl-2 italic">Subtítulo del Formulario</label>
-                                     <input 
-                                       type="text"
-                                       value={property.customFormSubtitle || ''}
-                                       placeholder="Complete el formulario y un asesor senior..."
-                                       onChange={(e) => {
-                                         const newProps = [...(landingConfig.propertyCatalog?.properties || [])];
-                                         newProps[idx].customFormSubtitle = e.target.value;
-                                         updateNestedField('propertyCatalog', 'properties', newProps);
-                                       }}
-                                       className="w-full bg-white border border-slate-200 rounded-2xl px-5 py-3 text-xs font-medium text-slate-700 focus:border-blue-500 outline-none transition-all"
-                                     />
-                                   </div>
-
-                                   <div className="space-y-2">
-                                     <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest pl-2 italic">Texto Botón Enviar</label>
-                                     <input 
-                                       type="text"
-                                       value={property.customFormButtonText || ''}
-                                       placeholder="Solicitar Información Privada"
-                                       onChange={(e) => {
-                                         const newProps = [...(landingConfig.propertyCatalog?.properties || [])];
-                                         newProps[idx].customFormButtonText = e.target.value;
-                                         updateNestedField('propertyCatalog', 'properties', newProps);
-                                       }}
-                                       className="w-full bg-white border border-slate-200 rounded-2xl px-5 py-3 text-xs font-bold text-blue-600 focus:border-blue-500 outline-none transition-all"
-                                     />
-                                   </div>
-                                 </div>
-
-                                 {/* Custom Fields Manager */}
-                                 <div className="space-y-4 pt-4 border-t border-blue-100">
-                                   <div className="flex items-center justify-between">
-                                     <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest italic">Campos Personalizados ({property.customFormFields?.length || 0})</label>
-                                     <button
-                                       type="button"
-                                       onClick={() => {
-                                         const newProps = [...(landingConfig.propertyCatalog?.properties || [])];
-                                         const currentFields: PropertyFormField[] = [...(newProps[idx].customFormFields || [
-                                           { id: 'f_name', label: 'Nombre Completo', type: 'text', placeholder: 'Escriba su nombre...', required: true },
-                                           { id: 'f_email', label: 'Email de Contacto', type: 'email', placeholder: 'email@ejemplo.com', required: true },
-                                           { id: 'f_phone', label: 'WhatsApp / Teléfono', type: 'tel', placeholder: '+54 9...', required: true },
-                                           { id: 'f_msg', label: 'Mensaje (Opcional)', type: 'textarea', placeholder: 'Estoy interesado...', required: false }
-                                         ])];
-                                         const fieldId = 'f_' + Date.now();
-                                         currentFields.push({ id: fieldId, label: 'Nuevo Campo', type: 'text', placeholder: 'Escriba...', required: false });
-                                         newProps[idx].customFormFields = currentFields;
-                                         updateNestedField('propertyCatalog', 'properties', newProps);
-                                         toast.success('Campo añadido');
-                                       }}
-                                       className="px-4 py-2 bg-blue-600 text-white hover:bg-blue-700 rounded-xl text-[9px] font-black uppercase tracking-wider transition-all flex items-center gap-1.5 shadow-md shadow-blue-200 cursor-pointer"
-                                     >
-                                       <Plus size={14} /> Añadir Campo
-                                     </button>
-                                   </div>
-
-                                   {(!property.customFormFields || property.customFormFields.length === 0) ? (
-                                     <div className="p-4 bg-white/60 rounded-2xl border border-dashed border-slate-200 text-center text-xs font-medium text-slate-400 italic">
-                                       Usando campos predeterminados (Nombre, Email, Teléfono, Mensaje). Haz clic en "Añadir Campo" para personalizar los campos de esta propiedad.
-                                     </div>
-                                   ) : (
-                                     <div className="space-y-3">
-                                       {property.customFormFields.map((fld, fIdx) => (
-                                         <div key={fld.id || fIdx} className="p-4 bg-white rounded-2xl border border-slate-200 shadow-sm space-y-3">
-                                           <div className="flex flex-col md:flex-row md:items-end gap-3">
-                                             <div className="w-full md:w-1/3 space-y-1">
-                                               <span className="text-[8px] font-bold text-slate-400 uppercase tracking-widest">Etiqueta</span>
-                                               <input 
-                                                 type="text"
-                                                 value={fld.label}
-                                                 onChange={(e) => {
-                                                   const newProps = [...(landingConfig.propertyCatalog?.properties || [])];
-                                                   const newFields = [...(newProps[idx].customFormFields || [])];
-                                                   newFields[fIdx] = { ...newFields[fIdx], label: e.target.value };
-                                                   newProps[idx].customFormFields = newFields;
-                                                   updateNestedField('propertyCatalog', 'properties', newProps);
-                                                 }}
-                                                 className="w-full bg-slate-50 border border-slate-100 rounded-xl px-3 py-2 text-xs font-bold text-[#0F172A] outline-none"
-                                               />
-                                             </div>
-
-                                             <div className="w-full md:w-1/4 space-y-1">
-                                               <span className="text-[8px] font-bold text-slate-400 uppercase tracking-widest">Tipo</span>
-                                               <select
-                                                 value={fld.type}
-                                                 onChange={(e) => {
-                                                   const newProps = [...(landingConfig.propertyCatalog?.properties || [])];
-                                                   const newFields = [...(newProps[idx].customFormFields || [])];
-                                                   newFields[fIdx] = { ...newFields[fIdx], type: e.target.value as any };
-                                                   newProps[idx].customFormFields = newFields;
-                                                   updateNestedField('propertyCatalog', 'properties', newProps);
-                                                 }}
-                                                 className="w-full bg-slate-50 border border-slate-100 rounded-xl px-3 py-2 text-xs font-bold text-[#0F172A] outline-none"
-                                               >
-                                                 <option value="text">Texto Corto</option>
-                                                 <option value="email">Email</option>
-                                                 <option value="tel">Teléfono / WhatsApp</option>
-                                                 <option value="textarea">Texto Largo / Mensaje</option>
-                                                 <option value="select">Opciones (Desplegable)</option>
-                                                 <option value="opciones">Opciones (Lista de Selección)</option>
-                                               </select>
-                                             </div>
-
-                                             <div className="w-full md:w-1/3 space-y-1">
-                                               <span className="text-[8px] font-bold text-slate-400 uppercase tracking-widest">Placeholder</span>
-                                               <input 
-                                                 type="text"
-                                                 value={fld.placeholder || ''}
-                                                 placeholder="Escriba..."
-                                                 onChange={(e) => {
-                                                   const newProps = [...(landingConfig.propertyCatalog?.properties || [])];
-                                                   const newFields = [...(newProps[idx].customFormFields || [])];
-                                                   newFields[fIdx] = { ...newFields[fIdx], placeholder: e.target.value };
-                                                   newProps[idx].customFormFields = newFields;
-                                                   updateNestedField('propertyCatalog', 'properties', newProps);
-                                                 }}
-                                                 className="w-full bg-slate-50 border border-slate-100 rounded-xl px-3 py-2 text-xs font-medium text-slate-600 outline-none"
-                                               />
-                                             </div>
-
-                                             <div className="flex items-center gap-3 shrink-0 pt-2 md:pt-0">
-                                               <label className="flex items-center gap-1.5 cursor-pointer text-[10px] font-bold text-slate-600">
-                                                 <input 
-                                                   type="checkbox"
-                                                   checked={!!fld.required}
-                                                   onChange={(e) => {
-                                                     const newProps = [...(landingConfig.propertyCatalog?.properties || [])];
-                                                     const newFields = [...(newProps[idx].customFormFields || [])];
-                                                     newFields[fIdx] = { ...newFields[fIdx], required: e.target.checked };
-                                                     newProps[idx].customFormFields = newFields;
-                                                     updateNestedField('propertyCatalog', 'properties', newProps);
-                                                   }}
-                                                   className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                                                 />
-                                                 Req.
-                                               </label>
-
-                                               <button
-                                                 type="button"
-                                                 onClick={() => {
-                                                   const newProps = [...(landingConfig.propertyCatalog?.properties || [])];
-                                                   const newFields = [...(newProps[idx].customFormFields || [])];
-                                                   newFields.splice(fIdx, 1);
-                                                   newProps[idx].customFormFields = newFields;
-                                                   updateNestedField('propertyCatalog', 'properties', newProps);
-                                                   toast.success('Campo eliminado');
-                                                 }}
-                                                 className="p-2 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-xl transition-all cursor-pointer"
-                                               >
-                                                 <Trash2 size={16} />
-                                               </button>
-                                             </div>
-                                           </div>
-
-                                           {(fld.type === 'select' || fld.type === 'opciones') && (
-                                             <div className="space-y-1 pt-1">
-                                               <span className="text-[8px] font-bold text-blue-500 uppercase tracking-widest">Opciones (separadas por coma)</span>
-                                               <input
-                                                 type="text"
-                                                 value={(fld.options || []).join(', ')}
-                                                 placeholder="Ej: Comprar, Visitar, Recibir Tasación"
-                                                 onChange={(e) => {
-                                                   const opts = e.target.value.split(',').map(o => o.trim()).filter(Boolean);
-                                                   const newProps = [...(landingConfig.propertyCatalog?.properties || [])];
-                                                   const newFields = [...(newProps[idx].customFormFields || [])];
-                                                   newFields[fIdx] = { ...newFields[fIdx], options: opts };
-                                                   newProps[idx].customFormFields = newFields;
-                                                   updateNestedField('propertyCatalog', 'properties', newProps);
-                                                 }}
-                                                 className="w-full bg-blue-50/40 border border-blue-100 rounded-xl px-3 py-2 text-xs font-medium text-[#0F172A] outline-none focus:border-blue-400"
-                                               />
-                                             </div>
-                                           )}
-                                         </div>
-                                       ))}
-                                     </div>
-                                   )}
-                                 </div>
-                               </div>
-                            </div>
+                      return (
+                        <button
+                          key={prop.id}
+                          type="button"
+                          onClick={() => toggleFeaturedProperty(prop.id)}
+                          disabled={disabledSelect}
+                          className={`text-left p-5 rounded-[28px] border transition-all flex items-center gap-4 cursor-pointer ${
+                            isSelected
+                              ? 'bg-blue-50/70 border-blue-500 ring-2 ring-blue-500/20 shadow-md'
+                              : disabledSelect
+                              ? 'bg-slate-50 border-slate-100 opacity-50 cursor-not-allowed'
+                              : 'bg-white border-slate-200 hover:border-blue-300 hover:shadow-sm'
+                          }`}
+                        >
+                          <div className="w-16 h-16 rounded-2xl bg-slate-100 overflow-hidden shrink-0 border border-slate-200 flex items-center justify-center text-slate-300">
+                            {prop.thumbnail ? (
+                              <img
+                                src={prop.thumbnail}
+                                alt={prop.name}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <Home size={22} />
+                            )}
                           </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
+
+                          <div className="flex-1 min-w-0">
+                            <h4 className="text-sm font-black text-[#0F172A] uppercase italic tracking-tight truncate">
+                              {prop.name}
+                            </h4>
+                            <p className="text-xs font-semibold text-slate-500 truncate mt-0.5">
+                              {prop.location || 'Sin ubicación'}
+                            </p>
+                            <p className="text-[11px] font-mono text-blue-600 truncate mt-1">
+                              /propiedades/{prop.slug}
+                            </p>
+                          </div>
+
+                          <div
+                            className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                              isSelected
+                                ? 'bg-blue-600 text-white'
+                                : 'bg-slate-100 text-slate-400'
+                            }`}
+                          >
+                            {isSelected ? <Check size={16} /> : <Plus size={16} />}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
 
                 <div className="pt-10 border-t border-slate-100 italic">
                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-4">Configuración del Call to Action (CTA)</label>

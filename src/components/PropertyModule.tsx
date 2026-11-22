@@ -221,6 +221,9 @@ export const PropertyModule: React.FC<PropertyModuleProps> = ({
   // Modal de Historial de Cambios de una propiedad
   const [historyPropertyId, setHistoryPropertyId] = useState<string | null>(null);
 
+  // Selector compacto de todos los informes mensuales de una propiedad
+  const [monthlyOverviewPropertyId, setMonthlyOverviewPropertyId] = useState<string | null>(null);
+
   const exportPortfolioReport = async () => {
     setIsExportingPortfolio(true);
     try {
@@ -867,6 +870,7 @@ export const PropertyModule: React.FC<PropertyModuleProps> = ({
                       const countdown = getExclusivityCountdown(p);
                       const monthlySlots = getExclusivityMonthlySlots(p);
                       const readyCount = monthlySlots.filter((s) => s.ready).length;
+                      const nextPendingSlot = monthlySlots.find((s) => !s.ready);
 
                       return (
                         <tr
@@ -875,9 +879,9 @@ export const PropertyModule: React.FC<PropertyModuleProps> = ({
                           onClick={() => setSelectedPropertyId(p.id)}
                         >
                           {/* 1. Propiedad + Última actualización */}
-                          <td className="px-6 md:px-8 py-5">
+                          <td className="px-6 md:px-8 py-4">
                             <div>
-                              <p className="font-bold text-[#0F172A] text-base md:text-lg tracking-tight">{p.name}</p>
+                              <p className="font-bold text-[#0F172A] text-base tracking-tight">{p.name}</p>
                               <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest mt-0.5">
                                 ult. actualizacion: {p.lastUpdated || 'Sin fecha'}
                               </p>
@@ -885,7 +889,7 @@ export const PropertyModule: React.FC<PropertyModuleProps> = ({
                           </td>
 
                           {/* 2. Exclusividad compacta estilo Prioridades */}
-                          <td className="px-6 py-5 text-center">
+                          <td className="px-6 py-4 text-center">
                             <span
                               title={countdown.tooltip}
                               className={`inline-flex items-center justify-center min-w-[64px] px-2.5 h-7 rounded-lg text-xs tabular-nums select-none ${countdown.colorClass}`}
@@ -894,40 +898,71 @@ export const PropertyModule: React.FC<PropertyModuleProps> = ({
                             </span>
                           </td>
 
-                          {/* 3. Informes Mensuales por cantidad de meses de exclusividad */}
-                          <td className="px-6 py-5" onClick={(e) => e.stopPropagation()}>
-                            <div className="space-y-1.5">
-                              <div className="flex items-center gap-2">
-                                <span className="text-[10px] font-black text-[#0F172A] uppercase tracking-wider">
+                          {/* 3. Informes Mensuales optimizados (barra de progreso + siguiente informe + selector de meses) */}
+                          <td className="px-6 py-4" onClick={(e) => e.stopPropagation()}>
+                            <div className="flex flex-col gap-2 min-w-[210px] max-w-[260px]">
+                              {/* Línea 1: Conteo numérico + barras interactivas por mes */}
+                              <div className="flex items-center gap-2.5">
+                                <span className="text-[11px] font-black text-[#0F172A] tabular-nums whitespace-nowrap shrink-0">
                                   {readyCount}/{monthlySlots.length} {monthlySlots.length === 1 ? 'mes' : 'meses'}
                                 </span>
-                                <span className="text-[10px] font-bold text-slate-400">
-                                  ({p.exclusivityDays} días)
-                                </span>
+                                <div className="flex items-center gap-1 flex-1 min-w-0">
+                                  {monthlySlots.map((slot) => (
+                                    <button
+                                      key={slot.monthNumber}
+                                      type="button"
+                                      onClick={() => openMonthlyReportCreator(p, slot.monthNumber, slot.monthLabel)}
+                                      title={
+                                        slot.ready
+                                          ? `Mes ${slot.monthNumber} (${slot.monthLabel}): Listo — clic para ver/editar`
+                                          : `Mes ${slot.monthNumber} (${slot.monthLabel}): Pendiente — clic para crear`
+                                      }
+                                      className={`h-2 flex-1 min-w-[10px] max-w-[28px] rounded-full transition-all cursor-pointer ${
+                                        slot.ready
+                                          ? 'bg-emerald-500 hover:bg-emerald-600'
+                                          : 'bg-slate-200 hover:bg-blue-400'
+                                      }`}
+                                    />
+                                  ))}
+                                </div>
                               </div>
-                              <div className="flex flex-wrap gap-1.5">
-                                {monthlySlots.map((slot) => (
+
+                              {/* Línea 2: Acción directa al próximo informe + acceso rápido a todos los meses */}
+                              <div className="flex items-center gap-2">
+                                {nextPendingSlot ? (
                                   <button
-                                    key={slot.monthNumber}
                                     type="button"
-                                    onClick={() => openMonthlyReportCreator(p, slot.monthNumber, slot.monthLabel)}
-                                    title={
-                                      slot.ready
-                                        ? `Informe Mes ${slot.monthNumber} (${slot.monthLabel}) listo — Clic para ver/descargar`
-                                        : `Crear informe del Mes ${slot.monthNumber} (${slot.monthLabel})`
+                                    onClick={() =>
+                                      openMonthlyReportCreator(
+                                        p,
+                                        nextPendingSlot.monthNumber,
+                                        nextPendingSlot.monthLabel
+                                      )
                                     }
-                                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer border ${
-                                      slot.ready
-                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
-                                        : 'bg-slate-100 text-[#0F172A] border-slate-200 hover:bg-blue-50 hover:text-blue-700 hover:border-blue-300'
-                                    }`}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0F172A] text-white hover:bg-blue-600 text-[10px] font-bold tracking-wide transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                                    title={`Crear informe del Mes ${nextPendingSlot.monthNumber} (${nextPendingSlot.monthLabel})`}
                                   >
-                                    {slot.ready ? <Check size={11} strokeWidth={3} /> : <Plus size={11} strokeWidth={3} />}
+                                    <Plus size={11} strokeWidth={3} />
                                     <span>
-                                      Mes {slot.monthNumber} · {slot.shortMonth}
+                                      Mes {nextPendingSlot.monthNumber} · {nextPendingSlot.shortMonth}
                                     </span>
                                   </button>
-                                ))}
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 whitespace-nowrap shrink-0">
+                                    <Check size={12} strokeWidth={3} />
+                                    <span>Al día</span>
+                                  </span>
+                                )}
+
+                                <button
+                                  type="button"
+                                  onClick={() => setMonthlyOverviewPropertyId(p.id)}
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold text-slate-600 hover:text-[#0F172A] hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                                  title="Ver todos los meses de exclusividad"
+                                >
+                                  <span>Ver meses</span>
+                                  <ChevronDown size={12} />
+                                </button>
                               </div>
                             </div>
                           </td>
@@ -1603,6 +1638,108 @@ export const PropertyModule: React.FC<PropertyModuleProps> = ({
               </motion.div>
             </div>
           )}
+        </AnimatePresence>
+
+        {/* MODAL: LISTADO COMPACTO DE INFORMES MENSUALES POR PROPIEDAD */}
+        <AnimatePresence>
+          {monthlyOverviewPropertyId && (() => {
+            const targetProp = properties.find((pr) => pr.id === monthlyOverviewPropertyId);
+            if (!targetProp) return null;
+            const slots = getExclusivityMonthlySlots(targetProp);
+            const readyTotal = slots.filter((s) => s.ready).length;
+
+            return (
+              <div
+                className="fixed inset-0 z-[140] flex items-center justify-center p-4 bg-[#0F172A]/65 backdrop-blur-sm"
+                onClick={() => setMonthlyOverviewPropertyId(null)}
+              >
+                <motion.div
+                  initial={{ scale: 0.96, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  exit={{ scale: 0.96, opacity: 0 }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="bg-white rounded-[28px] shadow-2xl w-full max-w-md border border-slate-200 overflow-hidden"
+                >
+                  <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between gap-4">
+                    <div className="min-w-0">
+                      <h3 className="text-base font-black text-[#0F172A] truncate">
+                        {targetProp.name}
+                      </h3>
+                      <p className="text-xs font-semibold text-slate-500 mt-0.5 tabular-nums">
+                        {readyTotal} de {slots.length} informes listos · {targetProp.exclusivityDays} días de exclusividad
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setMonthlyOverviewPropertyId(null)}
+                      className="p-2 bg-slate-100 rounded-full text-[#0F172A] hover:bg-slate-200 cursor-pointer shrink-0"
+                    >
+                      <XIcon size={16} />
+                    </button>
+                  </div>
+
+                  <div className="divide-y divide-slate-100 max-h-[60vh] overflow-y-auto custom-scrollbar">
+                    {slots.map((slot) => (
+                      <div
+                        key={slot.monthNumber}
+                        className="px-6 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 transition-colors"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-black text-[#0F172A] tabular-nums">
+                              Mes {slot.monthNumber}
+                            </span>
+                            <span className="text-slate-300" aria-hidden="true">·</span>
+                            <span className="text-xs font-semibold text-slate-600 capitalize truncate">
+                              {slot.monthLabel}
+                            </span>
+                          </div>
+                          {slot.ready && slot.savedReport ? (
+                            <p className="text-[11px] font-medium text-emerald-700 mt-0.5 tabular-nums">
+                              Listo · {slot.savedReport.leads ?? 0} leads · {slot.savedReport.views ?? 0} vistas
+                            </p>
+                          ) : slot.ready ? (
+                            <p className="text-[11px] font-medium text-emerald-700 mt-0.5">
+                              Listo
+                            </p>
+                          ) : (
+                            <p className="text-[11px] font-medium text-slate-400 mt-0.5">
+                              Pendiente de carga
+                            </p>
+                          )}
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMonthlyOverviewPropertyId(null);
+                            openMonthlyReportCreator(targetProp, slot.monthNumber, slot.monthLabel);
+                          }}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                            slot.ready
+                              ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200'
+                              : 'bg-[#0F172A] text-white hover:bg-blue-600'
+                          }`}
+                        >
+                          {slot.ready ? (
+                            <>
+                              <Edit2 size={12} />
+                              <span>Ver / Editar</span>
+                            </>
+                          ) : (
+                            <>
+                              <Plus size={12} strokeWidth={3} />
+                              <span>Crear Informe</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </motion.div>
+              </div>
+            );
+          })()}
         </AnimatePresence>
 
         {/* MODAL: HISTORIAL DE CAMBIOS DE LA PROPIEDAD */}

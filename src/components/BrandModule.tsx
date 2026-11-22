@@ -167,11 +167,15 @@ export const BrandModule: React.FC<BrandModuleProps> = ({ activeClientId, client
                   onClick={() => setSelectedCategory(cat)}
                   className="group relative h-64 bg-white rounded-[40px] border border-slate-200 shadow-sm hover:shadow-2xl transition-all overflow-hidden cursor-pointer"
                 >
-                  <img 
-                    src={cat.coverImage} 
-                    alt={cat.name}
-                    className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
-                  />
+                  {cat.coverImage?.trim() ? (
+                    <img 
+                      src={cat.coverImage} 
+                      alt={cat.name}
+                      className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
+                    />
+                  ) : (
+                    <div className="w-full h-full bg-gradient-to-br from-slate-800 to-slate-950" />
+                  )}
                   <div className="absolute inset-0 bg-gradient-to-t from-slate-900/80 via-slate-900/20 to-transparent" />
                   
                   <div className="absolute bottom-6 left-8 right-8">
@@ -322,8 +326,8 @@ const AssetCard: React.FC<{ asset: BrandAsset, onClick: () => void, onDeleted?: 
         <div className="w-10 h-10 rounded-2xl shadow-inner border border-slate-100 flex-shrink-0" style={{ backgroundColor: asset.value }} />
       )}
 
-      {asset.type === 'image' && (
-        <img src={asset.value} className="w-16 h-10 rounded-xl object-cover flex-shrink-0" />
+      {asset.type === 'image' && asset.value?.trim() && (
+        <img src={asset.value} className="w-16 h-10 rounded-xl object-cover flex-shrink-0" alt={asset.name} />
       )}
 
       <button 

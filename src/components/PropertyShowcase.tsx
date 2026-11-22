@@ -417,7 +417,99 @@ const PropertyShowcase: React.FC<PropertyShowcaseProps> = ({ property, onClose, 
         </section>
       )}
 
-      {/* 6. Reels & Social Impact */}
+      {/* 6. Entorno y Conectividad (only when configured) */}
+      {(pointsOfInterest.length > 0 || (property.seo?.latitude && property.seo?.longitude) || property.seo?.mapEmbedQuery) && (
+        <section className="py-24 px-6 bg-[#050505] border-t border-white/10">
+          <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
+            <div className="space-y-6">
+              <span className="text-[10px] font-black text-blue-500 uppercase tracking-[0.4em] block italic">
+                Entorno y Conectividad
+              </span>
+              <h3 className="text-3xl md:text-4xl font-black text-white uppercase italic tracking-tighter">
+                Puntos de Interés Cercanos
+              </h3>
+              {pointsOfInterest.length > 0 && (
+                <div className="space-y-3">
+                  {pointsOfInterest.map((poi) => (
+                    <div
+                      key={poi.id}
+                      className="flex items-center justify-between gap-4 p-4 rounded-2xl bg-white/5 border border-white/10"
+                    >
+                      <span className="text-sm font-bold text-white flex items-center gap-2.5">
+                        <MapPin size={15} className="text-blue-500 shrink-0" />
+                        {poi.label}
+                      </span>
+                      <span className="text-xs font-black text-blue-400 uppercase tracking-wider flex items-center gap-1.5 shrink-0">
+                        <Clock size={13} />
+                        {poi.travelTime}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+            {mapQuery && (
+              <div className="aspect-[16/10] rounded-[32px] overflow-hidden border border-white/10 bg-black shadow-2xl">
+                <iframe
+                  title={`Mapa de ${property.name}`}
+                  className="w-full h-full border-0"
+                  loading="lazy"
+                  src={`https://maps.google.com/maps?q=${encodeURIComponent(mapQuery)}&z=14&output=embed`}
+                />
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* 7. Preguntas Frecuentes FAQ (only when configured) */}
+      {faqs.length > 0 && (
+        <section className="py-24 px-6 bg-black border-t border-white/10">
+          <div className="max-w-4xl mx-auto space-y-10">
+            <div className="text-center space-y-3">
+              <span className="text-[10px] font-black text-blue-500 uppercase tracking-[0.4em] block italic">
+                Información Clave
+              </span>
+              <h3 className="text-3xl md:text-4xl font-black text-white uppercase italic tracking-tighter">
+                Preguntas Frecuentes
+              </h3>
+            </div>
+            <div className="space-y-4">
+              {faqs.map((faq) => {
+                const isOpen = openFaqId === faq.id;
+                return (
+                  <div
+                    key={faq.id}
+                    className="rounded-3xl bg-white/5 border border-white/10 overflow-hidden"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setOpenFaqId(isOpen ? null : faq.id)}
+                      className="w-full px-6 py-5 flex items-center justify-between gap-4 text-left cursor-pointer"
+                    >
+                      <span className="text-sm md:text-base font-black text-white flex items-center gap-3">
+                        <HelpCircle size={16} className="text-blue-500 shrink-0" />
+                        {faq.question}
+                      </span>
+                      <ChevronDown
+                        size={18}
+                        className={`text-white/50 shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`}
+                      />
+                    </button>
+                    {isOpen && (
+                      <div className="px-6 pb-6 pt-1 text-sm text-white/75 leading-relaxed border-t border-white/5">
+                        {faq.answer}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* 8. Reels & Social Impact */}
       {reels.length > 0 && (
         <section className="py-32 px-6 bg-black">
           <div className="max-w-7xl mx-auto">
@@ -446,38 +538,7 @@ const PropertyShowcase: React.FC<PropertyShowcaseProps> = ({ property, onClose, 
         </section>
       )}
 
-      {/* 7. Director's Cut & Testimony */}
-      <section className="py-40 px-6 bg-[#050505] overflow-hidden relative">
-        <div className="absolute top-0 right-0 p-32 opacity-[0.02]">
-           <Logo className="w-[500px] h-[500px]" />
-        </div>
-        <div className="max-w-5xl mx-auto space-y-32 relative z-10">
-          <div className="text-left border-l-4 border-blue-600 pl-10">
-            <span className="text-[10px] font-black text-blue-500 uppercase tracking-[0.4em] block mb-6 italic">Director's Note</span>
-            <p className="text-2xl md:text-4xl font-black text-white italic uppercase tracking-tighter leading-tight max-w-3xl">
-              "{property.directorComment}"
-            </p>
-          </div>
-
-          {property.producerTestimony && (
-            <div className="bg-white/5 p-12 md:p-20 rounded-[64px] border border-white/10 relative">
-               <span className="text-[10px] font-black text-blue-500 uppercase tracking-[0.4em] block mb-8 italic text-center">Testimonio Producción</span>
-               <p className="text-xl md:text-2xl text-white/70 font-medium italic text-center leading-relaxed mb-10">
-                 "{property.producerTestimony}"
-               </p>
-               <div className="flex flex-col items-center">
-                  <div className="w-20 h-20 rounded-2xl bg-white/10 mb-4 flex items-center justify-center text-blue-500">
-                     <Star size={32} fill="currentColor" />
-                  </div>
-                  <p className="text-sm font-black text-white uppercase italic tracking-widest">{property.producerName}</p>
-                  <p className="text-[10px] font-bold text-white/40 uppercase tracking-[0.3em] mt-1">Production Lead</p>
-               </div>
-            </div>
-          )}
-        </div>
-      </section>
-
-      {/* 8. Customizable Contact Form Section - Unique per property */}
+      {/* 9. Customizable Contact Form Section - Unique per property */}
       <section id="property-contact-form" className="py-40 px-6 bg-[#0A0A0A] border-t border-white/5">
         <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-20 items-center">
           <div>
@@ -580,97 +641,36 @@ const PropertyShowcase: React.FC<PropertyShowcaseProps> = ({ property, onClose, 
         </div>
       </section>
 
-      {/* 9. Entorno y Conectividad (only when configured) */}
-      {(pointsOfInterest.length > 0 || (property.seo?.latitude && property.seo?.longitude) || property.seo?.mapEmbedQuery) && (
-        <section className="py-24 px-6 bg-[#050505] border-t border-white/10">
-          <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
-            <div className="space-y-6">
-              <span className="text-[10px] font-black text-blue-500 uppercase tracking-[0.4em] block italic">
-                Entorno y Conectividad
-              </span>
-              <h3 className="text-3xl md:text-4xl font-black text-white uppercase italic tracking-tighter">
-                Puntos de Interés Cercanos
-              </h3>
-              {pointsOfInterest.length > 0 && (
-                <div className="space-y-3">
-                  {pointsOfInterest.map((poi) => (
-                    <div
-                      key={poi.id}
-                      className="flex items-center justify-between gap-4 p-4 rounded-2xl bg-white/5 border border-white/10"
-                    >
-                      <span className="text-sm font-bold text-white flex items-center gap-2.5">
-                        <MapPin size={15} className="text-blue-500 shrink-0" />
-                        {poi.label}
-                      </span>
-                      <span className="text-xs font-black text-blue-400 uppercase tracking-wider flex items-center gap-1.5 shrink-0">
-                        <Clock size={13} />
-                        {poi.travelTime}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-            {mapQuery && (
-              <div className="aspect-[16/10] rounded-[32px] overflow-hidden border border-white/10 bg-black shadow-2xl">
-                <iframe
-                  title={`Mapa de ${property.name}`}
-                  className="w-full h-full border-0"
-                  loading="lazy"
-                  src={`https://maps.google.com/maps?q=${encodeURIComponent(mapQuery)}&z=14&output=embed`}
-                />
-              </div>
-            )}
+      {/* 10. Director's Cut & Testimony */}
+      <section className="py-40 px-6 bg-[#050505] overflow-hidden relative">
+        <div className="absolute top-0 right-0 p-32 opacity-[0.02]">
+           <Logo className="w-[500px] h-[500px]" />
+        </div>
+        <div className="max-w-5xl mx-auto space-y-32 relative z-10">
+          <div className="text-left border-l-4 border-blue-600 pl-10">
+            <span className="text-[10px] font-black text-blue-500 uppercase tracking-[0.4em] block mb-6 italic">Director's Note</span>
+            <p className="text-2xl md:text-4xl font-black text-white italic uppercase tracking-tighter leading-tight max-w-3xl">
+              "{property.directorComment}"
+            </p>
           </div>
-        </section>
-      )}
 
-      {/* 10. Preguntas Frecuentes FAQ (only when configured) */}
-      {faqs.length > 0 && (
-        <section className="py-24 px-6 bg-black border-t border-white/10">
-          <div className="max-w-4xl mx-auto space-y-10">
-            <div className="text-center space-y-3">
-              <span className="text-[10px] font-black text-blue-500 uppercase tracking-[0.4em] block italic">
-                Información Clave
-              </span>
-              <h3 className="text-3xl md:text-4xl font-black text-white uppercase italic tracking-tighter">
-                Preguntas Frecuentes
-              </h3>
-            </div>
-            <div className="space-y-4">
-              {faqs.map((faq) => {
-                const isOpen = openFaqId === faq.id;
-                return (
-                  <div
-                    key={faq.id}
-                    className="rounded-3xl bg-white/5 border border-white/10 overflow-hidden"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setOpenFaqId(isOpen ? null : faq.id)}
-                      className="w-full px-6 py-5 flex items-center justify-between gap-4 text-left cursor-pointer"
-                    >
-                      <span className="text-sm md:text-base font-black text-white flex items-center gap-3">
-                        <HelpCircle size={16} className="text-blue-500 shrink-0" />
-                        {faq.question}
-                      </span>
-                      <ChevronDown
-                        size={18}
-                        className={`text-white/50 shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`}
-                      />
-                    </button>
-                    {isOpen && (
-                      <div className="px-6 pb-6 pt-1 text-sm text-white/75 leading-relaxed border-t border-white/5">
-                        {faq.answer}
-                      </div>
-                    )}
+          {property.producerTestimony && (
+            <div className="bg-white/5 p-12 md:p-20 rounded-[64px] border border-white/10 relative">
+               <span className="text-[10px] font-black text-blue-500 uppercase tracking-[0.4em] block mb-8 italic text-center">Testimonio Producción</span>
+               <p className="text-xl md:text-2xl text-white/70 font-medium italic text-center leading-relaxed mb-10">
+                 "{property.producerTestimony}"
+               </p>
+               <div className="flex flex-col items-center">
+                  <div className="w-20 h-20 rounded-2xl bg-white/10 mb-4 flex items-center justify-center text-blue-500">
+                     <Star size={32} fill="currentColor" />
                   </div>
-                );
-              })}
+                  <p className="text-sm font-black text-white uppercase italic tracking-widest">{property.producerName}</p>
+                  <p className="text-[10px] font-bold text-white/40 uppercase tracking-[0.3em] mt-1">Production Lead</p>
+               </div>
             </div>
-          </div>
-        </section>
-      )}
+          )}
+        </div>
+      </section>
 
       {/* 11. Propiedades Similares cuando esta propiedad está Vendida */}
       {isSold && similarProperties.length > 0 && (

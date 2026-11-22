@@ -4425,7 +4425,7 @@ export default function App() {
     );
   };
 
-  if (isAuthChecking || (isAuthenticated && !isDataLoaded)) {
+  if (isAuthenticated && (isAuthChecking || !isDataLoaded)) {
     return (
       <div className="fixed inset-0 z-[200] bg-white flex flex-col items-center justify-center p-6 text-center">
         <motion.div 
@@ -4458,25 +4458,6 @@ export default function App() {
   }
 
   if (isPublicLanding) {
-    if (isFetchingLanding) {
-      return (
-        <div className="fixed inset-0 z-[200] bg-white flex flex-col items-center justify-center p-6 text-center">
-          <motion.div 
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="bg-white p-12 rounded-[48px] shadow-2xl space-y-8 max-w-sm w-full"
-          >
-            <div className="relative w-24 h-24 mx-auto">
-               <div className="absolute inset-0 border-4 border-blue-500/10 rounded-full" />
-               <div className="absolute inset-0 border-4 border-t-blue-600 rounded-full animate-spin" />
-               <div className="absolute inset-0 flex items-center justify-center">
-                  <Logo className="w-12 h-12" />
-               </div>
-            </div>
-          </motion.div>
-        </div>
-      );
-    }
     if (publicPropertyConfig) {
       return (
         <>

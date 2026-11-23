@@ -5104,7 +5104,7 @@ export default function App() {
     );
   }
 
-  if (loading) {
+  if (loading && isAuthenticated) {
     return (
       <div className="h-screen w-full flex items-center justify-center bg-[#F8FAFC]">
         <motion.div 

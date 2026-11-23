@@ -959,8 +959,9 @@ export default function App() {
   }, [allClients, clients, activeClientId, isAdmin, isDirector]);
 
   const isMatchCurrentClient = useCallback((itemClientId?: string | null) => {
-    if (!itemClientId) return false;
-    if (activeClientId && activeClientId !== 'all' && itemClientId === activeClientId) return true;
+    if (!itemClientId || itemClientId === 'all') return true;
+    if (!activeClientId || activeClientId === 'all') return true;
+    if (itemClientId === activeClientId) return true;
     if (selectedClientObj) {
       if (itemClientId === selectedClientObj.id) return true;
       if (selectedClientObj.name && itemClientId.toLowerCase() === selectedClientObj.name.toLowerCase()) return true;
@@ -1736,7 +1737,7 @@ export default function App() {
     return () => { cancelled = true; };
   }, [isAuthenticated, currentUser.id, syncTick]);
 
-  // Quarter-scoped realtime listeners ONLY for active workspace collections (campaigns & tasks)
+  // Realtime listeners for active workspace collections (campaigns, tasks, followers, organic_follows)
   useEffect(() => {
     if (!isAuthenticated || !currentUser.id) return;
 
@@ -1750,9 +1751,21 @@ export default function App() {
       setAllTasks(snap.docs.map(d => ({ id: d.id, ...d.data() }) as Task));
     }, (error) => handleFirestoreError(error, OperationType.GET, 'tasks'));
 
+    const followersQ = query(collection(db, 'followers'));
+    const unsubFollowers = onSnapshot(followersQ, (snap) => {
+      setAllFollowers(snap.docs.map(d => ({ id: d.id, ...d.data() }) as Follower));
+    }, (error) => handleFirestoreError(error, OperationType.GET, 'followers'));
+
+    const organicFollowsQ = query(collection(db, 'organic_follows'));
+    const unsubOrganic = onSnapshot(organicFollowsQ, (snap) => {
+      setAllOrganicFollows(snap.docs.map(d => ({ id: d.id, ...d.data() }) as OrganicFollow));
+    }, (error) => handleFirestoreError(error, OperationType.GET, 'organic_follows'));
+
     return () => {
       unsubCamps();
       unsubTasks();
+      unsubFollowers();
+      unsubOrganic();
     };
   }, [isAuthenticated, currentUser.id, activeQuarter]);
 

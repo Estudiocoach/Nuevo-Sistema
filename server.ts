@@ -3,8 +3,231 @@ import { createServer as createViteServer } from "vite";
 import path from "path";
 import fs from "fs";
 import dotenv from "dotenv";
+import nodemailer from "nodemailer";
 
 dotenv.config();
+
+const DEFAULT_LEAD_RECIPIENT = "administracion@estudiocoach.com";
+
+interface AgencyLeadPayload {
+  fullName: string;
+  businessActivity: string;
+  city: string;
+  instagram: string;
+  whatsapp: string;
+  email: string;
+  sourcePage?: string;
+}
+
+const leadRateLimitMap = new Map<string, number[]>();
+const LEAD_RATE_WINDOW_MS = 10 * 60 * 1000;
+const LEAD_RATE_MAX_REQUESTS = 10;
+
+function isLeadRateLimited(ip: string): boolean {
+  const now = Date.now();
+  const recent = (leadRateLimitMap.get(ip) || []).filter((ts) => now - ts < LEAD_RATE_WINDOW_MS);
+  if (recent.length >= LEAD_RATE_MAX_REQUESTS) {
+    leadRateLimitMap.set(ip, recent);
+    return true;
+  }
+  recent.push(now);
+  leadRateLimitMap.set(ip, recent);
+  if (leadRateLimitMap.size > 1000) {
+    for (const [key, timestamps] of leadRateLimitMap.entries()) {
+      const valid = timestamps.filter((ts) => now - ts < LEAD_RATE_WINDOW_MS);
+      if (valid.length === 0) {
+        leadRateLimitMap.delete(key);
+      } else {
+        leadRateLimitMap.set(key, valid);
+      }
+    }
+  }
+  return false;
+}
+
+function cleanSingleLine(value: unknown, maxLen: number): string {
+  if (typeof value !== "string") return "";
+  return value.replace(/[\r\n\t]+/g, " ").trim().slice(0, maxLen);
+}
+
+function validateAgencyLeadPayload(
+  body: unknown
+): { ok: true; data: AgencyLeadPayload } | { ok: false; error: string } {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return { ok: false, error: "Solicitud inválida." };
+  }
+  const raw = body as Record<string, unknown>;
+  const fullName = cleanSingleLine(raw.fullName, 120);
+  const businessActivity = cleanSingleLine(raw.businessActivity, 160);
+  const city = cleanSingleLine(raw.city, 120);
+  const instagram = cleanSingleLine(raw.instagram, 100);
+  const whatsapp = cleanSingleLine(raw.whatsapp, 40);
+  const email = cleanSingleLine(raw.email, 160);
+  const sourcePage = cleanSingleLine(raw.sourcePage, 120) || "/";
+
+  if (!fullName || !businessActivity || !city || !instagram || !whatsapp || !email) {
+    return {
+      ok: false,
+      error: "Por favor completa todos los campos obligatorios marcados con *.",
+    };
+  }
+
+  const cleanDigits = whatsapp.replace(/[^\d+]/g, "");
+  if (cleanDigits.length < 8) {
+    return {
+      ok: false,
+      error: "Ingresa un número de WhatsApp válido con código de país (mínimo 8 dígitos).",
+    };
+  }
+
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (!emailRegex.test(email)) {
+    return {
+      ok: false,
+      error: "Ingresa un email válido (ej. nombre@tunegocio.com).",
+    };
+  }
+
+  return {
+    ok: true,
+    data: {
+      fullName,
+      businessActivity,
+      city,
+      instagram,
+      whatsapp,
+      email,
+      sourcePage,
+    },
+  };
+}
+
+function buildLeadEmailContent(lead: AgencyLeadPayload) {
+  const submittedAt = new Date().toLocaleString("es-AR", {
+    timeZone: "America/Argentina/Buenos_Aires",
+  });
+  const subject = `Nueva solicitud Estudio Coach — ${lead.city} (${lead.fullName})`;
+  const text = [
+    "Nueva solicitud desde Estudio Coach",
+    "====================================",
+    `Nombre y apellido: ${lead.fullName}`,
+    `¿A qué se dedica tu negocio?: ${lead.businessActivity}`,
+    `Ciudad: ${lead.city}`,
+    `Instagram: ${lead.instagram}`,
+    `WhatsApp: ${lead.whatsapp}`,
+    `Email: ${lead.email}`,
+    `Página de origen: ${lead.sourcePage || "/"}`,
+    `Fecha y hora (AR): ${submittedAt}`,
+  ].join("\n");
+
+  const html = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; color: #111827; border: 1px solid #E5E7EB; border-radius: 12px; overflow: hidden;">
+      <div style="background-color: #111111; color: #FFFFFF; padding: 24px 28px;">
+        <p style="margin: 0 0 6px 0; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #00C853;">
+          NUEVO LEAD · ESTUDIO COACH
+        </p>
+        <h1 style="margin: 0; font-size: 20px; font-weight: 800;">
+          Solicitud de disponibilidad en ${escapeHtml(lead.city)}
+        </h1>
+      </div>
+      <div style="padding: 24px 28px; background-color: #FFFFFF;">
+        <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
+          <tr>
+            <td style="padding: 10px 0; border-bottom: 1px solid #F3F4F6; color: #4B5563; width: 42%;"><strong>Nombre y apellido</strong></td>
+            <td style="padding: 10px 0; border-bottom: 1px solid #F3F4F6; color: #111827;">${escapeHtml(lead.fullName)}</td>
+          </tr>
+          <tr>
+            <td style="padding: 10px 0; border-bottom: 1px solid #F3F4F6; color: #4B5563;"><strong>Negocio</strong></td>
+            <td style="padding: 10px 0; border-bottom: 1px solid #F3F4F6; color: #111827;">${escapeHtml(lead.businessActivity)}</td>
+          </tr>
+          <tr>
+            <td style="padding: 10px 0; border-bottom: 1px solid #F3F4F6; color: #4B5563;"><strong>Ciudad</strong></td>
+            <td style="padding: 10px 0; border-bottom: 1px solid #F3F4F6; color: #111827;">${escapeHtml(lead.city)}</td>
+          </tr>
+          <tr>
+            <td style="padding: 10px 0; border-bottom: 1px solid #F3F4F6; color: #4B5563;"><strong>Instagram</strong></td>
+            <td style="padding: 10px 0; border-bottom: 1px solid #F3F4F6; color: #111827;">${escapeHtml(lead.instagram)}</td>
+          </tr>
+          <tr>
+            <td style="padding: 10px 0; border-bottom: 1px solid #F3F4F6; color: #4B5563;"><strong>WhatsApp</strong></td>
+            <td style="padding: 10px 0; border-bottom: 1px solid #F3F4F6; color: #0056FF; font-weight: 700;">${escapeHtml(lead.whatsapp)}</td>
+          </tr>
+          <tr>
+            <td style="padding: 10px 0; border-bottom: 1px solid #F3F4F6; color: #4B5563;"><strong>Email</strong></td>
+            <td style="padding: 10px 0; border-bottom: 1px solid #F3F4F6; color: #111827;">${escapeHtml(lead.email)}</td>
+          </tr>
+          <tr>
+            <td style="padding: 10px 0; border-bottom: 1px solid #F3F4F6; color: #4B5563;"><strong>Página de origen</strong></td>
+            <td style="padding: 10px 0; border-bottom: 1px solid #F3F4F6; color: #6B7280;">${escapeHtml(lead.sourcePage || "/")}</td>
+          </tr>
+          <tr>
+            <td style="padding: 10px 0; color: #4B5563;"><strong>Fecha y hora</strong></td>
+            <td style="padding: 10px 0; color: #6B7280;">${escapeHtml(submittedAt)}</td>
+          </tr>
+        </table>
+      </div>
+    </div>
+  `;
+
+  return { subject, text, html };
+}
+
+async function sendLeadViaResend(recipient: string, lead: AgencyLeadPayload): Promise<void> {
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  if (!apiKey) throw new Error("Missing RESEND_API_KEY");
+
+  const fromEmail =
+    process.env.RESEND_FROM_EMAIL?.trim() || "Estudio Coach <onboarding@resend.dev>";
+  const { subject, text, html } = buildLeadEmailContent(lead);
+
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      from: fromEmail,
+      to: [recipient],
+      reply_to: lead.email,
+      subject,
+      text,
+      html,
+    }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    throw new Error(`Resend API error (${res.status}): ${errText}`);
+  }
+}
+
+async function sendLeadViaSmtp(recipient: string, lead: AgencyLeadPayload): Promise<void> {
+  const host = process.env.SMTP_HOST?.trim();
+  const user = process.env.SMTP_USER?.trim();
+  const pass = process.env.SMTP_PASS?.trim();
+  if (!host || !user || !pass) throw new Error("Missing SMTP configuration");
+
+  const port = Number(process.env.SMTP_PORT || 587);
+  const from = process.env.SMTP_FROM?.trim() || `Estudio Coach <${user}>`;
+  const { subject, text, html } = buildLeadEmailContent(lead);
+
+  const transporter = nodemailer.createTransport({
+    host,
+    port,
+    secure: port === 465,
+    auth: { user, pass },
+  });
+
+  await transporter.sendMail({
+    from,
+    to: recipient,
+    replyTo: lead.email,
+    subject,
+    text,
+    html,
+  });
+}
 
 interface FirebaseAppletConfig {
   projectId: string;
@@ -192,10 +415,79 @@ async function startServer() {
   const app = express();
   const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
+  app.set("trust proxy", 1);
   app.use(express.json({ limit: "50mb" }));
 
   // Health check
-  app.get("/api/health", (req, res) => res.json({ status: "ok", timestamp: new Date().toISOString() }));
+  app.get("/api/health", (req, res) => {
+    const hasResend = Boolean(process.env.RESEND_API_KEY?.trim());
+    const hasSmtp = Boolean(
+      process.env.SMTP_HOST?.trim() &&
+        process.env.SMTP_USER?.trim() &&
+        process.env.SMTP_PASS?.trim()
+    );
+    res.json({
+      status: "ok",
+      ok: true,
+      emailConfigured: hasResend || hasSmtp,
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  // Agency website lead capture + optional email delivery
+  app.post("/api/leads", async (req, res) => {
+    const clientIp = req.ip || "unknown";
+    if (isLeadRateLimited(clientIp)) {
+      return res.status(429).json({
+        ok: false,
+        error:
+          "Demasiadas solicitudes seguidas. Por favor aguarda unos minutos e intenta nuevamente.",
+      });
+    }
+
+    const validation = validateAgencyLeadPayload(req.body);
+    if (!validation.ok) {
+      return res.status(400).json({ ok: false, error: validation.error });
+    }
+
+    const lead = validation.data;
+    const recipient = (process.env.LEAD_RECIPIENT_EMAIL || DEFAULT_LEAD_RECIPIENT).trim();
+    const hasResend = Boolean(process.env.RESEND_API_KEY?.trim());
+    const hasSmtp = Boolean(
+      process.env.SMTP_HOST?.trim() &&
+        process.env.SMTP_USER?.trim() &&
+        process.env.SMTP_PASS?.trim()
+    );
+
+    if (!hasResend && !hasSmtp) {
+      return res.status(200).json({
+        ok: true,
+        emailSent: false,
+        message: "Solicitud registrada correctamente.",
+      });
+    }
+
+    try {
+      if (hasResend) {
+        await sendLeadViaResend(recipient, lead);
+      } else {
+        await sendLeadViaSmtp(recipient, lead);
+      }
+
+      return res.status(200).json({
+        ok: true,
+        emailSent: true,
+        message: "Solicitud enviada correctamente.",
+      });
+    } catch (err) {
+      console.error("Error al enviar correo de formulario /api/leads:", err);
+      return res.status(502).json({
+        ok: false,
+        error:
+          "No pudimos enviar el correo en este momento. Por favor intenta nuevamente en unos segundos.",
+      });
+    }
+  });
 
   // Google Photos info / cover image extractor
   app.get("/api/google-photos/info", async (req, res) => {

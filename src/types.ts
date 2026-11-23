@@ -477,7 +477,7 @@ export interface CustomRole {
   createdAt: string;
 }
 
-export type AppModule = 'admin' | 'calendar' | 'users' | 'editor' | 'diseno' | 'publicador' | 'cliente' | 'stats' | 'properties' | 'tasks' | 'filmmaker' | 'help' | 'finance' | 'landing' | 'property_landings' | 'brand' | 'community_manager' | 'seguimiento_organico' | 'cercania' | 'anuncios' | 'estadisticas_organico' | 'notifications' | 'pixel_guide' | 'prioridades' | 'chat_cliente' | 'agency-web';
+export type AppModule = 'admin' | 'calendar' | 'users' | 'editor' | 'diseno' | 'publicador' | 'cliente' | 'stats' | 'properties' | 'tasks' | 'filmmaker' | 'help' | 'finance' | 'landing' | 'property_landings' | 'brand' | 'community_manager' | 'seguimiento_organico' | 'cercania' | 'anuncios' | 'estadisticas_organico' | 'notifications' | 'pixel_guide' | 'prioridades' | 'chat_cliente';
 
 export interface ClientChatMessage {
   id: string;

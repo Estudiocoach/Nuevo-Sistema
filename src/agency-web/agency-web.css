@@ -1,0 +1,48 @@
+.agency-web-scope {
+  --font-display: "Archivo", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-electric: #0056FF;
+  --color-electric-hover: #0044CC;
+  --color-asphalt: #121212;
+  --color-surface-light: #F8F9FA;
+  --color-neon-green: #00E676;
+
+  font-family: var(--font-sans);
+  color: #121212;
+  background-color: #ffffff;
+  scroll-behavior: smooth;
+}
+
+.agency-web-scope h1,
+.agency-web-scope h2,
+.agency-web-scope h3,
+.agency-web-scope h4,
+.agency-web-scope h5,
+.agency-web-scope h6 {
+  color: inherit;
+}
+
+.agency-web-scope .font-display {
+  font-family: var(--font-display);
+}
+
+.agency-web-scope .font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agency-web-scope {
+    scroll-behavior: auto;
+  }
+
+  .agency-web-scope *,
+  .agency-web-scope *::before,
+  .agency-web-scope *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

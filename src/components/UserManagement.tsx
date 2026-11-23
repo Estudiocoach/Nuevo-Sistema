@@ -170,7 +170,6 @@ export const UserManagement: React.FC<UserManagementProps> = ({
     { id: 'properties', label: 'Cartera Activa (Propiedades)' },
     { id: 'admin', label: 'Administración' },
     { id: 'finance', label: 'Contable' },
-    { id: 'agency-web', label: 'Web Agencia' },
     { id: 'users', label: 'Equipo y Roles' },
     { id: 'help', label: 'Centro de Ayuda' },
   ];

@@ -44,7 +44,6 @@ export const RoleManagement: React.FC<RoleManagementProps> = ({ roles, onAddRole
     { id: 'properties', label: 'Cartera Activa (Propiedades)', icon: <Home size={14} /> },
     { id: 'admin', label: 'Administración', icon: <Shield size={14} /> },
     { id: 'finance', label: 'Módulo Contable', icon: <DollarSign size={14} /> },
-    { id: 'agency-web', label: 'Web Agencia', icon: <Globe size={14} /> },
     { id: 'users', label: 'Equipo y Roles', icon: <Users size={14} /> },
     { id: 'help', label: 'Centro de Ayuda', icon: <BookOpen size={14} /> }
   ];

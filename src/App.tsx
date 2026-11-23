@@ -580,7 +580,22 @@ export default function App() {
   
   const [currentUser, setCurrentUser] = useState<User>({ id: '', name: 'Cargando...', email: '', role: 'guest' as UserRole, allowedModules: [] });
 
-  const currentUserRole = (currentUser?.role || 'guest').toLowerCase();
+  const normalizeUserRole = useCallback((rawRole?: string | null): UserRole => {
+    const trimmed = (rawRole || 'guest').trim();
+    const lower = trimmed.toLowerCase();
+    if (lower === 'cliente' || lower === 'client') return 'client';
+    if (lower === 'administrador' || lower === 'admin') return 'admin';
+    if (lower === 'director' || lower === 'director creativo') return 'director';
+    if (lower === 'diseñador' || lower === 'disenador' || lower === 'designer') return 'designer';
+    if (lower === 'community manager' || lower === 'cm') return 'cm';
+    if (lower === 'editor') return 'editor';
+    if (lower === 'filmmaker') return 'filmmaker';
+    if (lower === 'asistente') return 'asistente';
+    if (lower === 'administrativo') return 'administrativo';
+    return trimmed as UserRole;
+  }, []);
+
+  const currentUserRole = normalizeUserRole(currentUser?.role);
   const isAdmin = currentUserRole === 'admin';
   const isDirector = currentUserRole === 'director' || isAdmin;
   const isEditor = currentUserRole === 'editor' || isDirector;
@@ -819,23 +834,31 @@ export default function App() {
   
   // --- 1.5 DERIVED (FILTERED) STATE ---
   const belongsToAnyClient = useCallback((clientId: string, clientList: Client[]) => {
-      if (currentUser.role === 'admin' || currentUser.role === 'director') return true;
-      if (currentUser.assignedClientIds?.includes(clientId)) return true;
-      
-      const client = (clientList || []).find(c => c.id === clientId);
+      if (isAdmin || isDirector) return true;
+      if (!clientId) return false;
+      const lowerId = clientId.toLowerCase();
+      const client = (clientList || []).find(
+        c =>
+          c.id === clientId ||
+          (c.name && c.name.toLowerCase() === lowerId) ||
+          (c.fantasyName && c.fantasyName.toLowerCase() === lowerId)
+      );
+      if (currentUser.assignedClientIds?.includes(clientId) || (client && currentUser.assignedClientIds?.includes(client.id))) {
+        return true;
+      }
       if (client?.assignedUsers?.includes(currentUser.id)) return true;
       
       return false;
-  }, [currentUser]);
+  }, [currentUser, isAdmin, isDirector]);
 
   const clients = useMemo(() => {
     return allClients.filter(c => {
-      if (currentUser.role === 'admin' || currentUser.role === 'director') return true;
+      if (isAdmin || isDirector) return true;
       if (currentUser.assignedClientIds?.includes(c.id)) return true;
       if (c.assignedUsers?.includes(currentUser.id)) return true;
       return false;
     });
-  }, [allClients, currentUser]);
+  }, [allClients, currentUser, isAdmin, isDirector]);
 
   const campaigns = useMemo(() => {
     // Deduplicate to avoid multiple campaigns per client/quarter
@@ -920,19 +943,20 @@ export default function App() {
   const [activeClientId, setActiveClientId] = useState<string | null>(() => localStorage.getItem('activeClientId'));
 
   const selectedClientObj = useMemo(() => {
+    const pool = (isAdmin || isDirector) ? allClients : clients;
     if (!activeClientId || activeClientId === 'all') {
-      return clients[0] || allClients[0] || null;
+      return pool[0] || clients[0] || null;
     }
-    return allClients.find(c => 
+    return clients.find(c => 
       c.id === activeClientId || 
       (c.name && c.name.toLowerCase() === activeClientId.toLowerCase()) || 
       (c.fantasyName && c.fantasyName.toLowerCase() === activeClientId.toLowerCase())
-    ) || clients.find(c => 
+    ) || pool.find(c => 
       c.id === activeClientId || 
       (c.name && c.name.toLowerCase() === activeClientId.toLowerCase()) || 
       (c.fantasyName && c.fantasyName.toLowerCase() === activeClientId.toLowerCase())
-    ) || clients[0] || allClients[0] || null;
-  }, [allClients, clients, activeClientId]);
+    ) || pool[0] || null;
+  }, [allClients, clients, activeClientId, isAdmin, isDirector]);
 
   const isMatchCurrentClient = useCallback((itemClientId?: string | null) => {
     if (!itemClientId) return false;
@@ -1150,7 +1174,7 @@ export default function App() {
         setIsDataLoaded(false);
         isMigratingRef.current = false;
         authResolveLockRef.current.clear();
-        invalidateFsCache(['users', 'user_self_']);
+        invalidateFsCache(['users', 'user_self_', 'settings_rolePermissions', 'roles', 'clients', 'properties']);
       }
     });
     return () => unsubscribe();
@@ -1291,21 +1315,27 @@ export default function App() {
     }
   }, []);
 
-  // Ensure activeClientId always points to a specific client (avoid 'all')
+  // Ensure activeClientId always points to an authorized specific client (avoid 'all' or stale client from another user)
   useEffect(() => {
-    if ((activeClientId === 'all' || !activeClientId) && allClients.length > 0) {
-      const firstAllowed = allClients.find(c => {
-        if (currentUser.role === 'admin' || currentUser.role === 'director') return true;
-        if (currentUser.assignedClientIds?.includes(c.id)) return true;
-        if (c.assignedUsers?.includes(currentUser.id)) return true;
-        return false;
-      }) || allClients[0];
-      if (firstAllowed) {
-        setActiveClientId(firstAllowed.id);
-        localStorage.setItem('activeClientId', firstAllowed.id);
-      }
+    if (!currentUser.id || allClients.length === 0) return;
+
+    const allowedPool = (isAdmin || isDirector) ? allClients : clients;
+    const isCurrentValid =
+      !!activeClientId &&
+      activeClientId !== 'all' &&
+      allowedPool.some(
+        c =>
+          c.id === activeClientId ||
+          (c.name && c.name.toLowerCase() === activeClientId.toLowerCase()) ||
+          (c.fantasyName && c.fantasyName.toLowerCase() === activeClientId.toLowerCase())
+      );
+
+    if (!isCurrentValid && allowedPool.length > 0) {
+      const firstAllowed = allowedPool[0];
+      setActiveClientId(firstAllowed.id);
+      localStorage.setItem('activeClientId', firstAllowed.id);
     }
-  }, [activeClientId, allClients, currentUser]);
+  }, [activeClientId, allClients, clients, currentUser.id, isAdmin, isDirector]);
 
   const cleanedOldNotifsRef = useRef(false);
   const cleanedTestCommentsRef = useRef(false);
@@ -1378,16 +1408,17 @@ export default function App() {
   }, [isAuthenticated]);
 
   useEffect(() => {
+    if (!currentUser?.id || !isDataLoaded) return;
     // If current tab is not allowed, switch to first allowed tab
     if (!isModuleAllowed(activeTab)) {
         let firstChoices: AppModule[] = ['admin', 'calendar', 'users', 'editor', 'diseno', 'publicador', 'cliente', 'stats', 'properties'];
-        if (currentUser.role === 'client') {
-           firstChoices = ['cliente', 'landing', 'properties', 'stats', 'calendar', 'prioridades', 'help'];
+        if (currentUserRole === 'client') {
+           firstChoices = ['cliente', 'properties', 'landing', 'stats', 'calendar', 'prioridades', 'help'];
         }
         const allowed = firstChoices.find(m => isModuleAllowed(m));
         if (allowed) setActiveTab(allowed);
     }
-  }, [currentUser, rolePermissions, activeTab]);
+  }, [currentUser, currentUserRole, rolePermissions, allRoles, activeTab, isDataLoaded]);
 
   const PRIMARY_ADMIN_EMAIL = 'administracion@estudiocoach.com';
 
@@ -1632,18 +1663,18 @@ export default function App() {
     const loadReferenceData = async () => {
       try {
         const [allC, rolesList, quartersData, rolePermsData] = await Promise.all([
-          getDocsSmart<Client>(collection(db, 'clients'), 'clients', { ttlMs: FS_TTL_STATIC }),
-          getDocsSmart<CustomRole>(collection(db, 'roles'), 'roles', { ttlMs: FS_TTL_STATIC }),
+          getDocsSmart<Client>(collection(db, 'clients'), 'clients', { ttlMs: FS_TTL_SHORT }),
+          getDocsSmart<CustomRole>(collection(db, 'roles'), 'roles', { ttlMs: FS_TTL_SHORT }),
           getDocSmart<QuarterSettings>(doc(db, 'settings', 'quarters'), 'settings_quarters', { ttlMs: FS_TTL_STATIC }),
-          getDocSmart<Record<UserRole, AppModule[]>>(doc(db, 'settings', 'rolePermissions'), 'settings_rolePermissions', { ttlMs: FS_TTL_STATIC })
+          getDocSmart<Record<string, any>>(doc(db, 'settings', 'rolePermissions'), 'settings_rolePermissions', { ttlMs: FS_TTL_SHORT })
         ]);
 
         if (cancelled) return;
 
         setAllClients(allC);
-        if (allC.length > 0 && !activeClientId) {
+        if (allC.length > 0 && (!activeClientId || activeClientId === 'all')) {
           const firstAllowed = allC.find(c => {
-            if (currentUser.role === 'admin' || currentUser.role === 'director') return true;
+            if (isAdmin || isDirector) return true;
             if (currentUser.assignedClientIds?.includes(c.id)) return true;
             if (c.assignedUsers?.includes(currentUser.id)) return true;
             return false;
@@ -1661,10 +1692,35 @@ export default function App() {
         }
 
         if (rolePermsData) {
-          setRolePermissions({
-            ...DEFAULT_ROLE_PERMISSIONS,
-            ...rolePermsData
+          const cleanPerms: Record<UserRole, AppModule[]> = { ...DEFAULT_ROLE_PERMISSIONS };
+          Object.entries(rolePermsData).forEach(([key, val]) => {
+            if (Array.isArray(val)) {
+              cleanPerms[key as UserRole] = val as AppModule[];
+            }
           });
+
+          // Migrate legacy settings/rolePermissions saved before 'properties' (Cartera Activa) was added to client defaults
+          const schemaVersion = typeof rolePermsData._schemaVersion === 'number' ? rolePermsData._schemaVersion : 1;
+          if (schemaVersion < 2) {
+            const existingClientPerms = Array.isArray(cleanPerms.client) ? cleanPerms.client : DEFAULT_ROLE_PERMISSIONS.client;
+            if (!existingClientPerms.includes('properties')) {
+              const upgradedClientPerms = Array.from(new Set([...existingClientPerms, 'properties'])) as AppModule[];
+              cleanPerms.client = upgradedClientPerms;
+              setDoc(
+                doc(db, 'settings', 'rolePermissions'),
+                { client: upgradedClientPerms, _schemaVersion: 2 },
+                { merge: true }
+              ).then(() => invalidateFsCache('settings_rolePermissions')).catch(() => {});
+            } else {
+              setDoc(
+                doc(db, 'settings', 'rolePermissions'),
+                { _schemaVersion: 2 },
+                { merge: true }
+              ).then(() => invalidateFsCache('settings_rolePermissions')).catch(() => {});
+            }
+          }
+
+          setRolePermissions(cleanPerms);
         }
       } catch (error) {
         handleFirestoreError(error, OperationType.GET, 'core_reference');
@@ -1989,7 +2045,8 @@ export default function App() {
   // --- 3. HELPER FUNCTIONS ---
   const isModuleAllowed = useCallback((module: AppModule) => {
     if (!currentUser?.id) return false;
-    if (currentUser.role === 'admin' || (currentUser.email || '').toLowerCase().trim() === 'administracion@estudiocoach.com') return true;
+    const normalizedRole = normalizeUserRole(currentUser.role);
+    if (normalizedRole === 'admin' || (currentUser.email || '').toLowerCase().trim() === 'administracion@estudiocoach.com') return true;
     
     // 1. Direct custom per-user permissions override role defaults when configured
     if (Array.isArray(currentUser.allowedModules) && currentUser.allowedModules.length > 0) {
@@ -1999,8 +2056,15 @@ export default function App() {
       return currentUser.allowedModules.includes(module);
     }
 
-    // 2. Check custom dynamic roles
-    const customRole = allRoles.find(r => r.id === currentUser.role);
+    // 2. Check custom dynamic roles (excluding built-in role IDs unless explicitly defined)
+    const rawRoleLower = (currentUser.role || '').trim().toLowerCase();
+    const customRole = allRoles.find(
+      r =>
+        r.id === currentUser.role ||
+        r.id.toLowerCase() === normalizedRole.toLowerCase() ||
+        r.id.toLowerCase() === rawRoleLower ||
+        (r.name && r.name.toLowerCase() === rawRoleLower)
+    );
     if (customRole) {
       if (module === 'property_landings') {
         return customRole.permissions.includes('property_landings') || customRole.permissions.includes('landing');
@@ -2008,13 +2072,17 @@ export default function App() {
       return customRole.permissions.includes(module);
     }
 
-    // 3. Fallback to default role permissions
-    const rolePerms = rolePermissions[currentUser.role] || [];
+    // 3. Fallback to rolePermissions (with normalized role key & safe default fallback)
+    const rolePerms =
+      rolePermissions[normalizedRole] ||
+      rolePermissions[currentUser.role] ||
+      DEFAULT_ROLE_PERMISSIONS[normalizedRole] ||
+      [];
     if (module === 'property_landings') {
       return rolePerms.includes('property_landings') || rolePerms.includes('landing');
     }
     return rolePerms.includes(module);
-  }, [currentUser, allRoles, rolePermissions]);
+  }, [currentUser, allRoles, rolePermissions, normalizeUserRole]);
 
   const isFormatVisibleForUser = useCallback((format: ContentFormat) => {
     // Si estamos en módulos específicos, filtramos por formato obligatoriamente (incluso para admins)
@@ -2350,7 +2418,8 @@ export default function App() {
       
       await setDoc(settingsRef, {
         ...currentData,
-        [role]: modules
+        [role]: modules,
+        _schemaVersion: 2
       });
       invalidateFsCache('settings_rolePermissions');
     } catch (error) {
@@ -2500,6 +2569,10 @@ export default function App() {
 
   const handleLogout = async () => {
     try {
+      localStorage.removeItem('activeClientId');
+      localStorage.removeItem('activeTab');
+      invalidateFsCache(['users', 'user_self_', 'settings_rolePermissions', 'roles', 'clients', 'properties']);
+      setActiveClientId(null);
       await signOut(auth);
     } catch (err) {
       console.error(err);
@@ -5129,7 +5202,11 @@ interface NavItemProps {
 const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }) => {
   return (
     <button
-      onClick={onClick}
+      onClick={() => {
+        onClick();
+        setIsSidebarOpen(false);
+        setIsMobileMenuOpen(false);
+      }}
       className={`w-full flex items-center justify-between px-4 py-3 rounded-[20px] transition-all text-left font-black tracking-tight text-xs uppercase italic group ${
         active
           ? "bg-[#0F172A] text-white shadow-lg shadow-slate-900/10"
@@ -5170,11 +5247,12 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                }}
                className="w-full bg-slate-100/50 border border-slate-200/50 rounded-[18px] px-4 py-3 text-[10px] font-black uppercase italic outline-none focus:border-blue-500 transition-all cursor-pointer backdrop-blur-sm"
              >
-                <option value="prioridades">Prioridades</option>
-                <option value="calendar">Calendario</option>
-                <option value="tasks">To do List</option>
-                <option value="properties">Cartera Activa</option>
-                <option value="finance">Módulo Contable</option>
+                {isModuleAllowed('prioridades') && <option value="prioridades">Prioridades</option>}
+                {isModuleAllowed('cliente') && <option value="cliente">Plan de MKT</option>}
+                {isModuleAllowed('calendar') && <option value="calendar">Calendario</option>}
+                {isModuleAllowed('tasks') && <option value="tasks">To do List</option>}
+                {isModuleAllowed('properties') && <option value="properties">Cartera Activa</option>}
+                {isModuleAllowed('finance') && <option value="finance">Módulo Contable</option>}
              </select>
           </div>
       </div>
@@ -5511,6 +5589,7 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
               <div className="flex-1 lg:flex-none">
                 <h2 className="text-lg lg:text-2xl font-black text-[#0F172A] leading-tight flex items-center gap-3 italic uppercase tracking-tighter">
                   {activeTab === 'prioridades' ? 'Prioridades' :
+                   activeTab === 'properties' ? 'Cartera Activa' :
                    activeTab === 'help' ? 'Guía Usuario' :
                    activeTab === 'admin' ? 'Supervisión Maestra' : 
                    activeTab === 'finance' ? 'Gestión Financiera' :
@@ -5521,6 +5600,7 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                 </h2>
                 <p className="text-[10px] lg:text-xs text-slate-400 font-black uppercase tracking-[0.2em] mt-1 italic">
                   {activeTab === 'prioridades' ? 'Prioridades Operativas y Avances Reales' :
+                   activeTab === 'properties' ? 'Gestión de Propiedades y Exclusividades' :
                    activeTab === 'finance' ? 'MRR, Costos de Equipo y Rentabilidad' :
                    activeTab === 'calendar' ? 'Campaña Estratégica • Coach Digital' : 
                    activeTab === 'diseno' ? 'Producción de Identidad Visual' : 
@@ -7132,7 +7212,7 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
               <div className="space-y-10">
                 <PropertyModule 
                   properties={properties.filter(p => isMatchCurrentClient(p.clientId))} 
-                  contacts={allContacts}
+                  contacts={contacts.filter(c => isMatchCurrentClient(c.clientId))}
                   onUpdateProperty={(updated) => handlePropertyUpdateWithLogging(updated, properties)}
                   onViewContact={(id) => {
                     const contact = allContacts.find(c => c.id === id);

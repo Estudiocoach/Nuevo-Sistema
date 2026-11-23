@@ -79,9 +79,15 @@ export const UserManagement: React.FC<UserManagementProps> = ({
   const resolveValidRoleId = (rawRole?: string): UserRole => {
     const cleaned = (rawRole || 'editor').trim();
     if (!cleaned) return 'editor';
-    const staticMatch = staticRoles.find(r => r.id.toLowerCase() === cleaned.toLowerCase());
+    const lower = cleaned.toLowerCase();
+    if (lower === 'cliente' || lower === 'client') return 'client';
+    if (lower === 'administrador' || lower === 'admin') return 'admin';
+    if (lower === 'diseñador' || lower === 'disenador' || lower === 'designer') return 'designer';
+    if (lower === 'director creativo' || lower === 'director') return 'director';
+    if (lower === 'community manager' || lower === 'cm') return 'cm';
+    const staticMatch = staticRoles.find(r => r.id.toLowerCase() === lower);
     if (staticMatch) return staticMatch.id;
-    const customMatch = customRoles.find(r => r.id.toLowerCase() === cleaned.toLowerCase());
+    const customMatch = customRoles.find(r => r.id.toLowerCase() === lower || r.name.toLowerCase() === lower);
     if (customMatch) return customMatch.id as UserRole;
     return cleaned as UserRole;
   };
@@ -565,7 +571,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
             Todos ({users.length})
           </button>
           {roles.map(role => {
-            const count = users.filter(u => u.role === role.id).length;
+            const count = users.filter(u => resolveValidRoleId(u.role) === role.id).length;
             return (
               <button 
                 key={role.id}
@@ -593,11 +599,12 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#F1F5F9]">
-                {users.filter(u => roleFilter === 'all' || u.role === roleFilter).map(user => {
-                  const roleInfo = roles.find(r => r.id === user.role) || roles[1];
+                {users.filter(u => roleFilter === 'all' || resolveValidRoleId(u.role) === roleFilter).map(user => {
+                  const normalizedRole = resolveValidRoleId(user.role);
+                  const roleInfo = roles.find(r => r.id === normalizedRole) || roles[1];
                   const rawModules = (user.allowedModules && user.allowedModules.length > 0)
                     ? user.allowedModules
-                    : (rolePermissions[user.role]?.length ? rolePermissions[user.role] : customRoles.find(cr => cr.id === user.role)?.permissions || []);
+                    : (rolePermissions[normalizedRole]?.length ? rolePermissions[normalizedRole] : customRoles.find(cr => cr.id === normalizedRole)?.permissions || []);
                   const userModules = rawModules.filter(m => availableModules.some(am => am.id === m));
                   return (
                     <tr key={user.id} className="hover:bg-slate-50/50 transition-colors group">
@@ -661,8 +668,8 @@ export const UserManagement: React.FC<UserManagementProps> = ({
 
         {/* Mobile Member Cards */}
         <div className="md:hidden space-y-6">
-          {users.filter(u => roleFilter === 'all' || u.role === roleFilter).map(user => {
-            const roleInfo = roles.find(r => r.id === user.role) || roles[1];
+          {users.filter(u => roleFilter === 'all' || resolveValidRoleId(u.role) === roleFilter).map(user => {
+            const roleInfo = roles.find(r => r.id === resolveValidRoleId(user.role)) || roles[1];
             return (
               <div key={user.id} className="bg-white p-8 rounded-[40px] border border-slate-100 shadow-xl shadow-slate-100/50">
                 <div className="flex items-center justify-between mb-6">

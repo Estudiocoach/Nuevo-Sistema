@@ -887,12 +887,14 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
         )}
       </section>
 
-      {/* PLANIFICACIÓN DE CONTENIDO (Debajo de la lista de Prioridades, al último) */}
+      {/* ENTREGAS PROGRAMADAS (Debajo de la lista de Prioridades, al último) */}
       <ContentPlanningModule
         clientId={activeClientId || 'all'}
         campaigns={planningCampaigns}
         isAdmin={effectiveIsAdmin}
         clients={clients}
+        users={users}
+        onNavigateToContent={onNavigateToContent}
       />
 
       {/* MODAL: A REVISAR (Solicitar comentario en la tarjeta) */}

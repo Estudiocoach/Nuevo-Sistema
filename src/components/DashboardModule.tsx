@@ -137,19 +137,20 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
   }, [currentUser]);
 
   const twoWeeksSprintDays = useMemo(() => {
-    const startOfWeek = (d: Date) => {
-      const date = new Date(d);
-      const day = date.getDay();
-      const diff = date.getDate() - day + (day === 0 ? -6 : 1); // Monday
-      return new Date(date.setDate(diff));
+    const startOfSprintWeek = (d: Date) => {
+      const date = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+      const day = date.getDay(); // 0=Dom .. 5=Vie .. 6=Sáb
+      const daysSinceFriday = (day - 5 + 7) % 7;
+      date.setDate(date.getDate() - daysSinceFriday);
+      return date;
     };
 
-    const mondayThisWeek = startOfWeek(new Date());
+    const fridayThisSprint = startOfSprintWeek(new Date());
     const days: { date: Date; label: string; dateStr: string; isToday: boolean; isNextWeek: boolean }[] = [];
     
     for (let i = 0; i < 14; i++) {
-      const d = new Date(mondayThisWeek);
-      d.setDate(mondayThisWeek.getDate() + i);
+      const d = new Date(fridayThisSprint);
+      d.setDate(fridayThisSprint.getDate() + i);
       
       const year = d.getFullYear();
       const month = String(d.getMonth() + 1).padStart(2, '0');
@@ -454,18 +455,19 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
   }, []);
 
   const activeSprintCalendarDays = useMemo(() => {
-    // Determine the start date of the sprint, or default to the Monday of this week
+    // Determine the start date of the sprint, defaulting to the Friday of the current sprint
     let startDateObj = new Date();
     if (activeSectionSprint?.startDate) {
-      const raw = activeSectionSprint.startDate;
-      if (raw.includes('/')) {
+      const raw = activeSectionSprint.startDate.trim();
+      const isoMatch = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (isoMatch) {
+        startDateObj = new Date(Number(isoMatch[1]), Number(isoMatch[2]) - 1, Number(isoMatch[3]));
+      } else if (raw.includes('/')) {
         const p = raw.split('/');
         if (p.length === 3) {
-          startDateObj = new Date(`${p[2]}-${p[1]}-${p[0]}`);
-          if (isNaN(startDateObj.getTime())) {
-            // fallback format check
-            const parsed = new Date(raw);
-            if (!isNaN(parsed.getTime())) startDateObj = parsed;
+          const parsedLocal = new Date(Number(p[2]), Number(p[1]) - 1, Number(p[0]));
+          if (!isNaN(parsedLocal.getTime())) {
+            startDateObj = parsedLocal;
           }
         }
       } else {
@@ -476,19 +478,20 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
       }
     }
     
-    const startOfWeek = (d: Date) => {
-      const date = new Date(d);
-      const day = date.getDay();
-      const diff = date.getDate() - day + (day === 0 ? -6 : 1); // Monday
-      return new Date(date.setDate(diff));
+    const startOfSprintWeek = (d: Date) => {
+      const date = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+      const day = date.getDay(); // 0=Dom .. 5=Vie .. 6=Sáb
+      const daysSinceFriday = (day - 5 + 7) % 7;
+      date.setDate(date.getDate() - daysSinceFriday);
+      return date;
     };
 
-    const mondayStart = startOfWeek(startDateObj);
+    const fridayStart = startOfSprintWeek(startDateObj);
     const days: { date: Date; label: string; dateStr: string; isToday: boolean; isNextWeek: boolean }[] = [];
     
     for (let i = 0; i < 14; i++) {
-      const d = new Date(mondayStart);
-      d.setDate(mondayStart.getDate() + i);
+      const d = new Date(fridayStart);
+      d.setDate(fridayStart.getDate() + i);
       
       const year = d.getFullYear();
       const month = String(d.getMonth() + 1).padStart(2, '0');

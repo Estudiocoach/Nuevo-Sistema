@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { Campaign, CalendarContent, User } from '../types';
 import { getStatusColor } from '../lib/statusStyles';
-import { Calendar, ChevronLeft, ChevronRight, X, ExternalLink, CheckCircle2, Clock, Layers } from 'lucide-react';
+import { Calendar, X, ExternalLink, ChevronDown, ChevronUp } from 'lucide-react';
 import { toast } from 'sonner';
 
 interface Props {
@@ -11,6 +11,9 @@ interface Props {
   clients?: any[];
   users?: User[];
   onNavigateToContent?: (contentId: string) => void;
+  quarterMonths: { name: string; index: number }[];
+  selectedMonthIndex: number | 'all';
+  onSelectMonth: (m: number | 'all') => void;
 }
 
 const parseStrictDate = (dateString?: string): Date | null => {
@@ -54,34 +57,60 @@ const formatDateKey = (date: Date): string => {
   return `${y}-${m}-${d}`;
 };
 
+const getSprintForDay = (dayNum: number, isCurrentMonth: boolean) => {
+  if (!isCurrentMonth) {
+    return {
+      id: 'other',
+      name: 'Fuera de mes',
+      bgClass: 'bg-slate-50/40 border-slate-200 opacity-40 text-slate-400',
+      badgeClass: 'bg-slate-300 text-slate-700',
+      sprintLabel: ''
+    };
+  }
+  if (dayNum <= 14) {
+    return {
+      id: 's1',
+      name: 'Sprint 1',
+      bgClass: 'bg-amber-50/90 border-amber-500 text-amber-950 font-semibold shadow-xs',
+      badgeClass: 'bg-amber-600 text-white',
+      sprintLabel: 'S1'
+    };
+  }
+  if (dayNum <= 28) {
+    return {
+      id: 's2',
+      name: 'Sprint 2',
+      bgClass: 'bg-purple-50/90 border-purple-500 text-purple-950 font-semibold shadow-xs',
+      badgeClass: 'bg-purple-600 text-white',
+      sprintLabel: 'S2'
+    };
+  }
+  return {
+    id: 's3',
+    name: 'Sprint 3',
+    bgClass: 'bg-teal-50/90 border-teal-500 text-teal-950 font-semibold shadow-xs',
+      badgeClass: 'bg-teal-600 text-white',
+      sprintLabel: 'S3'
+    };
+};
+
 export const ContentPlanningModule: React.FC<Props> = ({
   clientId,
   campaigns,
   isAdmin = false,
   clients = [],
   users = [],
-  onNavigateToContent
+  onNavigateToContent,
+  quarterMonths,
+  selectedMonthIndex,
+  onSelectMonth
 }) => {
-  const [currentDate, setCurrentDate] = useState(() => new Date());
+  const currentYear = new Date().getFullYear();
+  const activeMonth = selectedMonthIndex === 'all' ? quarterMonths[0].index : selectedMonthIndex;
   const [selectedDayModal, setSelectedDayModal] = useState<{ dateStr: string; contents: { content: CalendarContent; campaignId: string; clientName: string }[] } | null>(null);
+  const [isOpen, setIsOpen] = useState(false); // Comprimido por defecto
 
-  const monthNames = [
-    'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
-    'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
-  ];
-
-  const year = currentDate.getFullYear();
-  const month = currentDate.getMonth();
-
-  const handlePrevMonth = () => {
-    setCurrentDate(new Date(year, month - 1, 1));
-  };
-
-  const handleNextMonth = () => {
-    setCurrentDate(new Date(year, month + 1, 1));
-  };
-
-  // Gather all contents with their delivery/scheduled dates
+  // Gather all deliveries by date
   const deliveriesByDate = useMemo(() => {
     const map = new Map<string, { content: CalendarContent; campaignId: string; clientName: string }[]>();
 
@@ -92,7 +121,6 @@ export const ContentPlanningModule: React.FC<Props> = ({
       (camp.sprints || []).forEach(sprint => {
         (sprint.weeks || []).forEach(week => {
           (week.contents || []).forEach(content => {
-            // Check deliveryDate, sampleDate, publishDate
             const dateStr = content.deliveryDate || content.sampleDate || content.publishDate;
             const parsed = parseStrictDate(dateStr);
             if (parsed) {
@@ -114,160 +142,161 @@ export const ContentPlanningModule: React.FC<Props> = ({
     return map;
   }, [campaigns, clients]);
 
-  // Generate days for monthly grid
-  const calendarDays = useMemo(() => {
-    const firstDayOfMonth = new Date(year, month, 1);
-    const lastDayOfMonth = new Date(year, month + 1, 0);
+  // Generate single calendar weeks for the active month (Sunday to Saturday)
+  const calendarWeeks = useMemo(() => {
+    const firstDayOfMonth = new Date(currentYear, activeMonth, 1);
+    const lastDayOfMonth = new Date(currentYear, activeMonth + 1, 0);
 
-    let startDayOfWeek = firstDayOfMonth.getDay() - 1; // 0 = Monday
-    if (startDayOfWeek === -1) startDayOfWeek = 6; // Sunday -> 6
+    let startOffset = firstDayOfMonth.getDay(); // 0 = Sunday, 1 = Monday, ..., 6 = Saturday
 
-    const days: { date: Date; isCurrentMonth: boolean; dateStr: string }[] = [];
-
-    // Previous month padding days
-    const prevMonthLastDay = new Date(year, month, 0).getDate();
-    for (let i = startDayOfWeek - 1; i >= 0; i--) {
-      const d = new Date(year, month - 1, prevMonthLastDay - i);
-      days.push({ date: d, isCurrentMonth: false, dateStr: formatDateKey(d) });
+    const days = [];
+    const prevMonthLastDay = new Date(currentYear, activeMonth, 0).getDate();
+    for (let i = startOffset - 1; i >= 0; i--) {
+      const date = new Date(currentYear, activeMonth - 1, prevMonthLastDay - i);
+      days.push({ date, dateStr: formatDateKey(date), dayNum: date.getDate(), isCurrentMonth: false });
     }
 
-    // Current month days
     for (let i = 1; i <= lastDayOfMonth.getDate(); i++) {
-      const d = new Date(year, month, i);
-      days.push({ date: d, isCurrentMonth: true, dateStr: formatDateKey(d) });
+      const date = new Date(currentYear, activeMonth, i);
+      days.push({ date, dateStr: formatDateKey(date), dayNum: i, isCurrentMonth: true });
     }
 
-    // Next month padding days to complete grid (up to 35 or 42 cells)
-    const totalCells = days.length <= 35 ? 35 : 42;
-    const remaining = totalCells - days.length;
-    for (let i = 1; i <= remaining; i++) {
-      const d = new Date(year, month + 1, i);
-      days.push({ date: d, isCurrentMonth: false, dateStr: formatDateKey(d) });
+    const remainder = days.length % 7;
+    if (remainder > 0) {
+      const needed = 7 - remainder;
+      for (let i = 1; i <= needed; i++) {
+        const date = new Date(currentYear, activeMonth + 1, i);
+        days.push({ date, dateStr: formatDateKey(date), dayNum: i, isCurrentMonth: false });
+      }
     }
 
-    return days;
-  }, [year, month]);
+    const weeks = [];
+    for (let i = 0; i < days.length; i += 7) {
+      weeks.push(days.slice(i, i + 7));
+    }
+
+    return weeks;
+  }, [currentYear, activeMonth]);
 
   const todayStr = formatDateKey(new Date());
+  const activeMonthName = quarterMonths.find(q => q.index === activeMonth)?.name || 'Mes';
 
   return (
-    <div className="bg-white rounded-[32px] md:rounded-[40px] border-2 border-slate-100 p-5 md:p-7 shadow-sm space-y-6">
-      {/* Header & Month Navigation */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-5">
-        <div>
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-black uppercase tracking-wider mb-2">
-            <Calendar size={12} />
-            Calendario Mensual
-          </div>
-          <h3 className="text-xl md:text-2xl font-black text-[#0F172A] uppercase tracking-tight italic">
-            Entregas Programadas
-          </h3>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Haz clic en cualquier fecha del mes para ver el detalle de contenidos a entregar.
-          </p>
-        </div>
-
+    <div className="bg-white rounded-[32px] md:rounded-[40px] border-2 border-slate-100 overflow-hidden shadow-sm transition-all">
+      {/* Accordion Header Bar */}
+      <button
+        type="button"
+        onClick={() => setIsOpen(!isOpen)}
+        className="w-full px-5 py-4 md:px-7 md:py-5 flex items-center justify-between bg-slate-50 hover:bg-slate-100 transition-colors cursor-pointer"
+      >
         <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-2xl px-4 py-2">
-            <span className="text-sm font-black text-[#0F172A] uppercase italic tracking-wider min-w-[140px] text-center">
-              {monthNames[month]} {year}
-            </span>
-            <div className="flex items-center gap-1 border-l border-slate-200 pl-2">
-              <button
-                type="button"
-                onClick={handlePrevMonth}
-                className="p-1.5 hover:bg-slate-200 rounded-xl text-slate-700 transition-colors cursor-pointer"
-                title="Mes anterior"
-              >
-                <ChevronLeft size={16} />
-              </button>
-              <button
-                type="button"
-                onClick={() => setCurrentDate(new Date())}
-                className="px-2 py-1 bg-white border border-slate-200 hover:bg-slate-100 rounded-xl text-[10px] font-black uppercase tracking-wider text-slate-700 cursor-pointer"
-              >
-                Hoy
-              </button>
-              <button
-                type="button"
-                onClick={handleNextMonth}
-                className="p-1.5 hover:bg-slate-200 rounded-xl text-slate-700 transition-colors cursor-pointer"
-                title="Mes siguiente"
-              >
-                <ChevronRight size={16} />
-              </button>
+          <div className="w-9 h-9 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center shrink-0">
+            <Calendar size={18} />
+          </div>
+          <div className="text-left">
+            <h3 className="text-sm md:text-base font-black text-[#0F172A] uppercase tracking-tight italic">
+              Calendario de Entregas Programadas ({activeMonthName})
+            </h3>
+            <p className="text-[11px] text-slate-500 font-medium">
+              Haz clic para {isOpen ? 'ocultar' : 'desplegar'} el calendario de Sprints (Domingo a Sábado)
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 text-slate-600 font-bold text-xs uppercase tracking-wider">
+          <span>{isOpen ? 'Comprimir' : 'Expandir'}</span>
+          {isOpen ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+        </div>
+      </button>
+
+      {/* Accordion Body */}
+      {isOpen && (
+        <div className="p-5 md:p-7 space-y-4 border-t border-slate-100 animate-in fade-in duration-200">
+          {/* Unified Calendar Table / Grid (Sunday to Saturday) */}
+          <div className="space-y-3">
+            {/* Weekday headers */}
+            <div className="grid grid-cols-7 gap-2 text-center">
+              {['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'].map(d => (
+                <div key={d} className="text-[10px] font-black text-slate-400 uppercase tracking-widest py-1">
+                  {d}
+                </div>
+              ))}
+            </div>
+
+            {/* Calendar Weeks Grid */}
+            <div className="space-y-2">
+              {calendarWeeks.map((week, wIdx) => (
+                <div key={`week-${wIdx}`} className="grid grid-cols-7 gap-2">
+                  {week.map(({ date, dateStr, dayNum, isCurrentMonth }) => {
+                    const sprint = getSprintForDay(dayNum, isCurrentMonth);
+                    const dayDeliveries = deliveriesByDate.get(dateStr) || [];
+                    const isToday = dateStr === todayStr;
+                    const hasDeliveries = dayDeliveries.length > 0;
+
+                    return (
+                      <div
+                        key={dateStr}
+                        onClick={() => {
+                          if (hasDeliveries && isCurrentMonth) {
+                            setSelectedDayModal({ dateStr, contents: dayDeliveries });
+                          }
+                        }}
+                        className={`min-h-[80px] sm:min-h-[110px] md:min-h-[130px] p-1.5 sm:p-2.5 rounded-xl sm:rounded-2xl border-2 transition-all flex flex-col justify-between ${sprint.bgClass} ${
+                          hasDeliveries && isCurrentMonth ? 'cursor-pointer hover:shadow-md hover:brightness-95' : 'cursor-default'
+                        } ${isToday ? 'ring-4 ring-blue-600/30' : ''}`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-1.5">
+                            <span className={`text-xs font-black ${isToday ? 'bg-blue-600 text-white w-6 h-6 rounded-full flex items-center justify-center' : ''}`}>
+                              {dayNum}
+                            </span>
+                            {isCurrentMonth && sprint.sprintLabel && (
+                              <span className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider ${sprint.badgeClass}`}>
+                                {sprint.sprintLabel}
+                              </span>
+                            )}
+                          </div>
+                          {hasDeliveries && isCurrentMonth && (
+                            <span className="px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-slate-900 text-white">
+                              {dayDeliveries.length}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="my-1.5 space-y-1 overflow-hidden">
+                          {dayDeliveries.slice(0, 2).map((item, idx) => (
+                            <div
+                              key={`${item.content.id}-${idx}`}
+                              className="text-[10px] font-bold text-slate-900 bg-white border border-slate-300 px-1.5 py-1 rounded-lg truncate shadow-xs"
+                              title={item.content.title}
+                            >
+                              <span className="text-blue-600 font-black">[{item.content.format || 'Video'}]</span> {item.content.title || 'Sin Título'}
+                            </div>
+                          ))}
+                          {dayDeliveries.length > 2 && (
+                            <div className="text-[9px] font-black text-slate-700 uppercase tracking-wider">
+                              +{dayDeliveries.length - 2} más...
+                            </div>
+                          )}
+                        </div>
+
+                        {hasDeliveries && isCurrentMonth ? (
+                          <div className="text-[9px] font-black text-emerald-800 uppercase tracking-widest text-right">
+                            Ver →
+                          </div>
+                        ) : (
+                          <div className="text-[9px] text-slate-500 uppercase tracking-widest text-right">
+                            {isCurrentMonth ? '—' : ''}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
             </div>
           </div>
         </div>
-      </div>
-
-      {/* Weekday Headers */}
-      <div className="grid grid-cols-7 gap-2 text-center">
-        {['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map(day => (
-          <div key={day} className="text-[10px] font-black text-slate-400 uppercase tracking-widest py-1">
-            {day}
-          </div>
-        ))}
-      </div>
-
-      {/* Calendar Month Grid */}
-      <div className="grid grid-cols-7 gap-2">
-        {calendarDays.map(({ date, isCurrentMonth, dateStr }, index) => {
-          const dayDeliveries = deliveriesByDate.get(dateStr) || [];
-          const isToday = dateStr === todayStr;
-          const hasDeliveries = dayDeliveries.length > 0;
-
-          return (
-            <div
-              key={`${dateStr}-${index}`}
-              onClick={() => {
-                if (hasDeliveries) {
-                  setSelectedDayModal({ dateStr, contents: dayDeliveries });
-                }
-              }}
-              className={`min-h-[100px] md:min-h-[120px] p-2 rounded-2xl border transition-all flex flex-col justify-between ${
-                isCurrentMonth ? 'bg-white border-slate-200' : 'bg-slate-50/50 border-slate-100 opacity-50'
-              } ${isToday ? 'ring-2 ring-blue-500 border-blue-500' : ''} ${
-                hasDeliveries ? 'cursor-pointer hover:border-blue-400 hover:shadow-md hover:bg-blue-50/20' : 'cursor-default'
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <span className={`text-xs font-black ${isToday ? 'bg-blue-600 text-white w-6 h-6 rounded-full flex items-center justify-center' : isCurrentMonth ? 'text-slate-800' : 'text-slate-400'}`}>
-                  {date.getDate()}
-                </span>
-                {hasDeliveries && (
-                  <span className="px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-700 text-[9px] font-black uppercase tracking-wider">
-                    {dayDeliveries.length}
-                  </span>
-                )}
-              </div>
-
-              <div className="flex-1 my-1.5 space-y-1 overflow-hidden">
-                {dayDeliveries.slice(0, 2).map((item, idx) => (
-                  <div
-                    key={`${item.content.id}-${idx}`}
-                    className="text-[10px] font-bold text-slate-800 bg-slate-100/80 hover:bg-blue-100 hover:text-blue-900 px-1.5 py-1 rounded-lg truncate transition-colors"
-                    title={item.content.title}
-                  >
-                    <span className="text-blue-600 font-black">[{item.content.format || 'Video'}]</span> {item.content.title || 'Sin Título'}
-                  </div>
-                ))}
-                {dayDeliveries.length > 2 && (
-                  <div className="text-[9px] font-black text-blue-600 uppercase tracking-wider pl-1">
-                    +{dayDeliveries.length - 2} más...
-                  </div>
-                )}
-              </div>
-
-              {hasDeliveries && (
-                <div className="text-[9px] font-black text-emerald-600 uppercase tracking-widest text-right">
-                  Ver entregas →
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
+      )}
 
       {/* Day Detail Modal */}
       {selectedDayModal && (
@@ -283,7 +312,7 @@ export const ContentPlanningModule: React.FC<Props> = ({
               <div>
                 <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-black uppercase tracking-wider mb-1.5">
                   <Calendar size={12} />
-                  Detalle de Entregas Programadas
+                  Detalle de Entregas
                 </div>
                 <h3 className="text-xl font-black text-[#0F172A] italic uppercase tracking-tight">
                   Fecha: {selectedDayModal.dateStr}

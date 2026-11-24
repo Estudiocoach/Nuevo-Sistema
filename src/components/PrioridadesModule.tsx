@@ -37,6 +37,16 @@ interface PrioridadesModuleProps {
   onNavigateToContent?: (contentId: string) => void;
 }
 
+const getQuarterMonths = (quarter: string) => {
+  switch (quarter) {
+    case 'Q1': return [{ name: 'Enero', index: 0 }, { name: 'Febrero', index: 1 }, { name: 'Marzo', index: 2 }];
+    case 'Q2': return [{ name: 'Abril', index: 3 }, { name: 'Mayo', index: 4 }, { name: 'Junio', index: 5 }];
+    case 'Q3': return [{ name: 'Julio', index: 6 }, { name: 'Agosto', index: 7 }, { name: 'Septiembre', index: 8 }];
+    case 'Q4': return [{ name: 'Octubre', index: 9 }, { name: 'Noviembre', index: 10 }, { name: 'Diciembre', index: 11 }];
+    default: return [{ name: 'Enero', index: 0 }, { name: 'Febrero', index: 1 }, { name: 'Marzo', index: 2 }];
+  }
+};
+
 const cleanObject = (obj: any): any => {
   if (obj === undefined) return null;
   if (Array.isArray(obj)) {
@@ -211,6 +221,9 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
   const [modalPublishCompleted, setModalPublishCompleted] = useState(false);
   const [isSubmittingReady, setIsSubmittingReady] = useState(false);
 
+  const quarterMonths = useMemo(() => getQuarterMonths(activeQuarter), [activeQuarter]);
+  const [selectedMonthIndex, setSelectedMonthIndex] = useState<number | 'all'>('all');
+
   const selectedClient = useMemo(() => {
     if (activeClientId === 'all') return undefined;
     if (activeClientId) {
@@ -264,6 +277,11 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
       (camp.sprints || []).forEach(sprint => {
         (sprint.weeks || []).forEach(week => {
           (week.contents || []).forEach(content => {
+            if (selectedMonthIndex !== 'all') {
+              const d = parseStrictDate(content.deliveryDate || content.sampleDate || content.publishDate);
+              if (!d || d.getMonth() !== selectedMonthIndex) return;
+            }
+
             const dedupeKey = `${normalizedClientKey}::${content.id}`;
             if (seenClientContentKeys.has(dedupeKey)) return;
             seenClientContentKeys.add(dedupeKey);
@@ -293,9 +311,9 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
       const pB = b.content.isPriority ? 1 : 0;
       return pB - pA;
     });
-  }, [pool, clients, activeQuarter, currentUser, activeClientId, selectedClient]);
+  }, [pool, clients, activeQuarter, currentUser, activeClientId, selectedClient, selectedMonthIndex]);
 
-  const visibleContents = useMemo(() => teamContents.slice(0, 12), [teamContents]);
+  const visibleContents = teamContents;
 
   // Previously approved contents for read-only inspection modal
   const approvedContents = useMemo(() => {
@@ -632,7 +650,7 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
     <div className="space-y-5 animate-in fade-in duration-300">
       {/* Header White Section + Compact KPI Cards */}
       <div className="space-y-3">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white border-2 border-slate-100 px-5 py-3.5 md:px-6 md:py-4 rounded-[24px] text-[#0F172A] shadow-sm">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white border-2 border-slate-100 px-5 py-4 md:px-6 md:py-5 rounded-[24px] text-[#0F172A] shadow-sm">
           <div className="flex items-center gap-3.5">
             <div className="w-11 h-11 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600 shrink-0">
               <Zap size={22} />
@@ -653,6 +671,35 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
                 Contenidos asignados para {currentUser?.name || 'ti'} en {selectedClientLabel} ({activeQuarter}).
               </p>
             </div>
+          </div>
+
+          {/* Month Selector Tabs (Todos + Quarter Months) */}
+          <div className="grid grid-cols-4 md:flex items-center gap-1 md:gap-1.5 w-full md:w-auto bg-slate-100 p-1 md:p-1.5 rounded-xl md:rounded-2xl shrink-0">
+            <button
+              type="button"
+              onClick={() => setSelectedMonthIndex('all')}
+              className={`px-1 sm:px-3 md:px-4 py-1.5 md:py-2 rounded-lg md:rounded-xl text-[9.5px] sm:text-xs font-black uppercase tracking-tight sm:tracking-wider italic transition-all cursor-pointer whitespace-nowrap text-center ${
+                selectedMonthIndex === 'all'
+                  ? 'bg-blue-600 text-white shadow-sm md:shadow-md'
+                  : 'text-slate-600 hover:bg-slate-200'
+              }`}
+            >
+              Todos
+            </button>
+            {quarterMonths.map((qm) => (
+              <button
+                key={qm.index}
+                type="button"
+                onClick={() => setSelectedMonthIndex(qm.index)}
+                className={`px-1 sm:px-3 md:px-4 py-1.5 md:py-2 rounded-lg md:rounded-xl text-[9.5px] sm:text-xs font-black uppercase tracking-tight sm:tracking-wider italic transition-all cursor-pointer whitespace-nowrap text-center ${
+                  selectedMonthIndex === qm.index
+                    ? 'bg-blue-600 text-white shadow-sm md:shadow-md'
+                    : 'text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                {qm.name}
+              </button>
+            ))}
           </div>
         </div>
 
@@ -684,6 +731,19 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
         </section>
       </div>
 
+      {/* CALENDARIO DE ENTREGAS PROGRAMADAS (Desplegable comprimido por defecto, arriba del listado) */}
+      <ContentPlanningModule
+        clientId={activeClientId || 'all'}
+        campaigns={planningCampaigns}
+        isAdmin={effectiveIsAdmin}
+        clients={clients}
+        users={users}
+        onNavigateToContent={onNavigateToContent}
+        quarterMonths={quarterMonths}
+        selectedMonthIndex={selectedMonthIndex}
+        onSelectMonth={setSelectedMonthIndex}
+      />
+
       {/* SINGLE LINE COMPACT LIST VIEW */}
       <section className="bg-white rounded-[32px] md:rounded-[40px] border-2 border-slate-100 p-5 md:p-7 shadow-sm space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
@@ -702,9 +762,7 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
             </button>
           </div>
           <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
-            {teamContents.length > 12
-              ? `Mostrando ${visibleContents.length} de ${teamContents.length}`
-              : `${selectedContentIds.length} seleccionados de ${visibleContents.length}`}
+            {teamContents.length} {teamContents.length === 1 ? 'contenido' : 'contenidos'} en total ({selectedContentIds.length} seleccionados)
           </span>
         </div>
 
@@ -730,13 +788,13 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
                       )}
                     </button>
                   </th>
-                  <th className="py-3 px-2 w-[48px] text-center">Prio</th>
+                  <th className="py-3 px-3 w-[116px] text-center">Estado</th>
                   <th className="py-3 px-4">Título de la Tarjeta</th>
                   <th className="py-3 px-3 w-[165px]">Responsable</th>
-                  <th className="py-3 px-3 w-[116px] text-center">Estado</th>
                   <th className="py-3 px-2 w-[112px] text-center">Entrega</th>
                   <th className="py-3 px-2 w-[124px] text-center">Presentación</th>
                   <th className="py-3 px-2 w-[120px] text-center">Publicación</th>
+                  <th className="py-3 px-2 w-[48px] text-center">Prio</th>
                   <th className="py-3 px-3 w-[235px] text-right">Acciones</th>
                 </tr>
               </thead>
@@ -768,25 +826,19 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
                         </button>
                       </td>
 
-                      {/* 2. PRIORIDAD BUTTON (STAR) */}
-                      <td className="py-3 px-2 w-[48px] text-center">
-                        <button
-                          onClick={() => togglePriority(content.id, campaignId, isPriority)}
-                          title={isPriority ? 'Quitar prioridad' : 'Marcar como prioridad'}
-                          className={`p-1.5 rounded-xl transition-all cursor-pointer ${
-                            isPriority ? 'text-amber-500 bg-amber-100' : 'text-slate-300 hover:text-slate-500 bg-slate-100'
-                          }`}
-                        >
-                          <Star size={14} className={isPriority ? 'fill-amber-500' : ''} />
-                        </button>
+                      {/* 2. ESTADO DE LA TARJETA (Next to checkbox) */}
+                      <td className="py-3 px-3 w-[116px] text-center">
+                        <span className={`inline-flex max-w-full truncate px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider italic ${getStatusBadgeColor(content.status)}`}>
+                          {content.status === 'Review' ? 'Revisar' : (content.status || 'Pendiente')}
+                        </span>
                       </td>
 
-                      {/* 3. TITULO DE LA TARJETA (Single Line Truncate) */}
+                      {/* 3. TITULO DE LA TARJETA */}
                       <td className="py-3 px-4 font-black text-slate-900 italic truncate" title={content.title}>
                         {content.title || 'Sin Título'}
                       </td>
 
-                      {/* 4. RESPONSABLE (Editable para Admin, solo lectura para miembros) */}
+                      {/* 4. RESPONSABLE */}
                       <td className="py-3 px-3 w-[165px]">
                         {effectiveIsAdmin ? (
                           <select
@@ -809,14 +861,7 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
                         )}
                       </td>
 
-                      {/* 5. ESTADO DE LA TARJETA */}
-                      <td className="py-3 px-3 w-[116px] text-center">
-                        <span className={`inline-flex max-w-full truncate px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider italic ${getStatusBadgeColor(content.status)}`}>
-                          {content.status === 'Review' ? 'Revisar' : (content.status || 'Pendiente')}
-                        </span>
-                      </td>
-
-                      {/* 6. FECHA DE ENTREGA (Solo contador fijo) */}
+                      {/* 5. FECHA DE ENTREGA */}
                       <td className="py-3 px-2 w-[112px] text-center">
                         <span
                           title={deliveryInfo.tooltip}
@@ -826,7 +871,7 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
                         </span>
                       </td>
 
-                      {/* 7. FECHA DE PRESENTACION (Solo contador fijo) */}
+                      {/* 6. FECHA DE PRESENTACION */}
                       <td className="py-3 px-2 w-[124px] text-center">
                         <span
                           title={sampleInfo.tooltip}
@@ -836,7 +881,7 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
                         </span>
                       </td>
 
-                      {/* 8. FECHA DE PUBLICACION (Solo contador fijo) */}
+                      {/* 7. FECHA DE PUBLICACION */}
                       <td className="py-3 px-2 w-[120px] text-center">
                         <span
                           title={publishInfo.tooltip}
@@ -846,10 +891,22 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
                         </span>
                       </td>
 
-                      {/* 9. ACTIONS: 3 BUTTONS (Single line compact) */}
+                      {/* 8. PRIORIDAD BUTTON (STAR) - Moved to the right */}
+                      <td className="py-3 px-2 w-[48px] text-center">
+                        <button
+                          onClick={() => togglePriority(content.id, campaignId, isPriority)}
+                          title={isPriority ? 'Quitar prioridad' : 'Marcar como prioridad'}
+                          className={`p-1.5 rounded-xl transition-all cursor-pointer ${
+                            isPriority ? 'text-amber-500 bg-amber-100' : 'text-slate-300 hover:text-slate-500 bg-slate-100'
+                          }`}
+                        >
+                          <Star size={14} className={isPriority ? 'fill-amber-500' : ''} />
+                        </button>
+                      </td>
+
+                      {/* 9. ACTIONS: 3 BUTTONS */}
                       <td className="py-3 px-3 w-[235px] text-right">
                         <div className="inline-flex items-center justify-end gap-1.5">
-                          {/* 1. Ir a la tarjeta */}
                           <button
                             onClick={() => onNavigateToContent?.(content.id)}
                             title="Ir a la tarjeta"
@@ -858,8 +915,6 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
                             <ExternalLink size={11} />
                             Ver
                           </button>
-
-                          {/* 2. A revisar (pide comentario) */}
                           <button
                             onClick={() => handleOpenReviewModal({ content, campaignId, clientId, clientName })}
                             title="Dejar comentario y marcar A revisar"
@@ -867,8 +922,6 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
                           >
                             A revisar
                           </button>
-
-                          {/* 3. Listo (modal fechas + aprobar) */}
                           <button
                             onClick={() => handleOpenReadyModal({ content, campaignId, clientId, clientName })}
                             title="Control de fechas y aprobar video"
@@ -886,16 +939,6 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
           </div>
         )}
       </section>
-
-      {/* ENTREGAS PROGRAMADAS (Debajo de la lista de Prioridades, al último) */}
-      <ContentPlanningModule
-        clientId={activeClientId || 'all'}
-        campaigns={planningCampaigns}
-        isAdmin={effectiveIsAdmin}
-        clients={clients}
-        users={users}
-        onNavigateToContent={onNavigateToContent}
-      />
 
       {/* MODAL: A REVISAR (Solicitar comentario en la tarjeta) */}
       {reviewModalTarget && (

@@ -5590,17 +5590,17 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
             </div>
           </div>
         )}
-        <header className="h-auto min-h-20 lg:min-h-24 py-5 lg:py-0 lg:h-24 bg-white/80 backdrop-blur-xl border-b border-[#E2E8F0] flex flex-col lg:flex-row items-start lg:items-center justify-between px-5 lg:px-10 flex-shrink-0 gap-5 lg:gap-0 sticky top-0 z-30 shadow-sm border-t lg:border-t-0 border-t-blue-500/10">
-          <div className="flex flex-col lg:flex-row items-start lg:items-center gap-4 w-full lg:w-auto">
-            <div className="flex items-center gap-4 w-full lg:w-auto">
+        <header className="h-auto min-h-16 lg:min-h-24 py-3 lg:py-0 lg:h-24 bg-white/80 backdrop-blur-xl border-b border-[#E2E8F0] flex flex-col lg:flex-row items-center justify-between px-4 lg:px-10 flex-shrink-0 gap-3 lg:gap-0 sticky top-0 z-30 shadow-sm border-t lg:border-t-0 border-t-blue-500/10">
+          <div className="flex items-center justify-between w-full lg:w-auto gap-3">
+            <div className="flex items-center gap-3">
               <button 
-                className="w-12 h-12 flex items-center justify-center bg-[#0F172A] text-white rounded-[16px] shadow-lg shadow-slate-200 transition-all active:scale-95"
+                className="w-10 h-10 lg:w-12 lg:h-12 flex items-center justify-center bg-[#0F172A] text-white rounded-[14px] lg:rounded-[16px] shadow-lg shadow-slate-200 transition-all active:scale-95 shrink-0"
                 onClick={() => setIsSidebarOpen(!isSidebarOpen)}
               >
-                <Menu size={22} />
+                <Menu size={20} />
               </button>
-              <div className="flex-1 lg:flex-none">
-                <h2 className="text-lg lg:text-2xl font-black text-[#0F172A] leading-tight flex items-center gap-3 italic uppercase tracking-tighter">
+              <div>
+                <h2 className="text-base lg:text-2xl font-black text-[#0F172A] leading-tight flex items-center gap-2 italic uppercase tracking-tighter">
                   {activeTab === 'prioridades' ? 'Prioridades' :
                    activeTab === 'properties' ? 'Cartera Activa' :
                    activeTab === 'help' ? 'Guía Usuario' :
@@ -5611,7 +5611,7 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                    activeTab === 'stats' ? 'Auditoría de Resultados' :
                    'Control Operativo'}
                 </h2>
-                <p className="text-[10px] lg:text-xs text-slate-400 font-black uppercase tracking-[0.2em] mt-1 italic">
+                <p className="text-[9px] lg:text-xs text-slate-400 font-black uppercase tracking-[0.2em] mt-0.5 italic hidden sm:block">
                   {activeTab === 'prioridades' ? 'Prioridades Operativas y Avances Reales' :
                    activeTab === 'properties' ? 'Gestión de Propiedades y Exclusividades' :
                    activeTab === 'finance' ? 'MRR, Costos de Equipo y Rentabilidad' :
@@ -5623,11 +5623,55 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
               </div>
             </div>
 
-            {/* Global Brand Selector in Header */}
+            {/* Mobile Single-Line Compact Bar: Client Selector + Sync + Bell */}
+            <div className="flex items-center gap-1.5 lg:hidden">
+              {clients.length > 0 && (activeTab !== 'finance' || financeSubTab === 'payouts') && (
+                <button 
+                  onClick={() => setIsClientPickerOpen(true)}
+                  className="flex items-center gap-1 px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-xl hover:bg-slate-100 transition-all shrink-0"
+                >
+                  <div className="w-5 h-5 rounded-md bg-white border border-slate-200 flex items-center justify-center overflow-hidden shadow-sm">
+                    {activeClientId === 'all' ? (
+                      <Layers size={10} className="text-[#2563EB]" />
+                    ) : clients.find(c => c.id === activeClientId)?.logo ? (
+                      <img src={clients.find(c => c.id === activeClientId)?.logo} className="w-full h-full object-cover" alt="" />
+                    ) : (
+                      <Users size={10} className="text-slate-400" />
+                    )}
+                  </div>
+                  <ChevronDown size={10} className="text-slate-400" />
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={handleForceSyncAll}
+                disabled={isSyncingDb}
+                title="Sincronizar"
+                className="p-2 bg-slate-50 hover:bg-blue-50 text-slate-500 hover:text-blue-600 border border-slate-200 rounded-xl transition-all disabled:opacity-60"
+              >
+                <RefreshCw size={15} className={isSyncingDb ? 'animate-spin text-blue-600' : ''} />
+              </button>
+
+              <button 
+                onClick={() => { setActiveTab('notifications'); }}
+                title="Notificaciones"
+                className="relative p-2 text-slate-400 hover:text-blue-600 transition-colors"
+              >
+                <Bell size={20} />
+                {pendingNotificationsBadge > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 bg-red-500 text-white text-[8px] font-black rounded-full border-2 border-white flex items-center justify-center">
+                    {pendingNotificationsBadge > 99 ? '99+' : pendingNotificationsBadge}
+                  </span>
+                )}
+              </button>
+            </div>
+
+            {/* Desktop Brand Selector */}
             {clients.length > 0 && (activeTab !== 'finance' || financeSubTab === 'payouts') && (
               <button 
                 onClick={() => setIsClientPickerOpen(true)}
-                className="flex items-center gap-3 px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl hover:bg-slate-100 transition-all group shrink-0"
+                className="hidden lg:flex items-center gap-3 px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl hover:bg-slate-100 transition-all group shrink-0"
               >
                 <div className="w-8 h-8 rounded-lg bg-white border border-slate-200 flex items-center justify-center overflow-hidden shadow-sm">
                   {activeClientId === 'all' ? (
@@ -5646,7 +5690,7 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
               </button>
             )}
           </div>
-          <div className="flex items-center gap-3 w-full lg:w-auto">
+          <div className="hidden lg:flex items-center gap-3 w-auto">
             {(activeTab === 'calendar' || activeTab === 'editor' || activeTab === 'diseno') && (() => {
               const allCampaignContents = (visibleSprints || []).flatMap(sprint => (sprint?.weeks || []).flatMap(week => week?.contents || []));
               const totalContents = allCampaignContents.length;

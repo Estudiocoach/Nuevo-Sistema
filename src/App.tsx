@@ -1,10 +1,4 @@
-import { RoleManagement } from "./components/RoleManagement";
-/**
- * @license
- * SPDX-License-Identifier: Apache-2.0
- */
-
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef, Suspense, lazy } from 'react';
 import { collection, onSnapshot, setDoc, doc, query, where, updateDoc, addDoc, deleteDoc, getDoc, getDocs, getDocFromServer, getDocsFromServer, limit, writeBatch } from 'firebase/firestore';
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut, signInWithPopup, GoogleAuthProvider } from 'firebase/auth';
 import { Toaster, toast } from 'sonner';
@@ -13,8 +7,15 @@ import { getMessaging, onMessage } from 'firebase/messaging';
 // Add to your existing imports
 import { app, auth, db, messaging, requestNotificationPermission, isDevEnvironment, getColName } from './services/firebase';
 import { getDocsSmart, getDocSmart, invalidateFsCache, clearAllFsCaches, FS_TTL_STATIC, FS_TTL_OPERATIONAL, FS_TTL_SHORT } from './services/firestoreCache';
-import { ClientChatModule } from './components/ClientChatModule';
 import { getDaysInQuarter, standardizeDate } from './lib/dateUtils';
+import {
+  deduplicateSprintsList,
+  getCanonicalCampaignClientId,
+  matchesCampaignClient,
+  matchesCampaignQuarter,
+  mergeDuplicateCampaigns,
+  resolveCampaignQuarter,
+} from './lib/campaignUtils';
 
 import { 
   LayoutDashboard, 
@@ -24,356 +25,126 @@ import {
   Bell,
   Trash2, 
   Calendar, 
-  ClipboardCheck, 
-  Home, 
   Layers, 
-  CheckCircle2, 
   Clock, 
-  AlertCircle,
-  AlertTriangle,
-  MessageSquare,
-  Eye,
-  ExternalLink,
   Plus,
   X,
-  Upload,
-  FolderPlus,
-  Folder,
   CheckCircle,
-  FileSpreadsheet,
   Palette,
   Star,
-  ArrowRight,
   ChevronDown,
-  ChevronUp,
   TrendingUp,
-  BarChart3,
   Share2,
   Sparkles,
   MousePointerClick,
-  Table2,
   Handshake,
   CalendarDays,
   LogOut,
   Menu,
   Camera,
   DollarSign,
-  Play,
-  PlayCircle,
   Video,
-  FileText,
   Activity,
   Shield,
   ChevronRight,
   Zap,
   User as UserIcon,
-  Unlock,
-  Key,
   ShieldCheck,
   Globe,
-  Smartphone,
-  BookOpen,
   Rocket,
-  Save,
   Check,
-  FileCheck,
   Presentation,
   Fingerprint,
   Compass,
   Megaphone,
-  ListTree,
-  Search,
-  Kanban,
-  RefreshCw
+  RefreshCw,
+  BookOpen,
+  AlertTriangle,
+  ExternalLink
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
-  ResponsiveContainer, 
-  AreaChart, 
-  Area, 
-  XAxis, 
-  YAxis, 
-  CartesianGrid, 
-  Tooltip, 
-  BarChart, 
-  Bar, 
-  Cell,
-  PieChart,
-  Pie
-} from 'recharts';
-import { 
   DndContext, 
-  DragOverlay, 
   closestCenter, 
   KeyboardSensor, 
   PointerSensor, 
   useSensor, 
   useSensors,
   DragEndEvent,
-  DragStartEvent,
-  useDroppable
+  DragStartEvent
 } from '@dnd-kit/core';
 import { 
   arrayMove, 
-  SortableContext, 
-  sortableKeyboardCoordinates, 
-  verticalListSortingStrategy,
-  useSortable
+  sortableKeyboardCoordinates
 } from '@dnd-kit/sortable';
-import { CSS } from '@dnd-kit/utilities';
 
-import { HelpModule } from './components/HelpModule';
-import { GravityMapModule } from './components/GravityMapModule';
+const HelpModule = lazy(() => import('./components/HelpModule').then(m => ({ default: m.HelpModule })));
+const GravityMapModule = lazy(() => import('./components/GravityMapModule').then(m => ({ default: m.GravityMapModule })));
 
-const DraggableContent: React.FC<{ 
-  id: string, 
-  content: CalendarContent, 
-  onClick: () => void, 
-  onDelete: (e: React.MouseEvent) => void, 
-  isAdmin: boolean, 
-  onUpdateStatus?: (status: string) => void,
-  viewType?: 'calendar' | 'publicador' | 'produccion'
-}> = ({ content, onClick, onDelete, isAdmin, onUpdateStatus, viewType = 'calendar' }) => {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging
-  } = useSortable({ id: content.id });
+import { OperationType, handleFirestoreError, cleanObject } from './lib/firestoreErrors';
 
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? 0.3 : 1,
-    zIndex: isDragging ? 100 : undefined,
-  };
-
-  const statuses = ['Pendiente', 'Crudo', 'En Edición', 'Revisar', 'Modificando', 'Aprobado', 'Publicado'];
-
-  const countdownDelivery = getCountdown(content.deliveryDate, content.status);
-  const countdownPublish = getCountdown(content.publishDate, content.status);
-
-  const formatDateShort = (dateString: string | undefined) => {
-    if (!dateString) return null;
-    const date = new Date(dateString + 'T12:00:00'); // Force noon to avoid timezone shift
-    if (isNaN(date.getTime())) return null;
-    return `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')}`;
-  };
-
-  return (
-    <div 
-      ref={setNodeRef}
-      style={style}
-      {...attributes}
-      {...listeners}
-      onClick={onClick}
-      className="flex items-center justify-between p-3 rounded-xl bg-[#F8FAFC] border border-[#F1F5F9] group-hover:bg-white transition-all cursor-grab active:cursor-grabbing hover:border-[#2563EB] hover:shadow-sm"
-    >
-      <div className="flex items-center gap-3 max-w-[65%]">
-        <div className={`w-8 h-8 flex-shrink-0 rounded-lg flex items-center justify-center font-bold text-[10px] text-white ${
-          content.format === 'Reel' ? 'bg-purple-500' : 
-          content.format === 'Carrusel' ? 'bg-blue-500' : 'bg-slate-400'
-        }`}>
-          {content.format[0]}
-        </div>
-        <div className="overflow-hidden">
-          <p className="text-sm font-bold text-[#1E293B] truncate">{content.title}</p>
-          <div className="flex flex-col gap-0.5">
-            <div className="flex flex-wrap gap-1.5 items-center">
-              <p className="text-[10px] text-[#64748B] font-black uppercase tracking-widest">{content.format}</p>
-              
-              {onUpdateStatus && viewType === 'calendar' ? (
-                <select
-                  value={content.status || 'Pendiente'}
-                  onChange={(e) => onUpdateStatus(e.target.value)}
-                  onClick={(e) => e.stopPropagation()}
-                  className={`text-[8px] font-black uppercase px-2 py-0.5 rounded-full border outline-none cursor-pointer appearance-none ${getStatusColor(content.status || 'Pendiente')}`}
-                >
-                  {statuses.map(s => (
-                    <option key={s} value={s} className="bg-white text-slate-800">{s}</option>
-                  ))}
-                </select>
-              ) : onUpdateStatus && viewType === 'publicador' ? (
-                <select
-                  value={content.status || 'Pendiente'}
-                  onChange={(e) => onUpdateStatus(e.target.value)}
-                  onClick={(e) => e.stopPropagation()}
-                  className={`text-[8px] font-black uppercase px-2 py-0.5 rounded-full border outline-none cursor-pointer appearance-none ${getStatusColor(content.status || 'Pendiente')}`}
-                >
-                  <option value="Aprobado" className="bg-white text-slate-800">Aprobado</option>
-                  <option value="Publicado" className="bg-white text-slate-800">Publicado</option>
-                </select>
-              ) : (
-                <span className={`text-[8px] font-black uppercase px-2 py-0.5 rounded-full border ${getStatusColor(content.status || 'Pendiente')}`}>
-                  {content.status || 'Pendiente'}
-                </span>
-              )}
-              
-              {viewType === 'calendar' && (
-                <div className="flex gap-1">
-                  {content.deliveryDate && (
-                    <span className="text-[8px] font-black uppercase px-2 py-0.5 rounded-full border bg-blue-50 text-blue-500 border-blue-100 flex items-center gap-1">
-                      {formatDateShort(content.deliveryDate)}
-                    </span>
-                  )}
-                  {content.publishDate && (
-                    <span className="text-[8px] font-black uppercase px-2 py-0.5 rounded-full border bg-purple-50 text-purple-500 border-purple-100 flex items-center gap-1">
-                      {formatDateShort(content.publishDate)}
-                    </span>
-                  )}
-                </div>
-              )}
-
-              {viewType === 'publicador' && content.publishDate && (
-                <span className="text-[8px] font-black uppercase px-2 py-0.5 rounded-full border bg-purple-50 text-purple-500 border-purple-100 flex items-center gap-1">
-                  {formatDateShort(content.publishDate)}
-                </span>
-              )}
-
-              {viewType === 'produccion' && countdownDelivery && (
-                <span className={`text-[8px] font-black uppercase px-2 py-0.5 rounded-full border flex items-center gap-1 ${
-                  countdownDelivery === 'Vencido' ? 'bg-red-50 text-red-500 border-red-100' : 
-                  countdownDelivery === 'Hoy' || countdownDelivery === 'Mañana' ? 'bg-amber-50 text-amber-600 border-amber-100' :
-                  'bg-blue-50 text-blue-500 border-blue-100'
-                }`}>
-                  <Clock size={8} /> {countdownDelivery === 'Vencido' ? 'V!' : countdownDelivery.replace('Faltan ', '').replace(' días', 'd').replace(' día', 'd')}
-                </span>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-      <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-        {isAdmin && (
-          <button 
-            onClick={onDelete}
-            className="p-2 text-[#94A3B8] hover:text-red-500 transition-colors rounded-lg hover:bg-red-50"
-          >
-            <Trash2 size={14} />
-          </button>
-        )}
-      </div>
-    </div>
-  );
-};
-
-const DroppableWeek = ({ id, children, className }: { id: string, children: React.ReactNode, className?: string, key?: React.Key }) => {
-  const { isOver, setNodeRef } = useDroppable({ id });
-  return (
-    <div ref={setNodeRef} className={`${className} ${isOver ? 'ring-2 ring-blue-500 bg-blue-50/10' : ''}`}>
-      {children}
-    </div>
-  );
-};
-
-const SortableSprintCard: React.FC<{
-  sprint: CalendarSprint;
-  onView: () => void;
-  onDelete: () => void;
-}> = ({ sprint, onView, onDelete }) => {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging
-  } = useSortable({ id: sprint.id });
-
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? 0.5 : 1,
-    zIndex: isDragging ? 100 : undefined,
-  };
-
-  return (
-    <div 
-      ref={setNodeRef} 
-      style={style}
-      className={`flex items-center gap-4 bg-white p-6 rounded-3xl border-2 transition-all group ${isDragging ? 'shadow-2xl scale-[1.02] border-blue-400 z-50' : 'border-transparent bg-slate-50 hover:border-blue-100'}`}
-    >
-      <div {...attributes} {...listeners} className="p-2 cursor-grab active:cursor-grabbing hover:bg-white rounded-xl transition-colors shrink-0">
-        <ListTree size={20} className="text-slate-400 group-hover:text-blue-500" />
-      </div>
-
-      <div className="flex-1 min-w-0">
-        <h4 className="text-sm font-black text-[#0F172A] uppercase italic leading-none truncate">{sprint.name}</h4>
-      </div>
-
-      <div className="flex items-center gap-2 shrink-0">
-        <button 
-          onClick={onView}
-          className="p-3 bg-white border border-slate-200 rounded-2xl text-slate-400 hover:text-blue-600 hover:border-blue-200 transition-all shadow-sm"
-          title="Ver contenido"
-        >
-          <Eye size={18} />
-        </button>
-        <button 
-          onClick={onDelete}
-          className="p-3 bg-white border border-slate-200 rounded-2xl text-slate-400 hover:text-red-500 hover:border-red-200 transition-all shadow-sm"
-          title="Eliminar Sprint"
-        >
-          <Trash2 size={18} />
-        </button>
-      </div>
-    </div>
-  );
-};
-
-import { Property, MarketingChecklist, CampaignPost, DashboardStats, CalendarSprint, CalendarContent, ContentFormat, Client, Campaign, ContentComment, ContentMetrics, Quarter, User, Contact, UserRole, AppModule, QuarterSettings, Task, Shooting, MeetingMinute, StoryItem, AppNotification, FinancialService, ClientAgreement, TeamOutput, TeamPayout, ElementValue, LandingLead, AgentLandingPage, Follower, Interaction, InteractionType, CampaignStatus, OrganicFollow, ShowcaseProperty, PropertyLandingPage, NeighborhoodPillarPage, StatusEntry, ContentChecklistItem } from './types';
-import { PropertyModule } from './components/PropertyModule';
-import { AdsModule } from './components/AdsModule';
-import { BrandModule } from './components/BrandModule';
-import { MetaPixelGuideModule } from './components/MetaPixelGuideModule';
-import { TaskModule } from './components/TaskModule';
-import { ContentModal } from './components/ContentModal';
-import { ContentRankingModal } from './components/ContentRankingModal';
-import { PerformanceModal } from './components/PerformanceModal';
-import { StoriesPerformanceModal } from './components/StoriesPerformanceModal';
-import { StoriesRankingModal } from './components/StoriesRankingModal';
-import { StoriesImportModal } from './components/StoriesImportModal';
-import PublicLandingView from './components/PublicLandingView';
-import PropertyShowcase from './components/PropertyShowcase';
-import NeighborhoodPillarPublicView from './components/NeighborhoodPillarPublicView';
-import PropertyLandingsModule from './components/PropertyLandingsModule';
+import { Property, MarketingChecklist, CampaignPost, CalendarSprint, CalendarWeek, CalendarContent, ContentFormat, Client, Campaign, ContentComment, ContentMetrics, Quarter, User, Contact, UserRole, AppModule, QuarterSettings, Task, Shooting, MeetingMinute, StoryItem, AppNotification, FinancialService, ClientAgreement, TeamOutput, TeamPayout, ElementValue, LandingLead, AgentLandingPage, Follower, Interaction, InteractionType, CampaignStatus, OrganicFollow, ShowcaseProperty, PropertyLandingPage, NeighborhoodPillarPage, StatusEntry, ContentChecklistItem } from './types';
 import { findPublicNeighborhoodPillar, findPublicPropertyLanding } from './lib/propertyLandingsService';
 import { applyNeighborhoodPillarSeoToDocument, applyPropertySeoToDocument } from './lib/seoUtils';
-import { AccountReportModal } from './components/AccountReportModal';
-import { StoriesReportModal } from './components/StoriesReportModal';
-import { MktPlanReportModal } from './components/MktPlanReportModal';
-import { CRMReportModal } from './components/CRMReportModal';
-import { CalendarTemplateModal } from './components/CalendarTemplateModal';
-import { CRMModule, ContactFormModal } from './components/CRMModule';
-import { ContactCalendar } from './components/ContactCalendar';
-import { CommunityManagerModule } from './components/CommunityManagerModule';
-import { OrganicStatsModule } from './components/OrganicStatsModule';
-import { OrganicFollowUpModule } from './components/OrganicFollowUpModule';
-import { UserManagement } from './components/UserManagement';
-import { NotificationsModule, isSystemAlertComment, parseTimestamp } from './components/NotificationsModule';
-import { StoryProposalSection } from './components/StoryProposalSection';
-import { FilmmakerModule } from './components/FilmmakerModule';
-import { PerformanceImportModal } from './components/PerformanceImportModal';
 import { getStatusColor } from './lib/statusStyles';
-import FinanceModule from './components/FinanceModule';
-import LandingModule from './components/LandingModule';
-import { ContentCalendar } from './components/ContentCalendar';
-import { ContentKanban } from './components/ContentKanban';
-import { FeedPerformanceSection } from './components/FeedPerformanceSection';
-import { StoriesPerformanceSection } from './components/StoriesPerformanceSection';
-import { UserProfileModal } from './components/UserProfileModal';
 import Logo from './components/ui/Logo';
-import AgencyWebApp from './agency-web/AgencyWebApp';
-import { generateScriptSuggestion } from './services/aiService';
-import { getNotificationForStatusChange, getPropertyCreatedNotification, getStatsUpdatedNotification, getPropertyChecklistItemValidatedNotification, getPropertyChecklistCompletedNotification, buildPropertySystemAlerts } from './lib/notificationService';
+import { getNotificationForStatusChange, getPropertyCreatedNotification, getStatsUpdatedNotification, getPropertyChecklistItemValidatedNotification, getPropertyChecklistCompletedNotification, buildPropertySystemAlerts, isSystemAlertComment, parseTimestamp } from './lib/notificationService';
+import { createAndNotify, syncPushSubscriptionIfGranted, showLocalSystemNotification } from './lib/pushNotifications';
 import { logCalendarActivity } from './lib/activityLogger';
 import { AGENT_LANDING_DEFAULT_CONFIG } from './constants/landingDefaults';
-
-import { ActivityLogsReport } from './components/ActivityLogsReport';
-import { DataMigrationModule } from './components/DataMigrationModule';
 import { PrioridadesModule } from './components/PrioridadesModule';
+
+const PropertyModule = lazy(() => import('./components/PropertyModule').then(m => ({ default: m.PropertyModule })));
+const AdsModule = lazy(() => import('./components/AdsModule').then(m => ({ default: m.AdsModule })));
+const BrandModule = lazy(() => import('./components/BrandModule').then(m => ({ default: m.BrandModule })));
+const MetaPixelGuideModule = lazy(() => import('./components/MetaPixelGuideModule').then(m => ({ default: m.MetaPixelGuideModule })));
+const ContentModal = lazy(() => import('./components/ContentModal').then(m => ({ default: m.ContentModal })));
+const ContentRankingModal = lazy(() => import('./components/ContentRankingModal').then(m => ({ default: m.ContentRankingModal })));
+const PerformanceModal = lazy(() => import('./components/PerformanceModal').then(m => ({ default: m.PerformanceModal })));
+const StoriesPerformanceModal = lazy(() => import('./components/StoriesPerformanceModal').then(m => ({ default: m.StoriesPerformanceModal })));
+const StoriesRankingModal = lazy(() => import('./components/StoriesRankingModal').then(m => ({ default: m.StoriesRankingModal })));
+const StoriesImportModal = lazy(() => import('./components/StoriesImportModal').then(m => ({ default: m.StoriesImportModal })));
+const PublicLandingView = lazy(() => import('./components/PublicLandingView'));
+const PropertyShowcase = lazy(() => import('./components/PropertyShowcase'));
+const NeighborhoodPillarPublicView = lazy(() => import('./components/NeighborhoodPillarPublicView'));
+const PropertyLandingsModule = lazy(() => import('./components/PropertyLandingsModule'));
+const CRMModule = lazy(() => import('./components/CRMModule').then(m => ({ default: m.CRMModule })));
+const ContactFormModal = lazy(() => import('./components/CRMModule').then(m => ({ default: m.ContactFormModal })));
+const ContactCalendar = lazy(() => import('./components/ContactCalendar').then(m => ({ default: m.ContactCalendar })));
+const CommunityManagerModule = lazy(() => import('./components/CommunityManagerModule').then(m => ({ default: m.CommunityManagerModule })));
+const OrganicStatsModule = lazy(() => import('./components/OrganicStatsModule').then(m => ({ default: m.OrganicStatsModule })));
+const OrganicFollowUpModule = lazy(() => import('./components/OrganicFollowUpModule').then(m => ({ default: m.OrganicFollowUpModule })));
+const UserManagement = lazy(() => import('./components/UserManagement').then(m => ({ default: m.UserManagement })));
+const NotificationsModule = lazy(() => import('./components/NotificationsModule').then(m => ({ default: m.NotificationsModule })));
+const FilmmakerModule = lazy(() => import('./components/FilmmakerModule').then(m => ({ default: m.FilmmakerModule })));
+const PerformanceImportModal = lazy(() => import('./components/PerformanceImportModal').then(m => ({ default: m.PerformanceImportModal })));
+const FinanceModule = lazy(() => import('./components/FinanceModule'));
+const LandingModule = lazy(() => import('./components/LandingModule'));
+const UserProfileModal = lazy(() => import('./components/UserProfileModal').then(m => ({ default: m.UserProfileModal })));
+const AgencyWebApp = lazy(() => import('./agency-web/AgencyWebApp'));
+const AuthPortal = lazy(() => import('./components/AuthPortal').then(m => ({ default: m.AuthPortal })));
+const AdminDashboardView = lazy(() => import('./components/AdminDashboardView').then(m => ({ default: m.AdminDashboardView })));
+const StatsOverviewView = lazy(() => import('./components/StatsOverviewView').then(m => ({ default: m.StatsOverviewView })));
+const ClientPlanView = lazy(() => import('./components/ClientPlanView').then(m => ({ default: m.ClientPlanView })));
+const ProfileView = lazy(() => import('./components/ProfileView').then(m => ({ default: m.ProfileView })));
+const CalendarStrategyView = lazy(() => import('./components/CalendarStrategyView').then(m => ({ default: m.CalendarStrategyView })));
+const PublisherView = lazy(() => import('./components/ProductionWorkspaceView').then(m => ({ default: m.PublisherView })));
+const ProductionQueueView = lazy(() => import('./components/ProductionWorkspaceView').then(m => ({ default: m.ProductionQueueView })));
+const WorkspaceModals = lazy(() => import('./components/WorkspaceModals').then(m => ({ default: m.WorkspaceModals })));
+
+const ModuleLoaderFallback: React.FC = () => (
+  <div className="flex flex-col items-center justify-center py-24 gap-3 text-slate-400">
+    <div className="w-8 h-8 border-2 border-slate-200 border-t-blue-600 rounded-full animate-spin" />
+    <span className="text-[11px] font-bold uppercase tracking-widest">Cargando módulo...</span>
+  </div>
+);
+
+const PublicLoaderFallback: React.FC = () => (
+  <div className="min-h-screen w-full flex flex-col items-center justify-center bg-slate-50 gap-3 text-slate-400">
+    <div className="w-8 h-8 border-2 border-slate-200 border-t-blue-600 rounded-full animate-spin" />
+    <span className="text-[11px] font-bold uppercase tracking-widest">Cargando...</span>
+  </div>
+);
 
 interface CustomRole {
   id: string;
@@ -382,134 +153,42 @@ interface CustomRole {
   createdAt?: string;
 }
 
-enum OperationType {
-  CREATE = 'create',
-  UPDATE = 'update',
-  DELETE = 'delete',
-  LIST = 'list',
-  GET = 'get',
-  WRITE = 'write',
-}
-
-interface FirestoreErrorInfo {
-  error: string;
-  operationType: OperationType;
-  path: string | null;
-  authInfo: {
-    userId?: string | null;
-    email?: string | null;
-    emailVerified?: boolean | null;
-    isAnonymous?: boolean | null;
-  }
-}
-
-let hasShownQuotaError = false;
-function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
-  const errMessage = error instanceof Error ? error.message : String(error);
-  const isQuotaExceeded = errMessage.includes('quota') || errMessage.includes('Quota') || errMessage.includes('resource-exhausted') || errMessage.includes('8 RESOURCE_EXHAUSTED') || errMessage.includes('Quota limit exceeded');
-
-  const errInfo: FirestoreErrorInfo = {
-    error: errMessage,
-    authInfo: {
-      userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
-      emailVerified: auth.currentUser?.emailVerified,
-      isAnonymous: auth.currentUser?.isAnonymous,
-    },
-    operationType,
-    path
-  };
-
-  if (isQuotaExceeded) {
-    if (operationType === OperationType.GET) {
-      console.warn(`Firestore GET quota reached for [${path}]. Using local storage fallback.`);
-      return;
-    }
-    if (!hasShownQuotaError) {
-      toast.error('Límite de cuota diaria de base de datos alcanzado. Usando modo local.', { duration: 8000 });
-      hasShownQuotaError = true;
-    }
-    return;
-  }
-
-  console.error('Firestore Error: ', JSON.stringify(errInfo));
-  
-  if (operationType === OperationType.WRITE || operationType === OperationType.UPDATE || operationType === OperationType.CREATE || operationType === OperationType.DELETE) {
-    toast.error('Error al guardar datos. Revisa tu conexión.');
-  }
-}
-
-// Helper to deeply clean undefined values which Firestore doesn't support
-const cleanObject = (obj: Record<string, unknown> | unknown[] | unknown): any => {
-  if (Array.isArray(obj)) return obj.map(item => cleanObject(item));
-  if (obj !== null && typeof obj === 'object') {
-    const cleaned: any = {};
-    Object.keys(obj).forEach(key => {
-      if (obj[key] !== undefined) {
-        cleaned[key] = cleanObject(obj[key]);
-      }
-    });
-    return cleaned;
-  }
-  return obj;
-};
-
-const getCountdown = (dateString: string | undefined, status?: CampaignStatus | 'Completado' | 'En Progreso'): string | null => {
-  if (status === 'Publicado' || status === 'Completado') return null;
-  if (!dateString) return null;
-  const target = new Date(dateString + 'T00:00:00'); // Use local midnight
-  if (isNaN(target.getTime())) return null;
-  
-  const now = new Date();
-  now.setHours(0, 0, 0, 0); // Normalize now to midnight for day comparison
-  
-  const diffTime = target.getTime() - now.getTime();
-  const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
-  
-  if (diffDays < 0) return 'Vencido';
-  if (diffDays === 0) return 'Hoy';
-  if (diffDays === 1) return 'Mañana';
-  return `Faltan ${diffDays} días`;
-};
-
-interface StatCardProps {
+interface NavItemProps {
+  icon: React.ReactNode;
   label: string;
-  value: string | number;
-  detail: string;
-  progress: number;
-  color: string;
+  active: boolean;
+  badge?: number | string;
+  onClick: () => void;
 }
 
-const StatCard: React.FC<StatCardProps> = ({ label, value, detail, progress, color }) => {
+const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }) => {
   return (
-    <div className="bg-white p-6 rounded-[32px] border border-[#E2E8F0] shadow-sm flex flex-col justify-between">
-      <div>
-        <div className="flex items-center justify-between mb-2">
-          <p className="text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em]">{label}</p>
-          <div className="w-3 h-3 rounded-full" style={{ backgroundColor: color }}></div>
+    <button
+      onClick={onClick}
+      className={`w-full flex items-center justify-between px-4 py-3 rounded-[20px] transition-all text-left font-black tracking-tight text-xs uppercase italic group ${
+        active
+          ? "bg-[#0F172A] text-white shadow-lg shadow-slate-900/10"
+          : "text-slate-500 hover:text-[#0F172A] hover:bg-slate-100/70"
+      }`}
+    >
+      <div className="flex items-center gap-3.5 min-w-0">
+        <div
+          className={`transition-colors flex-shrink-0 ${
+            active ? "text-blue-400" : "text-slate-400 group-hover:text-[#0F172A]"
+          }`}
+        >
+          {icon}
         </div>
-        <div className="flex items-baseline gap-2">
-          <h3 className="text-3xl font-black text-[#0F172A] italic tracking-tighter">{value}</h3>
-          <span className="text-xs font-bold text-slate-500">{detail}</span>
-        </div>
+        <span className="truncate">{label}</span>
       </div>
-      <div className="mt-6">
-        <div className="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden p-0.5">
-          <div 
-            className="h-full rounded-full transition-all duration-500" 
-            style={{ width: `${Math.min(100, Math.max(0, progress || 0))}%`, backgroundColor: color }}
-          ></div>
-        </div>
-        <div className="flex justify-between items-center mt-2">
-          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Progreso</span>
-          <span className="text-[10px] font-black text-slate-700">{Math.round(progress || 0)}%</span>
-        </div>
-      </div>
-    </div>
+      {badge !== undefined && (
+        <span className="ml-2 px-2 py-0.5 rounded-full bg-rose-500 text-white font-black text-[9px] tracking-normal shrink-0">
+          {badge}
+        </span>
+      )}
+    </button>
   );
 };
-
-import { ProfileView } from './components/ProfileView';
 
 export default function App() {
   // --- 1. ALL USESTATE HOOKS ---
@@ -517,17 +196,11 @@ export default function App() {
   const [isAuthChecking, setIsAuthChecking] = useState<boolean>(true);
   const [firestoreQuotaError, setFirestoreQuotaError] = useState<string | null>(null);
   const [authUser, setAuthUser] = useState<any>(null);
-  const [loginEmail, setLoginEmail] = useState('');
-  const [loginPassword, setLoginPassword] = useState('');
   const [loginError, setLoginError] = useState('');
   const [isDataLoaded, setIsDataLoaded] = useState(false);
-  const [isRecoverMode, setIsRecoverMode] = useState(false);
-  const [recoverEmailSent, setRecoverEmailSent] = useState(false);
   const [resetPasswordCode, setResetPasswordCode] = useState<string | null>(null);
-  const [isResettingPassword, setIsResettingPassword] = useState(false);
   
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
-  const [importText, setImportText] = useState('');
   const [isImporting, setIsImporting] = useState(false);
   const [selectedStorySprint, setSelectedStorySprint] = useState<string | null>(null);
   const [productionViewMode, setProductionViewMode] = useState<'list' | 'kanban'>('list');
@@ -540,7 +213,7 @@ export default function App() {
     const quickAccessRaw = localStorage.getItem('quickAccessTab') as string | null;
     const mapLegacyTab = (t: string | null): AppModule | null => {
       if (!t) return null;
-      if (t === 'overview' || t === 'planificacion' || t === 'agency-web') return 'prioridades';
+      if (t === 'overview' || t === 'planificacion' || t === 'agency-web' || t === 'tasks' || t === 'chat_cliente') return 'prioridades';
       if (t === 'youtube') return 'editor';
       return t as AppModule;
     };
@@ -558,14 +231,14 @@ export default function App() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [rootView, setRootView] = useState<AppModule>(() => {
     const saved = localStorage.getItem('quickAccessTab');
-    if (!saved || saved === 'overview' || saved === 'planificacion' || saved === 'agency-web') return 'prioridades';
+    if (!saved || saved === 'overview' || saved === 'planificacion' || saved === 'agency-web' || saved === 'tasks' || saved === 'chat_cliente') return 'prioridades';
     if (saved === 'youtube') return 'editor';
     return saved as AppModule;
   });
   const [quickAccessTab, setQuickAccessTab] = useState<AppModule | null>(() => {
     const saved = localStorage.getItem('quickAccessTab');
     if (!saved) return null;
-    if (saved === 'overview' || saved === 'planificacion' || saved === 'agency-web') return 'prioridades';
+    if (saved === 'overview' || saved === 'planificacion' || saved === 'agency-web' || saved === 'tasks' || saved === 'chat_cliente') return 'prioridades';
     if (saved === 'youtube') return 'editor';
     return saved as AppModule;
   });
@@ -575,7 +248,6 @@ export default function App() {
   const [activeQuarter, setActiveQuarter] = useState<Quarter>(() => (localStorage.getItem('activeQuarter') as Quarter) || 'Q2');
   const isAdminTab = activeTab === 'admin';
   const isCalendar = activeTab === 'calendar';
-  const isProduction = activeTab === 'production';
   const isStats = activeTab === 'stats';
   
   const [currentUser, setCurrentUser] = useState<User>({ id: '', name: 'Cargando...', email: '', role: 'guest' as UserRole, allowedModules: [] });
@@ -743,14 +415,11 @@ export default function App() {
               }, currentUser?.id || 'system', currentUser?.name || 'Sistema', updated.clientId);
               
               const notification = getPropertyChecklistItemValidatedNotification(updated.name, key);
-              import('firebase/firestore').then(({ addDoc, collection }) => {
-                 addDoc(collection(db, 'notifications'), {
-                   ...notification,
-                   clientId: updated.clientId,
-                   propertyId: updated.id,
-                   read: false,
-                   createdAt: new Date().toISOString()
-                 });
+              void createAndNotify({
+                ...notification,
+                clientId: updated.clientId,
+                propertyId: updated.id,
+                authorId: currentUser?.id,
               });
            }
          });
@@ -763,14 +432,11 @@ export default function App() {
             }, currentUser?.id || 'system', currentUser?.name || 'Sistema', updated.clientId);
             
             const notification = getPropertyChecklistCompletedNotification(updated.name);
-            import('firebase/firestore').then(({ addDoc, collection }) => {
-               addDoc(collection(db, 'notifications'), {
-                 ...notification,
-                 clientId: updated.clientId,
-                 propertyId: updated.id,
-                 read: false,
-                 createdAt: new Date().toISOString()
-               });
+            void createAndNotify({
+              ...notification,
+              clientId: updated.clientId,
+              propertyId: updated.id,
+              authorId: currentUser?.id,
             });
          }
 
@@ -808,15 +474,12 @@ export default function App() {
 
       if (oldProp && JSON.stringify(oldProp.metrics) !== JSON.stringify(updated.metrics)) {
          const notification = getStatsUpdatedNotification(updated.name);
-         import('firebase/firestore').then(({ addDoc, collection }) => {
-            addDoc(collection(db, 'notifications'), {
-                ...notification,
-                clientId: updated.clientId, // Add clientId
-                propertyId: updated.id,
-                isStatistic: true,
-                read: false,
-                createdAt: new Date().toISOString()
-            });
+         void createAndNotify({
+           ...notification,
+           clientId: updated.clientId,
+           propertyId: updated.id,
+           isStatistic: true,
+           authorId: currentUser?.id,
          });
       }
   };
@@ -861,28 +524,9 @@ export default function App() {
   }, [allClients, currentUser, isAdmin, isDirector]);
 
   const campaigns = useMemo(() => {
-    // Deduplicate to avoid multiple campaigns per client/quarter
-    const dedupedMap = new Map<string, Campaign>();
-    
-    // Process only campaigns for the current active quarter to be more efficient
-    const relevantCampaigns = allCampaigns.filter(c => c.quarter === activeQuarter);
-    
-    relevantCampaigns.forEach(camp => {
-      if (!camp.clientId) return;
-      
-      const key = `${camp.clientId}_${camp.quarter}`;
-      const existing = dedupedMap.get(key);
-      
-      // Tie-breaker logic: 
-      // 1. If we have a campaign starting with 'campaign_', prefer it over others
-      // 2. If both have same ID format, keep the latest one (this assumes allCampaigns order)
-      if (!existing || camp.id.startsWith('campaign_')) {
-        dedupedMap.set(key, camp);
-      }
-    });
-    
-    const processed = Array.from(dedupedMap.values());
-      
+    const relevantCampaigns = allCampaigns.filter(c => matchesCampaignQuarter(c, activeQuarter));
+    const processed = mergeDuplicateCampaigns(relevantCampaigns, allClients);
+
     if (!currentUser.id) return processed;
     return processed.filter(c => belongsToAnyClient(c.clientId, allClients));
   }, [allCampaigns, allClients, currentUser, belongsToAnyClient, activeQuarter]);
@@ -927,15 +571,15 @@ export default function App() {
   });
   
   const DEFAULT_ROLE_PERMISSIONS: Record<UserRole, AppModule[]> = {
-    admin: ['prioridades', 'calendar', 'tasks', 'properties', 'anuncios', 'seguimiento_organico', 'estadisticas_organico', 'community_manager', 'editor', 'filmmaker', 'diseno', 'publicador', 'cliente', 'chat_cliente', 'cercania', 'landing', 'property_landings', 'brand', 'pixel_guide', 'finance', 'users', 'admin', 'stats', 'help', 'notifications'],
-    editor: ['prioridades', 'calendar', 'tasks', 'properties', 'editor', 'filmmaker', 'brand', 'notifications', 'help'],
-    designer: ['prioridades', 'calendar', 'tasks', 'properties', 'diseno', 'brand', 'notifications', 'help'],
-    cm: ['prioridades', 'calendar', 'tasks', 'properties', 'publicador', 'community_manager', 'seguimiento_organico', 'estadisticas_organico', 'chat_cliente', 'cercania', 'stats', 'brand', 'notifications', 'help'],
-    client: ['prioridades', 'calendar', 'tasks', 'properties', 'cliente', 'chat_cliente', 'stats', 'notifications', 'help'],
-    filmmaker: ['prioridades', 'calendar', 'tasks', 'properties', 'filmmaker', 'notifications', 'help'],
-    director: ['prioridades', 'calendar', 'tasks', 'properties', 'anuncios', 'seguimiento_organico', 'estadisticas_organico', 'community_manager', 'editor', 'filmmaker', 'diseno', 'publicador', 'cliente', 'chat_cliente', 'cercania', 'landing', 'property_landings', 'brand', 'pixel_guide', 'finance', 'stats', 'notifications', 'help'],
-    asistente: ['prioridades', 'calendar', 'tasks', 'properties', 'notifications', 'help'],
-    administrativo: ['prioridades', 'calendar', 'tasks', 'properties', 'finance', 'users', 'admin', 'notifications', 'help']
+    admin: ['prioridades', 'calendar', 'properties', 'anuncios', 'seguimiento_organico', 'estadisticas_organico', 'community_manager', 'editor', 'filmmaker', 'diseno', 'publicador', 'cliente', 'cercania', 'landing', 'property_landings', 'brand', 'pixel_guide', 'finance', 'users', 'admin', 'stats', 'help', 'notifications'],
+    editor: ['prioridades', 'calendar', 'properties', 'editor', 'filmmaker', 'brand', 'notifications', 'help'],
+    designer: ['prioridades', 'calendar', 'properties', 'diseno', 'brand', 'notifications', 'help'],
+    cm: ['prioridades', 'calendar', 'properties', 'publicador', 'community_manager', 'seguimiento_organico', 'estadisticas_organico', 'cercania', 'stats', 'brand', 'notifications', 'help'],
+    client: ['prioridades', 'calendar', 'properties', 'cliente', 'brand', 'stats', 'notifications', 'help'],
+    filmmaker: ['prioridades', 'calendar', 'properties', 'filmmaker', 'brand', 'notifications', 'help'],
+    director: ['prioridades', 'calendar', 'properties', 'anuncios', 'seguimiento_organico', 'estadisticas_organico', 'community_manager', 'editor', 'filmmaker', 'diseno', 'publicador', 'cliente', 'cercania', 'landing', 'property_landings', 'brand', 'pixel_guide', 'finance', 'stats', 'notifications', 'help'],
+    asistente: ['prioridades', 'calendar', 'properties', 'brand', 'notifications', 'help'],
+    administrativo: ['prioridades', 'calendar', 'properties', 'brand', 'finance', 'users', 'admin', 'notifications', 'help']
   };
 
   const [rolePermissions, setRolePermissions] = useState<Record<UserRole, AppModule[]>>(DEFAULT_ROLE_PERMISSIONS);
@@ -1032,20 +676,12 @@ export default function App() {
   const [deleteConfirmation, setDeleteConfirmation] = useState<{ sprintId: string, weekNumber: number, contentId: string } | null>(null);
   const [deleteSprintConfirmation, setDeleteSprintConfirmation] = useState<string | null>(null);
   const [addingToWeek, setAddingToWeek] = useState<{ sprintId: string, weekNumber: number } | null>(null);
-  const [newContentData, setNewContentData] = useState<{ title: string, format: ContentFormat }>({ title: '', format: 'Reel' });
   
   const [isFeedbackModalOpen, setIsFeedbackModalOpen] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
-  const [newCommentText, setNewCommentText] = useState('');
   const [isClientPickerOpen, setIsClientPickerOpen] = useState(false);
   const [isTemplateModalOpen, setIsTemplateModalOpen] = useState(false);
-  const [editingSprintId, setEditingSprintId] = useState<string | null>(null);
-  const [editingSprintGoalId, setEditingSprintGoalId] = useState<string | null>(null);
   const [calendarViewMode, setCalendarViewMode] = useState<'weeks' | 'calendar' | 'kanban'>('weeks');
-  const [publisherViewMode, setPublisherViewMode] = useState<'list' | 'calendar'>('list');
-  const [tempSprintName, setTempSprintName] = useState('');
-  const [tempSprintGoal, setTempSprintGoal] = useState('');
-  const [isRankingExpanded, setIsRankingExpanded] = useState(false);
   const [isStoriesRankingModalOpen, setIsStoriesRankingModalOpen] = useState(false);
   const [isRankingModalOpen, setIsRankingModalOpen] = useState(false);
   const [isPerformanceModalOpen, setIsPerformanceModalOpen] = useState(false);
@@ -1065,14 +701,8 @@ export default function App() {
   const [financePasscode, setFinancePasscode] = useState('');
   const [financePasscodeError, setFinancePasscodeError] = useState(false);
   
-  const [aiInput, setAiInput] = useState('');
-  const [aiOutput, setAiOutput] = useState('');
-  const [isGenerating, setIsGenerating] = useState(false);
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
-  const [movingSprintIndex, setMovingSprintIndex] = useState<number | null>(null);
   const [collapsedSprints, setCollapsedSprints] = useState<string[]>([]);
-  const [isReorderingSprints, setIsReorderingSprints] = useState(false);
-  const [editingContentId, setEditingContentId] = useState<string | null>(null);
   const [crmInitialContactId, setCrmInitialContactId] = useState<string | null>(null);
   const [calendarSearchQuery, setCalendarSearchQuery] = useState('');
 
@@ -1127,7 +757,9 @@ export default function App() {
     setIsGeneratingReport(true);
     try {
       // Find all campaigns for this client and quarter
-      const clientCampaigns = campaigns.filter(c => c.clientId === activeClientId && c.quarter === activeQuarter);
+      const clientCampaigns = campaigns.filter(
+        c => matchesCampaignClient(c, activeClientId, allClients, selectedClientObj) && matchesCampaignQuarter(c, activeQuarter)
+      );
       if (clientCampaigns.length === 0) return;
       
       const updatePromises = clientCampaigns.map(campaign => {
@@ -1155,7 +787,7 @@ export default function App() {
       
       toast.success('Datos reiniciados correctamente para el trimestre');
     } catch (error) {
-      console.error('Error resetting data:', error);
+      handleFirestoreError(error, OperationType.WRITE, 'campaigns');
       toast.error('Error al reiniciar datos');
     } finally {
       setIsGeneratingReport(false);
@@ -1163,6 +795,7 @@ export default function App() {
   }, [campaigns, activeClientId, activeQuarter]);
 
   const isMigratingRef = React.useRef(false);
+  const campaignsSnapshotReadyRef = React.useRef(false);
   const authResolveLockRef = React.useRef<Map<string, Promise<User | null>>>(new Map());
 
   useEffect(() => {
@@ -1353,12 +986,17 @@ export default function App() {
     setTimeout(() => setIsSyncingDb(false), 1200);
   }, []);
 
+  const initialNotifLoadDoneRef = useRef(false);
+  const knownNotifIdsRef = useRef<Set<string>>(new Set());
+
   // Reset lazy-load tracking when user signs out
   useEffect(() => {
     if (!isAuthenticated) {
       loadedModulesRef.current.clear();
       cleanedOldNotifsRef.current = false;
       cleanedTestCommentsRef.current = false;
+      initialNotifLoadDoneRef.current = false;
+      knownNotifIdsRef.current.clear();
     }
   }, [isAuthenticated]);
 
@@ -1386,7 +1024,7 @@ export default function App() {
         };
       }) as AppNotification[];
 
-      if (toCleanupIds.length > 0 && !cleanedOldNotifsRef.current) {
+      if (isAdmin && toCleanupIds.length > 0 && !cleanedOldNotifsRef.current) {
         cleanedOldNotifsRef.current = true;
         const batch = writeBatch(db);
         toCleanupIds.slice(0, 400).forEach(id => {
@@ -1401,12 +1039,210 @@ export default function App() {
         return !n.isResolved && !n.read;
       });
 
+      // Notify in-app on genuinely brand-new unread notifications arriving after initial load
+      if (!initialNotifLoadDoneRef.current) {
+        validNotifications.forEach(n => knownNotifIdsRef.current.add(n.id));
+        initialNotifLoadDoneRef.current = true;
+      } else {
+        const nowMs = Date.now();
+        validNotifications.forEach((n: any) => {
+          if (knownNotifIdsRef.current.has(n.id)) return;
+          knownNotifIdsRef.current.add(n.id);
+
+          if (n.authorId && currentUser?.id && n.authorId === currentUser.id) return;
+          const createdMs = n.createdAt ? new Date(n.createdAt).getTime() : 0;
+          if (createdMs && nowMs - createdMs > 3 * 60 * 1000) return;
+
+          if (n.roles && Array.isArray(n.roles) && n.roles.length > 0 && currentUser?.role) {
+            const normalizedRoles = n.roles.map((r: string) => String(r).toLowerCase());
+            if (!normalizedRoles.includes(String(currentUser.role).toLowerCase())) return;
+          }
+
+          if (n.clientId && n.clientId !== 'all' && !belongsToAnyClient(n.clientId, allClients)) {
+            return;
+          }
+
+          toast.info(n.title || 'Nueva Notificación', {
+            description: n.body || '',
+            action: {
+              label: 'Ver',
+              onClick: () => {
+                if (n.clientId && n.clientId !== 'all') setActiveClientId(n.clientId);
+                setActiveTab('notifications');
+              }
+            }
+          });
+        });
+      }
+
       setAppNotifications(validNotifications);
     }, (error) => {
       console.warn('Silent error handling notifications:', error);
     });
     return () => unsub();
-  }, [isAuthenticated]);
+  }, [isAuthenticated, isAdmin, currentUser?.id, currentUser?.role, allClients, belongsToAnyClient]);
+
+  // Keep Web Push subscription synchronized whenever user already granted permission, or prompt if default
+  useEffect(() => {
+    if (!isAuthenticated || !currentUser?.id) return;
+    if (typeof window === 'undefined' || !('Notification' in window)) return;
+
+    if (Notification.permission === 'granted') {
+      void syncPushSubscriptionIfGranted(currentUser);
+    } else if (Notification.permission === 'default') {
+      const promptKey = `ec_push_prompted_${currentUser.id}`;
+      const alreadyPrompted = localStorage.getItem(promptKey);
+      if (!alreadyPrompted) {
+        localStorage.setItem(promptKey, '1');
+        const timer = setTimeout(() => {
+          toast('¡Mantente al día con Estudio Coach!', {
+            description: 'Activa las notificaciones push para recibir alertas instantáneas en tu celular y PC.',
+            duration: 10000,
+            action: {
+              label: 'Activar Alertas',
+              onClick: () => {
+                void subscribeDeviceToPush(currentUser).then((res) => {
+                  if (res.ok) {
+                    toast.success('¡Notificaciones push activadas correctamente!');
+                  } else if (res.reason === 'denied') {
+                    toast.error('Las notificaciones están bloqueadas en tu navegador.');
+                  }
+                });
+              }
+            }
+          });
+        }, 2000);
+        return () => clearTimeout(timer);
+      }
+    }
+  }, [isAuthenticated, currentUser?.id, currentUser?.role]);
+
+  // Helper to open notification target card or Notificaciones view from Push click
+  const openPushNotificationTarget = useCallback((payload: {
+    clientId?: string;
+    targetContentId?: string;
+  }) => {
+    if (payload.clientId && payload.clientId !== 'all') {
+      setActiveClientId(payload.clientId);
+    }
+    if (payload.targetContentId) {
+      const targetList = allCampaigns.length > 0 ? allCampaigns : campaigns;
+      const campaignWithContent = targetList.find(camp =>
+        (camp.sprints || []).some(s =>
+          (s.weeks || []).some(w =>
+            (w.contents || []).some(c => c.id === payload.targetContentId)
+          )
+        )
+      );
+      const foundContent = (campaignWithContent?.sprints || [])
+        .flatMap(s => (s?.weeks || []).flatMap(w => w?.contents || []))
+        .find(c => c.id === payload.targetContentId);
+      if (foundContent) {
+        if (campaignWithContent?.clientId) {
+          setActiveClientId(campaignWithContent.clientId);
+        }
+        setActiveTab('notifications');
+        setSelectedContent(foundContent);
+        return;
+      }
+    }
+    setActiveTab('notifications');
+  }, [allCampaigns, campaigns]);
+
+  // Listen to Service Worker push foreground messages & notification click deep-links
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+
+    const handleSwMessage = (event: MessageEvent) => {
+      const data = event.data;
+      if (!data || typeof data !== 'object') return;
+
+      if (data.type === 'OPEN_NOTIFICATION') {
+        openPushNotificationTarget({
+          clientId: data.clientId,
+          targetContentId: data.targetContentId,
+        });
+      } else if (data.type === 'PUSH_RECEIVED_FOREGROUND' && data.payload) {
+        toast.info(data.payload.title || 'Nueva Notificación', {
+          description: data.payload.body || '',
+          action: {
+            label: 'Ver',
+            onClick: () =>
+              openPushNotificationTarget({
+                clientId: data.payload.clientId,
+                targetContentId: data.payload.targetContentId,
+              }),
+          },
+        });
+      }
+    };
+
+    navigator.serviceWorker.addEventListener('message', handleSwMessage);
+    return () => {
+      navigator.serviceWorker.removeEventListener('message', handleSwMessage);
+    };
+  }, [openPushNotificationTarget]);
+
+  // Handle cold-start deep link from tapping a mobile/PC OS notification (?openNotif=1)
+  useEffect(() => {
+    if (!isAuthenticated || !isDataLoaded) return;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('openNotif') === '1') {
+        const clientId = params.get('clientId') || undefined;
+        const targetContentId = params.get('targetContentId') || undefined;
+        openPushNotificationTarget({ clientId, targetContentId });
+        params.delete('openNotif');
+        params.delete('clientId');
+        params.delete('targetContentId');
+        params.delete('notifId');
+        const nextQuery = params.toString();
+        const cleanUrl = `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}`;
+        window.history.replaceState({}, '', cleanUrl);
+      }
+    } catch {}
+  }, [isAuthenticated, isDataLoaded, openPushNotificationTarget]);
+
+  // Notify once locally when a property hits 15-day milestone alerts within the last 48h
+  useEffect(() => {
+    if (!isAuthenticated || !isDataLoaded || !currentUser?.id || properties.length === 0) return;
+    if (typeof window === 'undefined' || !('Notification' in window) || Notification.permission !== 'granted') return;
+
+    const storageKey = `ec_pushed_prop_alerts_v1_${currentUser.id}`;
+    let seenIds: Set<string>;
+    try {
+      seenIds = new Set(JSON.parse(localStorage.getItem(storageKey) || '[]'));
+    } catch {
+      seenIds = new Set();
+    }
+
+    const clientProps = properties.filter(p => belongsToAnyClient(p.clientId, allClients));
+    const alerts = buildPropertySystemAlerts(clientProps, allClients).filter(a => !a.isResolved);
+    const recentCutoffMs = Date.now() - 48 * 60 * 60 * 1000;
+    let changed = false;
+
+    for (const alert of alerts) {
+      if (seenIds.has(alert.id)) continue;
+      seenIds.add(alert.id);
+      changed = true;
+      const createdMs = alert.createdAt ? new Date(alert.createdAt).getTime() : 0;
+      if (createdMs >= recentCutoffMs) {
+        void showLocalSystemNotification({
+          title: alert.title,
+          body: alert.body,
+          tag: alert.id,
+          clientId: alert.clientId,
+          notificationId: alert.id,
+        });
+      }
+    }
+
+    if (changed) {
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(Array.from(seenIds).slice(-300)));
+      } catch {}
+    }
+  }, [isAuthenticated, isDataLoaded, currentUser?.id, properties, allClients, belongsToAnyClient]);
 
   useEffect(() => {
     if (!currentUser?.id || !isDataLoaded) return;
@@ -1700,24 +1536,28 @@ export default function App() {
             }
           });
 
-          // Migrate legacy settings/rolePermissions saved before 'properties' (Cartera Activa) was added to client defaults
+          // Migrate legacy settings/rolePermissions saved before 'properties' and 'brand' were added across team roles
           const schemaVersion = typeof rolePermsData._schemaVersion === 'number' ? rolePermsData._schemaVersion : 1;
-          if (schemaVersion < 2) {
+          if (schemaVersion < 3) {
+            const updates: Record<string, any> = { _schemaVersion: 3 };
             const existingClientPerms = Array.isArray(cleanPerms.client) ? cleanPerms.client : DEFAULT_ROLE_PERMISSIONS.client;
-            if (!existingClientPerms.includes('properties')) {
-              const upgradedClientPerms = Array.from(new Set([...existingClientPerms, 'properties'])) as AppModule[];
-              cleanPerms.client = upgradedClientPerms;
-              setDoc(
-                doc(db, 'settings', 'rolePermissions'),
-                { client: upgradedClientPerms, _schemaVersion: 2 },
-                { merge: true }
-              ).then(() => invalidateFsCache('settings_rolePermissions')).catch(() => {});
-            } else {
-              setDoc(
-                doc(db, 'settings', 'rolePermissions'),
-                { _schemaVersion: 2 },
-                { merge: true }
-              ).then(() => invalidateFsCache('settings_rolePermissions')).catch(() => {});
+            const upgradedClientPerms = Array.from(new Set([...existingClientPerms, 'properties', 'brand'])) as AppModule[];
+            cleanPerms.client = upgradedClientPerms;
+            updates.client = upgradedClientPerms;
+
+            (['editor', 'designer', 'cm', 'filmmaker', 'director', 'asistente', 'administrativo'] as UserRole[]).forEach((r) => {
+              const curr = Array.isArray(cleanPerms[r]) ? cleanPerms[r] : DEFAULT_ROLE_PERMISSIONS[r];
+              if (!curr.includes('brand')) {
+                const upgraded = Array.from(new Set([...curr, 'brand'])) as AppModule[];
+                cleanPerms[r] = upgraded;
+                updates[r] = upgraded;
+              }
+            });
+
+            if (isAdmin) {
+              setDoc(doc(db, 'settings', 'rolePermissions'), updates, { merge: true })
+                .then(() => invalidateFsCache('settings_rolePermissions'))
+                .catch(() => {});
             }
           }
 
@@ -1735,21 +1575,29 @@ export default function App() {
 
     loadReferenceData();
     return () => { cancelled = true; };
-  }, [isAuthenticated, currentUser.id, syncTick]);
+  }, [isAuthenticated, currentUser.id, isAdmin, syncTick]);
 
-  // Realtime listeners for active workspace collections (campaigns, tasks, followers, organic_follows)
+  // Realtime listener for workspace campaigns (load all quarters so legacy/untagged docs and instant Q-switching never drop campaigns)
   useEffect(() => {
     if (!isAuthenticated || !currentUser.id) return;
 
-    const campaignsQ = query(collection(db, 'campaigns'), where('quarter', '==', activeQuarter));
+    const campaignsQ = query(collection(db, 'campaigns'));
     const unsubCamps = onSnapshot(campaignsQ, (snap) => {
+      campaignsSnapshotReadyRef.current = true;
       setAllCampaigns(snap.docs.map(d => ({ id: d.id, ...d.data() }) as Campaign));
     }, (error) => handleFirestoreError(error, OperationType.GET, 'campaigns'));
 
-    const tasksQ = query(collection(db, 'tasks'), where('quarter', '==', activeQuarter));
-    const unsubTasks = onSnapshot(tasksQ, (snap) => {
-      setAllTasks(snap.docs.map(d => ({ id: d.id, ...d.data() }) as Task));
-    }, (error) => handleFirestoreError(error, OperationType.GET, 'tasks'));
+    return () => {
+      unsubCamps();
+    };
+  }, [isAuthenticated, currentUser.id]);
+
+  // Tab-scoped realtime listeners for organic/follower tabs (staff only)
+  useEffect(() => {
+    if (!isAuthenticated || !currentUser.id || isClient) return;
+    if (!['crm', 'community_manager', 'estadisticas_organico', 'cercania', 'seguimiento_organico'].includes(activeTab)) {
+      return;
+    }
 
     const followersQ = query(collection(db, 'followers'));
     const unsubFollowers = onSnapshot(followersQ, (snap) => {
@@ -1762,12 +1610,10 @@ export default function App() {
     }, (error) => handleFirestoreError(error, OperationType.GET, 'organic_follows'));
 
     return () => {
-      unsubCamps();
-      unsubTasks();
       unsubFollowers();
       unsubOrganic();
     };
-  }, [isAuthenticated, currentUser.id, activeQuarter]);
+  }, [isAuthenticated, currentUser.id, isClient, activeTab]);
 
   // Lazy-load secondary collections ONLY when the user opens a tab/modal that consumes them
   useEffect(() => {
@@ -1799,7 +1645,18 @@ export default function App() {
       }
     });
 
-    if (['tasks', 'cliente'].includes(activeTab) || Boolean(selectedTask)) {
+    if (activeTab === 'notifications') {
+      ensureCollection(`tasks_${activeQuarter}`, async () => {
+        const docs = await getDocsSmart<Task>(
+          query(collection(db, 'tasks'), where('quarter', '==', activeQuarter)),
+          `tasks_${activeQuarter}`,
+          { ttlMs: FS_TTL_OPERATIONAL }
+        );
+        if (!cancelled) setAllTasks(docs);
+      });
+    }
+
+    if (['cliente'].includes(activeTab)) {
       ensureCollection(`minutes_${activeQuarter}`, async () => {
         const quarterMinutes = await getDocsSmart<MeetingMinute>(
           query(collection(db, 'minutes'), where('quarter', '==', activeQuarter)),
@@ -1815,14 +1672,14 @@ export default function App() {
       });
     }
 
-    if (['filmmaker', 'admin', 'tasks', 'calendar'].includes(activeTab) || Boolean(selectedContent)) {
+    if (['filmmaker', 'admin', 'calendar'].includes(activeTab) || Boolean(selectedContent)) {
       ensureCollection('shootings', async () => {
         const docs = await getDocsSmart<Shooting>(collection(db, 'shootings'), 'shootings', { ttlMs: FS_TTL_OPERATIONAL });
         if (!cancelled) setAllShootings(docs);
       });
     }
 
-    if (['finance'].includes(activeTab)) {
+    if (!isClient && ['finance'].includes(activeTab)) {
       ensureCollection('services', async () => {
         const docs = await getDocsSmart<FinancialService>(collection(db, 'services'), 'services', { ttlMs: FS_TTL_STATIC });
         if (!cancelled) setAllServices(docs);
@@ -1837,7 +1694,7 @@ export default function App() {
       });
     }
 
-    if (['finance', 'calendar', 'editor', 'diseno', 'publicador'].includes(activeTab) || Boolean(selectedContent)) {
+    if (!isClient && (['finance', 'calendar', 'editor', 'diseno', 'publicador'].includes(activeTab) || Boolean(selectedContent))) {
       ensureCollection('element_values', async () => {
         const docs = await getDocsSmart<ElementValue>(collection(db, 'element_values'), 'element_values', { ttlMs: FS_TTL_STATIC });
         if (!cancelled) setAllElementValues(docs);
@@ -1858,29 +1715,15 @@ export default function App() {
       });
     }
 
-    if (['landing'].includes(activeTab)) {
+    if (!isClient && ['landing'].includes(activeTab)) {
       ensureCollection('leads', async () => {
         const docs = await getDocsSmart<LandingLead>(collection(db, 'leads'), 'leads', { ttlMs: FS_TTL_OPERATIONAL });
         if (!cancelled) setAllLeads(docs);
       });
     }
 
-    if (['community_manager', 'estadisticas_organico', 'cercania', 'seguimiento_organico', 'crm'].includes(activeTab)) {
-      ensureCollection('followers', async () => {
-        const docs = await getDocsSmart<Follower>(collection(db, 'followers'), 'followers', { ttlMs: FS_TTL_OPERATIONAL });
-        if (!cancelled) setAllFollowers(docs);
-      });
-    }
-
-    if (['seguimiento_organico', 'estadisticas_organico', 'community_manager'].includes(activeTab)) {
-      ensureCollection('organic_follows', async () => {
-        const docs = await getDocsSmart<OrganicFollow>(collection(db, 'organic_follows'), 'organic_follows', { ttlMs: FS_TTL_OPERATIONAL });
-        if (!cancelled) setAllOrganicFollows(docs);
-      });
-    }
-
     return () => { cancelled = true; };
-  }, [isAuthenticated, currentUser.id, activeTab, activeQuarter, Boolean(selectedContent), Boolean(selectedTask), syncTick]);
+  }, [isAuthenticated, currentUser.id, isClient, activeTab, activeQuarter, Boolean(selectedContent), Boolean(selectedTask), syncTick]);
 
   useEffect(() => {
     if (!messaging) return;
@@ -1895,12 +1738,11 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const handlePopState = (e: PopStateEvent) => {
+    const handlePopState = () => {
       const anyModalOpen = !!(
         selectedContent || deleteConfirmation || deleteSprintConfirmation || 
         addingToWeek || isFeedbackModalOpen || isClientPickerOpen || 
-        isTemplateModalOpen || editingSprintId || editingSprintGoalId || 
-        isRankingModalOpen || isImportModalOpen
+        isTemplateModalOpen || isRankingModalOpen || isImportModalOpen || isSelectingQuickAccess
       );
 
       if (anyModalOpen) {
@@ -1911,10 +1753,9 @@ export default function App() {
         setIsFeedbackModalOpen(false);
         setIsClientPickerOpen(false);
         setIsTemplateModalOpen(false);
-        setEditingSprintId(null);
-        setEditingSprintGoalId(null);
         setIsRankingModalOpen(false);
         setIsImportModalOpen(false);
+        setIsSelectingQuickAccess(false);
       }
     };
 
@@ -1923,15 +1764,14 @@ export default function App() {
   }, [
     selectedContent, deleteConfirmation, deleteSprintConfirmation, addingToWeek,
     isFeedbackModalOpen, isClientPickerOpen, isTemplateModalOpen,
-    editingSprintId, editingSprintGoalId, isRankingModalOpen, isImportModalOpen
+    isRankingModalOpen, isImportModalOpen, isSelectingQuickAccess
   ]);
 
   useEffect(() => {
     const anyModalOpen = !!(
       selectedContent || deleteConfirmation || deleteSprintConfirmation || 
       addingToWeek || isFeedbackModalOpen || isClientPickerOpen || 
-      isTemplateModalOpen || editingSprintId || editingSprintGoalId || 
-      isRankingModalOpen || isImportModalOpen
+      isTemplateModalOpen || isRankingModalOpen || isImportModalOpen || isSelectingQuickAccess
     );
 
     if (anyModalOpen) {
@@ -1940,7 +1780,7 @@ export default function App() {
   }, [
     !!selectedContent, !!deleteConfirmation, !!deleteSprintConfirmation, !!addingToWeek,
     isFeedbackModalOpen, isClientPickerOpen, isTemplateModalOpen,
-    !!editingSprintId, !!editingSprintGoalId, isRankingModalOpen, isImportModalOpen
+    isRankingModalOpen, isImportModalOpen, isSelectingQuickAccess
   ]);
 
 
@@ -1966,59 +1806,36 @@ export default function App() {
   // Sync sprints when client or quarter changes
   useEffect(() => {
     if (!activeClientId) return;
-    
+
     if (activeClientId === 'all') {
-      const allActiveCamps = campaigns.filter(c => c.quarter === activeQuarter);
-      // We need to flatten sprints from all campaigns
-      // To avoid ID collisions, we could prefix sprint IDs with clientId, or just ensure they are unique
+      const allActiveCamps = campaigns.filter(c => matchesCampaignQuarter(c, activeQuarter));
       const combinedSprints: CalendarSprint[] = [];
       allActiveCamps.forEach(camp => {
         (camp.sprints || []).forEach(sprint => {
-          // Add clientId to sprint name for context
-          const cName = clients.find(c => c.id === camp.clientId)?.name || 'Cliente';
+          const cObj = clients.find(c => c.id === camp.clientId) || allClients.find(c => c.id === camp.clientId);
+          const cName = cObj?.fantasyName || cObj?.name || 'Cliente';
           combinedSprints.push({
             ...sprint,
-            id: `${camp.clientId}_${sprint.id}`, // Ensure unique IDs in global view
+            id: `${camp.clientId}_${sprint.id}`,
             name: `${cName} - ${sprint.name}`
           });
         });
       });
       setSprints(combinedSprints);
     } else {
-      const clientCamps = [...campaigns]
-        .filter(c => c.clientId === activeClientId && c.quarter === activeQuarter)
-        .sort((a, b) => (b.id?.startsWith('campaign_') ? 1 : 0) - (a.id?.startsWith('campaign_') ? 1 : 0));
+      const clientCamps = campaigns
+        .filter(c => matchesCampaignClient(c, activeClientId, allClients, selectedClientObj) && matchesCampaignQuarter(c, activeQuarter));
       const allMatchingSprints = clientCamps.flatMap(c => c.sprints || []);
-      
-      // Log for debugging (will show in developer console)
+
       if (clientCamps.length > 0) {
         console.log(`Loading ${allMatchingSprints.length} sprints across ${clientCamps.length} campaign docs for client ${activeClientId} (${activeQuarter})`);
       } else if (campaigns.length > 0) {
         console.warn(`No campaign found for client ${activeClientId} in ${activeQuarter}, total campaigns in memory: ${campaigns.length}`);
       }
-      
-      // Deduplicate sprints and contents globally by ID across all sprints & weeks
-      const seenSprintIds = new Set<string>();
-      const seenGlobalContentIds = new Set<string>();
-      const dedupedSprints = allMatchingSprints.filter(s => {
-        if (seenSprintIds.has(s.id)) return false;
-        seenSprintIds.add(s.id);
-        return true;
-      }).map(sprint => ({
-        ...sprint,
-        weeks: (sprint.weeks || []).map(week => ({
-          ...week,
-          contents: (week.contents || []).filter(c => {
-            if (seenGlobalContentIds.has(c.id)) return false;
-            seenGlobalContentIds.add(c.id);
-            return true;
-          })
-        }))
-      }));
-      
-      setSprints(dedupedSprints);
+
+      setSprints(deduplicateSprintsList(allMatchingSprints));
     }
-  }, [campaigns, activeClientId, activeQuarter, clients]);
+  }, [campaigns, activeClientId, activeQuarter, clients, allClients, selectedClientObj]);
 
   // --- AUTO-BACKUP SYSTEM ---
   const sprintsRef = React.useRef(sprints);
@@ -2156,227 +1973,11 @@ export default function App() {
 
   const allClientSprints = useMemo(() => {
     const relevantCampaigns = (activeClientId === 'all' || !activeClientId)
-      ? allCampaigns.filter(c => c.quarter === activeQuarter)
-      : allCampaigns.filter(c => c.clientId === activeClientId && c.quarter === activeQuarter);
-    
-    return (relevantCampaigns || []).flatMap(c => c?.sprints || []);
-  }, [allCampaigns, activeClientId, activeQuarter]);
+      ? campaigns.filter(c => matchesCampaignQuarter(c, activeQuarter))
+      : campaigns.filter(c => matchesCampaignClient(c, activeClientId, allClients, selectedClientObj) && matchesCampaignQuarter(c, activeQuarter));
 
-  const dailyPerformanceData = useMemo(() => {
-    const dailyData: Record<string, any> = {};
-    const quarterDays = getDaysInQuarter(activeQuarter);
-    
-    // Initialize with all days of the quarter (YYYY-MM-DD)
-    quarterDays.forEach(date => {
-      const [y, m, d] = date.split('-').map(Number);
-      dailyData[date] = { 
-        date, 
-        sortDate: new Date(y, m - 1, d), 
-        views: 0, 
-        reach: 0,
-        feedViews: 0,
-        feedReach: 0,
-        feedLikes: 0,
-        feedShares: 0,
-        feedSaves: 0,
-        feedComments: 0,
-        feedFollows: 0,
-        feedClicks: 0,
-        storiesViews: 0,
-        storiesReach: 0,
-        storiesLikes: 0,
-        storiesShares: 0,
-        storiesSaves: 0,
-        storiesReplies: 0,
-        storiesFollows: 0,
-        storiesClicks: 0,
-        likes: 0,
-        shares: 0,
-        saves: 0,
-        follows: 0,
-        comments: 0,
-        clicks: 0,
-        profileVisits: 0,
-        navigation: 0,
-        stickerTaps: 0,
-        replies: 0
-      };
-    });
-    
-    // Get ALL campaigns for the client in this quarter to avoid "gaps" if multiple campaigns exist
-    const campaignsToProcess = (activeClientId === 'all' || !activeClientId)
-      ? allCampaigns.filter(c => c.quarter === activeQuarter)
-      : allCampaigns.filter(c => c.clientId === activeClientId && c.quarter === activeQuarter);
-
-    // Deduplicate to avoid summing same client data multiple times if duplicate campaign docs exist
-    // This is the primary cause of "too high" metrics if multiple campaign records are present
-    const dedupedMap = new Map<string, Campaign>();
-    campaignsToProcess.forEach(camp => {
-      const key = `${camp.clientId}_${camp.quarter}`;
-      // Prioritize campaigns with more data or consistent ID pattern
-      if (!dedupedMap.has(key) || camp.id.startsWith('campaign_')) {
-        dedupedMap.set(key, camp);
-      }
-    });
-    const relevantCampaigns = Array.from(dedupedMap.values());
-
-    relevantCampaigns.forEach(campaign => {
-      // 1. Add raw daily metrics first (they provide the most complete "Account" view)
-      if (campaign.dailyMetrics) {
-        Object.entries(campaign.dailyMetrics as Record<string, ContentMetrics>).forEach(([date, metrics]) => {
-          if (dailyData[date]) {
-            dailyData[date].views += (metrics.views || 0);
-            dailyData[date].reach += (metrics.reach || 0);
-            dailyData[date].feedViews += (metrics.feedViews || metrics.views || 0);
-            dailyData[date].feedReach += (metrics.feedReach || metrics.reach || 0);
-            dailyData[date].storiesViews += (metrics.storiesViews || 0);
-            dailyData[date].storiesReach += (metrics.storiesReach || 0);
-            
-            // Likes, shares, etc
-            dailyData[date].likes += (metrics.likes || 0);
-            dailyData[date].shares += (metrics.shares || 0);
-            dailyData[date].saves += (metrics.saves || 0);
-            dailyData[date].follows += (metrics.follows || 0);
-            dailyData[date].comments += (metrics.comments || 0);
-            dailyData[date].clicks += (metrics.clicks || 0);
-            
-            // Split metrics if available, or fallback to global if it's the only source
-            dailyData[date].feedLikes += (metrics.feedLikes || 0);
-            dailyData[date].feedShares += (metrics.feedShares || 0);
-            dailyData[date].feedSaves += (metrics.feedSaves || 0);
-            dailyData[date].feedComments += (metrics.feedComments || 0);
-            dailyData[date].feedFollows += (metrics.feedFollows || 0);
-            dailyData[date].feedClicks += (metrics.feedClicks || 0);
-            
-            dailyData[date].storiesLikes += (metrics.storiesLikes || 0);
-            dailyData[date].storiesShares += (metrics.storiesShares || 0);
-            dailyData[date].storiesSaves += (metrics.storiesSaves || 0);
-            dailyData[date].storiesReplies += (metrics.storiesReplies || 0);
-            dailyData[date].storiesFollows += (metrics.storiesFollows || 0);
-            dailyData[date].storiesClicks += (metrics.storiesClicks || 0);
-            
-            dailyData[date].profileVisits += (metrics.profileVisits || 0);
-            dailyData[date].navigation += (metrics.navigation || 0);
-            dailyData[date].stickerTaps += (metrics.stickerTaps || 0);
-            dailyData[date].replies += (metrics.storiesReplies || metrics.comments || 0);
-          }
-        });
-      }
-
-      // 2. Add individual content metrics for posts NOT already covered by dailyMetrics 
-      const daysWithGlobalMetrics = new Set(Object.keys(campaign.dailyMetrics || {}));
-
-      (campaign.sprints || []).forEach(s => {
-        s.weeks.forEach(w => {
-          // Feed Posts
-          w.contents.forEach(content => {
-            if (!content.publishDate) return;
-            const date = standardizeDate(content.publishDate, activeQuarter);
-            if (date && dailyData[date] && !daysWithGlobalMetrics.has(date)) {
-              const m = content.metrics;
-              dailyData[date].views += (m?.views || 0);
-              dailyData[date].reach += (m?.reach || 0);
-              dailyData[date].feedViews += (m?.views || 0);
-              dailyData[date].feedReach += (m?.reach || 0);
-              
-              dailyData[date].likes += (m?.likes || 0);
-              dailyData[date].feedLikes += (m?.likes || 0);
-              
-              dailyData[date].shares += (m?.shares || 0);
-              dailyData[date].feedShares += (m?.shares || 0);
-              
-              dailyData[date].saves += (m?.saves || 0);
-              dailyData[date].feedSaves += (m?.saves || 0);
-              
-              dailyData[date].follows += (m?.follows || 0);
-              dailyData[date].feedFollows += (m?.follows || 0);
-              
-              dailyData[date].comments += (m?.comments || 0);
-              dailyData[date].feedComments += (m?.comments || 0);
-              
-              dailyData[date].clicks += (m?.clicks || 0);
-              dailyData[date].feedClicks += (m?.clicks || 0);
-            }
-          });
-
-          // Stories
-          const stories = w.storyProposals || [];
-          stories.forEach(story => {
-            if (!story.publishDate) return;
-            const date = standardizeDate(story.publishDate, activeQuarter);
-            if (date && dailyData[date] && !daysWithGlobalMetrics.has(date)) {
-              const m = story.metrics;
-              dailyData[date].views += (m?.views || 0);
-              dailyData[date].reach += (m?.reach || 0);
-              dailyData[date].storiesViews += (m?.views || 0);
-              dailyData[date].storiesReach += (m?.reach || 0);
-              
-              dailyData[date].likes += (m?.likes || 0);
-              dailyData[date].storiesLikes += (m?.likes || 0);
-              
-              dailyData[date].shares += (m?.shares || 0);
-              dailyData[date].storiesShares += (m?.shares || 0);
-              
-              dailyData[date].saves += (m?.saves || 0);
-              dailyData[date].storiesSaves += (m?.saves || 0);
-              
-              dailyData[date].follows += (m?.follows || 0);
-              dailyData[date].storiesFollows += (m?.follows || 0);
-              
-              dailyData[date].comments += (m?.comments || 0);
-              dailyData[date].storiesReplies += (m?.comments || 0);
-              
-              dailyData[date].replies += (m?.comments || 0);
-              dailyData[date].profileVisits += (m?.profileVisits || 0);
-              dailyData[date].navigation += (m?.navigation || 0);
-              dailyData[date].stickerTaps += (m?.stickerTaps || 0);
-              
-              dailyData[date].clicks += (m?.clicks || 0);
-              dailyData[date].storiesClicks += (m?.clicks || 0);
-            }
-          });
-        });
-      });
-    });
-
-    return Object.values(dailyData)
-      .sort((a, b) => a.sortDate.getTime() - b.sortDate.getTime())
-      .map(d => {
-        const [y, m, day] = d.date.split('-');
-        return {
-          name: `${day}/${m}`, // DD/MM for display
-          views: d.views,
-          reach: d.reach,
-          feedViews: d.feedViews,
-          feedReach: d.feedReach,
-          feedLikes: d.feedLikes,
-          feedShares: d.feedShares,
-          feedSaves: d.feedSaves,
-          feedComments: d.feedComments,
-          feedFollows: d.feedFollows,
-          feedClicks: d.feedClicks,
-          storiesViews: d.storiesViews,
-          storiesReach: d.storiesReach,
-          storiesLikes: d.storiesLikes,
-          storiesShares: d.storiesShares,
-          storiesSaves: d.storiesSaves,
-          storiesReplies: d.storiesReplies,
-          storiesFollows: d.storiesFollows,
-          storiesClicks: d.storiesClicks,
-          likes: d.likes,
-          shares: d.shares,
-          saves: d.saves,
-          follows: d.follows,
-          comments: d.comments,
-          clicks: d.clicks,
-          profileVisits: d.profileVisits,
-          navigation: d.navigation,
-          stickerTaps: d.stickerTaps,
-          replies: d.replies,
-          fullDate: d.date
-        };
-      });
-  }, [allCampaigns, activeClientId, activeQuarter]);
+    return deduplicateSprintsList((relevantCampaigns || []).flatMap(c => c?.sprints || []));
+  }, [campaigns, activeClientId, activeQuarter, allClients, selectedClientObj]);
 
   const handleAddRole = async (role: CustomRole) => {
     try {
@@ -2443,28 +2044,29 @@ export default function App() {
   };
 
   const handleAddTask = async (task: Task) => {
-    // Ensure we use assigneeIds in state to match the updated type
     setAllTasks(prev => [task, ...prev]);
     await setDoc(doc(db, 'tasks', task.id), task);
-      toast.success("Datos guardados correctamente");
+    invalidateFsCache('tasks');
+    toast.success("Datos guardados correctamente");
   };
 
   const handleUpdateTask = async (task: Task) => {
     setAllTasks(prev => prev.map(t => t.id === task.id ? task : t));
     await setDoc(doc(db, 'tasks', task.id), task, { merge: true });
-      toast.success("Datos guardados correctamente");
+    invalidateFsCache('tasks');
+    toast.success("Datos guardados correctamente");
   };
 
   const handleUpdateTasks = async (tasksToUpdate: Task[]) => {
     if (tasksToUpdate.length === 0) return;
     const map = new Map(tasksToUpdate.map(t => [t.id, t]));
     setAllTasks(prev => prev.map(t => map.get(t.id) || t));
-    const { doc, writeBatch } = await import('firebase/firestore');
     const batch = writeBatch(db);
     tasksToUpdate.forEach(t => {
       batch.set(doc(db, 'tasks', t.id), t, { merge: true });
     });
     await batch.commit();
+    invalidateFsCache('tasks');
     toast.success("Tareas actualizadas correctamente");
   };
 
@@ -2472,43 +2074,41 @@ export default function App() {
     setAllMinutes(prev => [...prev, minute]);
     await setDoc(doc(db, 'minutes', minute.id), minute);
     invalidateFsCache('minutes');
-      toast.success("Datos guardados correctamente");
+    toast.success("Datos guardados correctamente");
   };
 
   const handleUpdateMinute = async (minute: MeetingMinute) => {
     setAllMinutes(prev => prev.map(m => m.id === minute.id ? minute : m));
     await setDoc(doc(db, 'minutes', minute.id), minute);
     invalidateFsCache('minutes');
-      toast.success("Datos guardados correctamente");
+    toast.success("Datos guardados correctamente");
   };
 
   const handleDeleteTask = async (id: string) => {
     setAllTasks(prev => prev.filter(t => t.id !== id));
-    const { deleteDoc, doc } = await import('firebase/firestore');
     await deleteDoc(doc(db, 'tasks', id));
+    invalidateFsCache('tasks');
   };
 
   const handleDeleteTasks = async (ids: string[]) => {
     setAllTasks(prev => prev.filter(t => !ids.includes(t.id)));
-    const { deleteDoc, doc, writeBatch } = await import('firebase/firestore');
     const batch = writeBatch(db);
     ids.forEach(id => {
       batch.delete(doc(db, 'tasks', id));
     });
     await batch.commit();
+    invalidateFsCache('tasks');
   };
 
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleLogin = async (email: string, password: string) => {
     setLoginError('');
     setIsAuthChecking(true);
-    const normalizedEmail = loginEmail.toLowerCase().trim();
+    const normalizedEmail = email.toLowerCase().trim();
     try {
       let cred;
       try {
-        cred = await signInWithEmailAndPassword(auth, normalizedEmail, loginPassword);
+        cred = await signInWithEmailAndPassword(auth, normalizedEmail, password);
       } catch (signInErr: any) {
-        // Only auto-provision Firebase Auth credentials if the email is pre-authorized in Firestore (or primary admin / empty workspace)
         const shouldAttemptProvision =
           signInErr?.code === 'auth/user-not-found' ||
           signInErr?.code === 'auth/invalid-credential' ||
@@ -2531,7 +2131,7 @@ export default function App() {
           }
 
           try {
-            cred = await createUserWithEmailAndPassword(auth, normalizedEmail, loginPassword);
+            cred = await createUserWithEmailAndPassword(auth, normalizedEmail, password);
           } catch (signUpErr: any) {
             if (signUpErr?.code === 'auth/email-already-in-use') {
               throw new Error('Contraseña incorrecta. Por favor, verifica tus datos de acceso.');
@@ -2594,60 +2194,59 @@ export default function App() {
 
   const syncCampaignSprints = async (nextSprints: CalendarSprint[]) => {
     if (!activeClientId || activeClientId === 'all') return;
+    if (!campaignsSnapshotReadyRef.current) {
+      toast.info("Sincronizando campañas desde el servidor, intenta en un segundo.");
+      return;
+    }
 
-    // 1. Deduplicate by ID
-    const seenSprintIds = new Set<string>();
-    const cleanedSprints = nextSprints.filter(s => {
-      if (seenSprintIds.has(s.id)) return false;
-      seenSprintIds.add(s.id);
-      return true;
-    }).map(sprint => ({
-      ...sprint,
-      weeks: (sprint.weeks || []).map(week => {
-        const seenContentIds = new Set<string>();
-        return {
-          ...week,
-          contents: (week.contents || []).filter(c => {
-            if (seenContentIds.has(c.id)) return false;
-            seenContentIds.add(c.id);
-            return true;
-          })
-        };
-      })
-    }));
-
+    const cleanedSprints = deduplicateSprintsList(nextSprints);
     setSprints(cleanedSprints);
-    
-    // Use a deterministic ID based on client and quarter to prevent duplicates
-    const deterministicId = `campaign_${activeClientId}_${activeQuarter.replace(/\s+/g, '_')}`;
-    
+
+    const canonicalClientId = selectedClientObj?.id || activeClientId;
+    const deterministicId = `campaign_${canonicalClientId}_${activeQuarter.replace(/\s+/g, '_')}`;
+
+    // Find existing campaign docs for this client & quarter so legacy docs aren't shadowed or orphaned
+    const matchingExistingDocs = allCampaigns.filter(
+      c => matchesCampaignClient(c, canonicalClientId, allClients, selectedClientObj) && matchesCampaignQuarter(c, activeQuarter)
+    );
+    const mergedExisting = mergeDuplicateCampaigns(matchingExistingDocs, allClients)[0];
+    const targetDocId = mergedExisting?.id || deterministicId;
+
     const campaignData: Campaign = {
-      id: deterministicId,
-      clientId: activeClientId,
-      name: `Campaña ${activeQuarter}`,
+      id: targetDocId,
+      clientId: canonicalClientId,
+      name: mergedExisting?.name || `Campaña ${activeQuarter}`,
       quarter: activeQuarter,
+      ...(mergedExisting?.dailyMetrics ? { dailyMetrics: mergedExisting.dailyMetrics } : {}),
       sprints: cleanedSprints
     };
 
+    setAllCampaigns(prev => {
+      const targetIds = new Set(matchingExistingDocs.map(d => d.id));
+      targetIds.add(targetDocId);
+      const updated = prev.map(c => targetIds.has(c.id) ? { ...c, clientId: canonicalClientId, quarter: activeQuarter, sprints: cleanedSprints } : c);
+      if (!prev.some(c => c.id === targetDocId)) {
+        updated.push(campaignData);
+      }
+      return updated;
+    });
+
     try {
-      console.log(`Syncing campaign for client ${activeClientId} using ID: ${deterministicId}`);
-      await setDoc(doc(db, 'campaigns', deterministicId), cleanObject(campaignData), { merge: true });
+      await setDoc(doc(db, 'campaigns', targetDocId), cleanObject(campaignData), { merge: true });
+      // Keep any duplicate docs for this exact client+quarter in sync so deletions don't resurrect stale items
+      const secondaryDocs = matchingExistingDocs.filter(d => d.id !== targetDocId);
+      for (const secDoc of secondaryDocs) {
+        await updateDoc(doc(db, 'campaigns', secDoc.id), cleanObject({
+          clientId: canonicalClientId,
+          quarter: activeQuarter,
+          sprints: cleanedSprints
+        })).catch(() => {});
+      }
       toast.success("Datos guardados correctamente");
     } catch (error) {
-      console.error("Error syncing campaign to Firestore:", error);
+      handleFirestoreError(error, OperationType.WRITE, `campaigns/${targetDocId}`);
+      toast.error("Error al guardar los datos de la campaña");
     }
-  };
-
-  const moveSprintToIndex = (fromIndex: number, toIndex: number) => {
-    if (fromIndex === toIndex) {
-      setMovingSprintIndex(null);
-      return;
-    }
-    const nextSprints = [...sprints];
-    const [movedSprint] = nextSprints.splice(fromIndex, 1);
-    nextSprints.splice(toIndex, 0, movedSprint);
-    syncCampaignSprints(nextSprints);
-    setMovingSprintIndex(null);
   };
 
   const handleSprintDragEnd = (event: DragEndEvent) => {
@@ -2894,9 +2493,8 @@ export default function App() {
       return { sprints };
   };
 
-  const handleImportCalendar = async (jsonToImport?: Record<string, unknown>) => {
-    const textToImport = jsonToImport ? JSON.stringify(jsonToImport) : importText;
-    if (!textToImport || !activeClientId) return;
+  const handleImportCalendar = async (jsonToImport?: Record<string, unknown>[]) => {
+    if (!jsonToImport || !activeClientId) return;
     if (activeClientId === 'all') {
       toast.error('Por favor, selecciona un cliente específico antes de importar. No se puede importar en la vista general.');
       return;
@@ -2904,8 +2502,7 @@ export default function App() {
     
     setIsImporting(true);
     
-    // Direct fallback logic - AI Disabled
-    const data = parseCalendarFallback(jsonToImport ? jsonToImport : JSON.parse(textToImport));
+    const data = parseCalendarFallback(jsonToImport);
     
     if (data && data.sprints) {
       const processedSprints = data.sprints.map((s: CalendarSprint) => ({
@@ -2924,7 +2521,6 @@ export default function App() {
       
       syncCampaignSprints(processedSprints);
       setIsImportModalOpen(false);
-      setImportText('');
     } else {
       toast.info("No se pudo procesar el formato, incluso con el fallback.");
     }
@@ -2999,7 +2595,7 @@ export default function App() {
       }
       
       // Now re-parse with the actual header row
-      const jsonObjects = utils.sheet_to_json(worksheet, { range: headerRowIdx, raw: false, defval: "" });
+      const jsonObjects = utils.sheet_to_json<Record<string, unknown>>(worksheet, { range: headerRowIdx, raw: false, defval: "" });
       handleImportCalendar(jsonObjects);
     } catch (error) {
       console.error('Error parsing file:', error);
@@ -3037,8 +2633,6 @@ export default function App() {
     
     const timestampStr = new Date().toISOString();
     const interactionId = Math.random().toString(36).substring(2, 10);
-
-    const { doc, setDoc } = await import('firebase/firestore');
 
     if (existing) {
       const newInteraction: Interaction = {
@@ -3111,32 +2705,33 @@ export default function App() {
 
     setAllOrganicFollows(prev => [...newFollowDocs, ...prev]);
 
-    const batch = writeBatch(db);
-    newFollowDocs.forEach(item => {
-      batch.set(doc(db, 'organic_follows', item.id), item);
-    });
-    await batch.commit();
+    for (let i = 0; i < newFollowDocs.length; i += 400) {
+      const batch = writeBatch(db);
+      newFollowDocs.slice(i, i + 400).forEach(item => {
+        batch.set(doc(db, 'organic_follows', item.id), item);
+      });
+      await batch.commit();
+    }
     invalidateFsCache('organic_follows');
 
     for (const [key, count] of Object.entries(additions)) {
       const [month, weekStr] = key.split('_');
-      const week = parseInt(weekStr);
-      const filteredFollows = allOrganicFollows.filter(o =>
+      const week = parseInt(weekStr, 10);
+      const previousCount = allOrganicFollows.filter(o =>
         o.clientId === activeClientId &&
         o.month === month &&
         o.week === week
-      );
-      const previousCount = filteredFollows.length;
+      ).length;
+      const updatedCount = previousCount + count;
 
-      if (previousCount < 25 && (previousCount + count) >= 25) {
-        await addDoc(collection(db, 'notifications'), {
+      if (previousCount < 25 && updatedCount >= 25) {
+        await createAndNotify({
           title: 'Objetivo de CM Alcanzado',
           body: `El CM ha cumplido el objetivo de seguir a 25 personas en la semana ${week} de ${month}`,
           type: 'comentario',
           roles: ['client', 'director'],
-          clientId: activeClientId,
-          read: false,
-          createdAt: new Date().toISOString()
+          clientId: activeClientId || undefined,
+          authorId: currentUser?.id,
         });
         toast.success(`¡Objetivo semanal cumplido para ${month} Semana ${week}!`);
       }
@@ -3194,10 +2789,9 @@ export default function App() {
     setAllContacts(prev => [contactWithAuth, ...prev]);
     setMatrizDeDatos(prev => [contactWithAuth, ...prev]);
     
-    const { setDoc, doc } = await import('firebase/firestore');
     await setDoc(doc(db, 'contacts', contactWithAuth.id), contactWithAuth);
     invalidateFsCache('contacts');
-      toast.success("Datos guardados correctamente");
+    toast.success("Datos guardados correctamente");
     
     if (!activeClientId && finalClientId) {
       setActiveClientId(finalClientId);
@@ -3232,13 +2826,13 @@ export default function App() {
     }
     setMatrizDeDatos(prev => [...processedContacts, ...prev]);
     
-    const { writeBatch } = await import('firebase/firestore');
-    const batch = writeBatch(db);
-    processedContacts.forEach(c => {
-      const ref = doc(db, 'contacts', c.id);
-      batch.set(ref, c);
-    });
-    await batch.commit();
+    for (let i = 0; i < processedContacts.length; i += 400) {
+      const batch = writeBatch(db);
+      processedContacts.slice(i, i + 400).forEach(c => {
+        batch.set(doc(db, 'contacts', c.id), c);
+      });
+      await batch.commit();
+    }
     invalidateFsCache('contacts');
     
     const message = availableSpace <= 0 
@@ -3247,6 +2841,61 @@ export default function App() {
         ? `Se agregaron ${contactsToCRM.length} contactos al CRM y ${newContacts.length} a la Matriz de Datos.`
         : `Se agregaron ${newContacts.length} contactos exitosamente.`;
     toast.info(message);
+  };
+
+  const handleUpdateContact = async (c: Contact, silent?: boolean) => {
+    const oldContact = allContacts.find(o => o.id === c.id);
+    const noteAdded = !silent && (c.notes?.length || 0) > (oldContact?.notes?.length || 0);
+
+    setAllContacts(prev => prev.map(old => old.id === c.id ? c : old));
+    setMatrizDeDatos(prev => prev.map(old => old.id === c.id ? c : old));
+    await setDoc(doc(db, 'contacts', c.id), c, { merge: true });
+    invalidateFsCache('contacts');
+    toast.success("Datos guardados correctamente");
+
+    if (noteAdded) {
+      await createAndNotify({
+        title: 'Novedades en CRM',
+        body: `Se ha agregado una nota al contacto ${c.name}`,
+        type: 'comentario',
+        roles: ['client', 'director'],
+        clientId: c.clientId,
+        authorId: currentUser?.id,
+      });
+      toast.info(`Notificación enviada por nueva nota en ${c.name}`);
+    }
+  };
+
+  const handleDeleteContact = async (id: string) => {
+    setAllContacts(prev => prev.filter(c => id !== c.id));
+    setMatrizDeDatos(prev => prev.filter(c => id !== c.id));
+    await deleteDoc(doc(db, 'contacts', id));
+    invalidateFsCache('contacts');
+  };
+
+  const handleDeleteMultipleContacts = async (ids: string[]) => {
+    setAllContacts(prev => prev.filter(c => !ids.includes(c.id)));
+    setMatrizDeDatos(prev => prev.filter(c => !ids.includes(c.id)));
+    for (let i = 0; i < ids.length; i += 400) {
+      const batch = writeBatch(db);
+      ids.slice(i, i + 400).forEach(id => {
+        batch.delete(doc(db, 'contacts', id));
+      });
+      await batch.commit();
+    }
+    invalidateFsCache('contacts');
+  };
+
+  const handleNotifyBulkNotes = async (count: number) => {
+    await createAndNotify({
+      title: 'Actualización Masiva de CRM',
+      body: `Se han agregado notas a un grupo de ${count} contactos`,
+      type: 'comentario',
+      roles: ['client', 'director'],
+      clientId: activeClientId || undefined,
+      authorId: currentUser?.id,
+    });
+    toast.success('Notificación masiva enviada correctamente');
   };
 
   const handleAddShooting = async (shooting: Shooting) => {
@@ -3449,152 +3098,147 @@ export default function App() {
   };
 
   const updateContentFields = async (contentId: string, updates: Partial<CalendarContent>) => {
-    // 1. Calculate next sprints from current state
+    const nowIso = new Date().toISOString();
+    let updatedContentForModal: CalendarContent | undefined;
+    let foundInSprints = false;
+
+    const applyUpdateToContent = (c: CalendarContent, notifClientId?: string | null, shouldTriggerSideEffects: boolean = false): CalendarContent => {
+      const updatedHistory = [...(c.statusHistory || [])];
+      if (updates.status && updates.status !== c.status) {
+        updatedHistory.push({
+          status: updates.status,
+          timestamp: nowIso
+        });
+
+        if (shouldTriggerSideEffects) {
+          const notification = getNotificationForStatusChange(c, c.status || 'Pendiente', updates.status);
+          if (notification) {
+            void createAndNotify({
+              ...notification,
+              clientId: notifClientId || activeClientId || undefined,
+              target: c.id,
+              isContent: true,
+              authorId: currentUser?.id,
+            });
+          }
+
+          if (currentUser) {
+            logCalendarActivity(
+              'STATUS_CHANGE',
+              'content',
+              c.id,
+              c.title,
+              { oldValue: c.status || 'Pendiente', newValue: updates.status },
+              currentUser.id,
+              currentUser.name,
+              notifClientId || (activeClientId !== 'all' ? activeClientId : c.memberId)
+            );
+          }
+        }
+      } else if (shouldTriggerSideEffects && currentUser && updates.propertyId && updates.propertyId !== c.propertyId) {
+        logCalendarActivity(
+          'ASSOCIATE_CONTENT',
+          'property',
+          updates.propertyId,
+          c.title,
+          { note: 'Pieza de contenido asociada a la propiedad' },
+          currentUser.id,
+          currentUser.name,
+          notifClientId || (activeClientId !== 'all' ? activeClientId : undefined)
+        );
+      }
+
+      return {
+        ...c,
+        ...updates,
+        statusHistory: updatedHistory
+      };
+    };
+
+    // 1. Update local `sprints` only if `contentId` is inside `sprints`
+    let triggeredSideEffects = false;
     const nextSprints = sprints.map(s => ({
       ...s,
-      weeks: s.weeks.map(w => ({
+      weeks: (s.weeks || []).map(w => ({
         ...w,
-        contents: w.contents.map(c => {
+        contents: (w.contents || []).map(c => {
           if (c.id === contentId) {
-            // Track status history if status is changing
-            let updatedHistory = [...(c.statusHistory || [])];
-            if (updates.status && updates.status !== c.status) {
-              updatedHistory.push({
-                status: updates.status,
-                timestamp: new Date().toISOString()
-              });
-              
-              // Trigger notification
-              const notification = getNotificationForStatusChange(c, c.status || 'Pendiente', updates.status);
-              if (notification) {
-                addDoc(collection(db, 'notifications'), {
-                  ...notification,
-                  clientId: activeClientId,
-                  target: c.id,
-                  isContent: true,
-                  read: false,
-                  createdAt: new Date().toISOString()
-                });
-              }
-
-              // Log status change
-              if (currentUser) {
-                logCalendarActivity(
-                  'STATUS_CHANGE', 
-                  'content', 
-                  c.id, 
-                  c.title, 
-                  { oldValue: c.status || 'Pendiente', newValue: updates.status }, 
-                  currentUser.id, 
-                  currentUser.name,
-                  activeClientId !== 'all' ? activeClientId : c.memberId // best effort for clientId
-                );
-              }
-            } else if (currentUser && updates.propertyId && updates.propertyId !== c.propertyId) {
-              // Log linking a property (skip noisy generic UPDATE writes to save database quota)
-              logCalendarActivity(
-                'ASSOCIATE_CONTENT', 
-                'property', 
-                updates.propertyId, 
-                c.title, 
-                { note: 'Pieza de contenido asociada a la propiedad' }, 
-                currentUser.id, 
-                currentUser.name,
-                activeClientId !== 'all' ? activeClientId : undefined
-              );
-            }
-
-            const updatedContent = { 
-              ...c, 
-              ...updates,
-              statusHistory: updatedHistory 
-            };
-            if (selectedContent?.id === contentId) setSelectedContent(updatedContent);
-            return updatedContent;
+            foundInSprints = true;
+            const shouldTrigger = !triggeredSideEffects;
+            triggeredSideEffects = true;
+            const nextItem = applyUpdateToContent(c, selectedClientObj?.id || activeClientId, shouldTrigger);
+            updatedContentForModal = nextItem;
+            return nextItem;
           }
           return c;
         })
       }))
     }));
 
-    // Update local state for fast UI
-    setSprints(nextSprints);
-    setAllCampaigns(prev => prev.map(camp => {
-      const hasContent = (camp.sprints || []).some(s => (s.weeks || []).some(w => (w.contents || []).some(c => c.id === contentId)));
-      if (!hasContent) return camp;
-      return {
-        ...camp,
-        sprints: (camp.sprints || []).map(s => ({
-          ...s,
-          weeks: (s.weeks || []).map(w => ({
-            ...w,
-            contents: (w.contents || []).map(c => {
-              if (c.id !== contentId) return c;
-              const updatedHistory = [...(c.statusHistory || [])];
-              if (updates.status && updates.status !== c.status) {
-                updatedHistory.push({ status: updates.status, timestamp: new Date().toISOString() });
-              }
-              return { ...c, ...updates, statusHistory: updatedHistory };
-            })
-          }))
+    if (foundInSprints) {
+      setSprints(nextSprints);
+    }
+
+    // 2. Locate ALL campaigns in memory that actually own `contentId`
+    const poolToSearch = allCampaigns.length > 0 ? allCampaigns : campaigns;
+    const updatedCampaignsToPersist: Campaign[] = [];
+
+    poolToSearch.forEach(camp => {
+      let hasContent = false;
+      const nextCampSprints = (camp.sprints || []).map(s => ({
+        ...s,
+        weeks: (s.weeks || []).map(w => ({
+          ...w,
+          contents: (w.contents || []).map(c => {
+            if (c.id !== contentId) return c;
+            hasContent = true;
+            const shouldTrigger = !triggeredSideEffects;
+            triggeredSideEffects = true;
+            const nextItem = applyUpdateToContent(c, getCanonicalCampaignClientId(camp, allClients) || camp.clientId, shouldTrigger);
+            updatedContentForModal = updatedContentForModal || nextItem;
+            return nextItem;
+          })
         }))
-      };
-    }));
+      }));
 
-    // 2. Sync to Firestore
-    let updatedContentFromPool: CalendarContent | undefined;
+      if (hasContent) {
+        updatedCampaignsToPersist.push({
+          ...camp,
+          quarter: resolveCampaignQuarter(camp) || camp.quarter,
+          sprints: nextCampSprints
+        });
+      }
+    });
 
-    if (activeClientId !== 'all') {
-      syncCampaignSprints(nextSprints);
-    } else {
-      // In 'all' mode, we find the specific campaign that owns this content
-      const poolToSearch = allCampaigns.length > 0 ? allCampaigns : campaigns;
-      const targetCampFound = poolToSearch.find(camp => 
-        (camp.sprints || []).some(s => (s.weeks || []).some(w => (w.contents || []).some(c => c.id === contentId)))
-      );
-      if (targetCampFound) {
-        const updatedCamp = {
-          ...targetCampFound,
-          sprints: (targetCampFound.sprints || []).map(s => ({
-            ...s,
-            weeks: (s.weeks || []).map(w => ({
-              ...w,
-              contents: (w.contents || []).map(c => {
-                if (c.id === contentId) {
-                  let updatedHistory = [...(c.statusHistory || [])];
-                  if (updates.status && updates.status !== c.status) {
-                    updatedHistory.push({
-                      status: updates.status,
-                      timestamp: new Date().toISOString()
-                    });
-                  }
-                  const nextItem: CalendarContent = { ...c, ...updates, statusHistory: updatedHistory };
-                  updatedContentFromPool = nextItem;
-                  return nextItem;
-                }
-                return c;
-              })
-            }))
-          }))
-        };
-        setAllCampaigns(prev => prev.map(camp => camp.id === updatedCamp.id ? updatedCamp : camp));
+    if (selectedContent?.id === contentId && updatedContentForModal) {
+      setSelectedContent(updatedContentForModal);
+    }
+
+    if (updatedCampaignsToPersist.length > 0) {
+      const updatedMap = new Map(updatedCampaignsToPersist.map(c => [c.id, c]));
+      setAllCampaigns(prev => prev.map(camp => updatedMap.get(camp.id) || camp));
+
+      for (const updatedCamp of updatedCampaignsToPersist) {
         try {
-          await setDoc(doc(db, 'campaigns', updatedCamp.id), updatedCamp, { merge: true });
+          await setDoc(doc(db, 'campaigns', updatedCamp.id), cleanObject(updatedCamp), { merge: true });
           toast.success("Datos guardados correctamente");
         } catch (error) {
-          console.error("Error updating campaign document:", error);
+          handleFirestoreError(error, OperationType.UPDATE, `campaigns/${updatedCamp.id}`);
         }
       }
+    } else if (foundInSprints && activeClientId !== 'all') {
+      // Fallback only if content existed solely in optimistic `sprints` state
+      await syncCampaignSprints(nextSprints);
     }
 
     // 3. FINANCIAL SYNC: Only write to team_output when a billing-relevant field actually changed
     const finalContentState =
-      updatedContentFromPool ||
+      updatedContentForModal ||
       (nextSprints || []).flatMap(s => (s?.weeks || []).flatMap(w => w?.contents || [])).find(c => c.id === contentId);
-    
+
     if (finalContentState && finalContentState.memberId) {
       const existingOutput = allOutputs.find(o => o.contentId === contentId);
-      
+
       const elementVal = allElementValues.find(ev => ev.id === finalContentState.elementValueId);
       const teamPayment = elementVal ? elementVal.value : (existingOutput?.finalTeamPayment || 0);
       const nextStatus: TeamOutput['status'] =
@@ -3611,7 +3255,7 @@ export default function App() {
         existingOutput.completionDate !== nextCompletionDate;
 
       if (hasChanged) {
-        const targetCamp = (allCampaigns.length > 0 ? allCampaigns : campaigns).find(camp => 
+        const targetCamp = updatedCampaignsToPersist[0] || poolToSearch.find(camp =>
           (camp.sprints || []).some(s => (s.weeks || []).some(w => (w.contents || []).some(c => c.id === contentId)))
         );
 
@@ -3647,14 +3291,20 @@ export default function App() {
   };
 
   const updateMultipleContentFields = async (updatesMap: Record<string, Partial<CalendarContent>>) => {
-    // Update local state for fast UI across all modules
-    setAllCampaigns(prev => prev.map(camp => {
+    const updateKeys = Object.keys(updatesMap);
+    if (updateKeys.length === 0) return;
+
+    // 1. Update ONLY affected campaigns directly in allCampaigns & Firestore
+    const poolToSearch = allCampaigns.length > 0 ? allCampaigns : campaigns;
+    const affectedCampaigns: Campaign[] = [];
+
+    poolToSearch.forEach(camp => {
       let campHasUpdates = false;
-      const nextCampSprints = camp.sprints.map(s => ({
+      const nextCampSprints = (camp.sprints || []).map(s => ({
         ...s,
-        weeks: s.weeks.map(w => ({
+        weeks: (s.weeks || []).map(w => ({
           ...w,
-          contents: w.contents.map(c => {
+          contents: (w.contents || []).map(c => {
             if (updatesMap[c.id]) {
               campHasUpdates = true;
               return { ...c, ...updatesMap[c.id] };
@@ -3664,60 +3314,55 @@ export default function App() {
         }))
       }));
 
-      if (!campHasUpdates) return camp;
-      return { ...camp, sprints: nextCampSprints };
-    }));
+      if (campHasUpdates) {
+        affectedCampaigns.push({
+          ...camp,
+          quarter: resolveCampaignQuarter(camp) || camp.quarter,
+          sprints: nextCampSprints
+        });
+      }
+    });
 
-    // Update selected content if it was one of the updated ones
+    if (affectedCampaigns.length > 0) {
+      const updatedMap = new Map(affectedCampaigns.map(c => [c.id, c]));
+      setAllCampaigns(prev => prev.map(camp => updatedMap.get(camp.id) || camp));
+    }
+
     if (selectedContent && updatesMap[selectedContent.id]) {
       setSelectedContent({ ...selectedContent, ...updatesMap[selectedContent.id] });
     }
 
-    // Calculate nextSprints for current view sync
+    // Update current `sprints` view ONLY if any sprint content matched
+    let foundInCurrentSprints = false;
     const nextSprints = sprints.map(s => ({
       ...s,
-      weeks: s.weeks.map(w => ({
+      weeks: (s.weeks || []).map(w => ({
         ...w,
-        contents: w.contents.map(c => updatesMap[c.id] ? { ...c, ...updatesMap[c.id] } : c)
+        contents: (w.contents || []).map(c => {
+          if (updatesMap[c.id]) {
+            foundInCurrentSprints = true;
+            return { ...c, ...updatesMap[c.id] };
+          }
+          return c;
+        })
       }))
     }));
 
-    setSprints(nextSprints);
+    if (foundInCurrentSprints) {
+      setSprints(nextSprints);
+    }
 
-    // 2. Sync to Firestore
-    if (activeClientId !== 'all') {
-      syncCampaignSprints(nextSprints);
-    } else {
-      // Group updates by campaign to minimize writes
-      const campaignUpdates: Record<string, any> = {};
-      
-      Object.keys(updatesMap).forEach(contentId => {
-        const targetCamp = campaigns.find(camp => 
-          camp.sprints.some(sp => sp.weeks.some(w => w.contents.some(c => c.id === contentId)))
-        );
-        if (targetCamp) {
-          if (!campaignUpdates[targetCamp.id]) {
-            campaignUpdates[targetCamp.id] = { ...targetCamp };
-          }
-          
-          campaignUpdates[targetCamp.id].sprints = campaignUpdates[targetCamp.id].sprints.map((sp: any) => ({
-            ...sp,
-            weeks: sp.weeks.map((w: CalendarWeek) => ({
-              ...w,
-              contents: w.contents.map((c: CalendarContent) => updatesMap[c.id] ? { ...c, ...updatesMap[c.id] } : c)
-            }))
-          }));
-        }
-      });
-
-      for (const campId of Object.keys(campaignUpdates)) {
+    if (affectedCampaigns.length > 0) {
+      for (const updatedCamp of affectedCampaigns) {
         try {
-          await setDoc(doc(db, 'campaigns', campId), campaignUpdates[campId], { merge: true });
-      toast.success("Datos guardados correctamente");
+          await setDoc(doc(db, 'campaigns', updatedCamp.id), cleanObject(updatedCamp), { merge: true });
+          toast.success("Datos guardados correctamente");
         } catch (error) {
-          console.error(`Error updating campaign ${campId}:`, error);
+          handleFirestoreError(error, OperationType.UPDATE, `campaigns/${updatedCamp.id}`);
         }
       }
+    } else if (foundInCurrentSprints && activeClientId !== 'all') {
+      await syncCampaignSprints(nextSprints);
     }
   };
 
@@ -3833,11 +3478,10 @@ export default function App() {
     toast.success('Contenido creado y vinculado a la propiedad');
   };
 
-  const addContent = () => {
-    if (!addingToWeek || !newContentData.title) return;
+  const addContent = (title: string, format: ContentFormat) => {
+    if (!addingToWeek || !title) return;
     const { sprintId, weekNumber } = addingToWeek;
     
-    // Default "receta" checklist
     const defaultChecklist: ContentChecklistItem[] = [
       { id: 'script', label: 'Guion redactado', completed: false },
       { id: 'shooting', label: 'Grabación/Recursos', completed: false },
@@ -3849,8 +3493,8 @@ export default function App() {
 
     const newContent: CalendarContent = {
       id: Math.random().toString(36).substr(2, 9),
-      title: newContentData.title,
-      format: newContentData.format,
+      title,
+      format,
       status: 'Pendiente',
       createdAt: new Date().toISOString(),
       statusHistory: [
@@ -3898,7 +3542,6 @@ export default function App() {
 
     syncCampaignSprints(nextSprints);
     setAddingToWeek(null);
-    setNewContentData({ title: '', format: 'Reel' });
   };
 
   const approveContent = (contentId: string) => {
@@ -3925,13 +3568,12 @@ export default function App() {
 
   const deleteProperty = async (id: string) => {
     setAllProperties(prev => prev.filter(p => p.id !== id));
-    const { deleteDoc, doc } = await import('firebase/firestore');
     await deleteDoc(doc(db, 'properties', id));
     invalidateFsCache('properties');
   };
 
-  const addComment = async () => {
-    if (!selectedContent || !newCommentText.trim()) return;
+  const addComment = async (text: string) => {
+    if (!selectedContent || !text.trim()) return;
     
     const isDirectorOnly = currentUserRole === 'director' && !isAdmin;
     const role = isAdmin ? 'admin' : (isDirectorOnly ? 'director' : (isDesigner ? 'designer' : (isClient ? 'client' : 'editor')));
@@ -3943,7 +3585,7 @@ export default function App() {
       id: Math.random().toString(36).substr(2, 9),
       author,
       role: role as any,
-      text: newCommentText,
+      text,
       timestamp: new Date().toISOString(),
       isResolved: false
     };
@@ -3953,28 +3595,24 @@ export default function App() {
     const updates: Partial<CalendarContent> = { comments: updatedComments };
     if (isClient) {
       updates.status = 'Modificando';
-      updates.feedbackNotes = newCommentText;
+      updates.feedbackNotes = text;
       updates.feedbackResolved = false;
     }
     
     updateContentFields(selectedContent.id, updates);
 
-    // Also trigger notification for cards
     try {
-      await addDoc(collection(db, 'notifications'), {
+      await createAndNotify({
         title: `Nuevo comentario en ${selectedContent.title}`,
-        body: `${author}: "${newCommentText}"`,
+        body: `${author}: "${text}"`,
         type: 'comment',
-        clientId: activeClientId,
+        clientId: activeClientId || undefined,
         target: selectedContent.id,
-        read: false,
-        createdAt: new Date().toISOString()
+        authorId: currentUser?.id,
       });
     } catch (e) {
       console.warn("Could not create notification for new comment:", e);
     }
-
-    setNewCommentText('');
   };
 
   const resolveComment = (commentId: string) => {
@@ -4027,13 +3665,13 @@ export default function App() {
       });
 
       setAllCampaigns(prev => prev.map(c => c.id === campaign.id ? { ...c, sprints: updatedSprints } : c));
-      if (campaign.clientId === activeClientId) {
+      if (matchesCampaignClient(campaign, activeClientId, allClients, selectedClientObj) && matchesCampaignQuarter(campaign, activeQuarter)) {
         setSprints(updatedSprints);
       }
 
       toast.success(isResolved ? "Comentario marcado como resuelto" : "Comentario reabierto (pendiente)");
     } catch (err) {
-      console.error("Error toggling resolve comment:", err);
+      handleFirestoreError(err, OperationType.UPDATE, `campaigns/${campaignId}`);
       toast.error("Error al actualizar estado del comentario");
     }
   };
@@ -4117,7 +3755,7 @@ export default function App() {
 
       toast.success("Todos los comentarios han sido marcados como resueltos");
     } catch (err) {
-      console.error("Error al resolver todos los comentarios:", err);
+      handleFirestoreError(err, OperationType.UPDATE, 'campaigns');
       toast.error("Error al marcar los comentarios como resueltos");
     }
   };
@@ -4202,31 +3840,30 @@ export default function App() {
         sprints: updatedSprints
       });
 
-      await addDoc(collection(db, 'notifications'), {
+      await createAndNotify({
         title: `Respuesta en ${cardTitle}`,
         body: `${author}: "${text}"`,
         type: 'comment',
         clientId: campaign.clientId,
         target: contentId,
-        read: false,
-        createdAt: new Date().toISOString()
+        authorId: currentUser?.id,
       });
 
       setAllCampaigns(prev => prev.map(c => c.id === campaign.id ? { ...c, sprints: updatedSprints } : c));
-      if (campaign.clientId === activeClientId) {
+      if (matchesCampaignClient(campaign, activeClientId, allClients, selectedClientObj) && matchesCampaignQuarter(campaign, activeQuarter)) {
         setSprints(updatedSprints);
       }
 
       toast.success("Respuesta enviada a la tarjeta");
     } catch (err) {
-      console.error("Error adding reply to card:", err);
+      handleFirestoreError(err, OperationType.UPDATE, `campaigns/${campaignId}`);
       toast.error("Error al enviar la respuesta");
     }
   };
 
-  // Clean up any test comments (Sofia & Santiago) once per session
+  // Clean up any test comments (Sofia & Santiago) once per session (admins only)
   useEffect(() => {
-    if (!isAuthenticated || allCampaigns.length === 0 || cleanedTestCommentsRef.current) return;
+    if (!isAuthenticated || !isAdmin || allCampaigns.length === 0 || cleanedTestCommentsRef.current) return;
     cleanedTestCommentsRef.current = true;
 
     allCampaigns.forEach(camp => {
@@ -4272,7 +3909,6 @@ export default function App() {
       }
     });
 
-    // Clean test notifications
     appNotifications.forEach(notif => {
       const isTestNotif = 
         (notif.body?.includes('Sofía:') || notif.body?.includes('Santiago:')) &&
@@ -4281,168 +3917,9 @@ export default function App() {
         deleteDoc(doc(db, 'notifications', notif.id)).catch(err => console.warn('Could not delete test notif:', err));
       }
     });
-  }, [isAuthenticated, allCampaigns.length, appNotifications.length]);
+  }, [isAuthenticated, isAdmin, allCampaigns.length, appNotifications.length]);
 
-  const handleAiGenerate = async () => {
-    if (!aiInput) return;
-    setIsGenerating(true);
-    const suggestion = await generateScriptSuggestion('Propiedad Activa', 'Premium', aiInput);
-    setAiOutput(suggestion);
-    setIsGenerating(false);
-  };
 
-  // --- Modals ---
-  const renderSprintMoveModal = () => {
-    if (movingSprintIndex === null) return null;
-    
-    return (
-      <div className="fixed inset-0 bg-[#0F172A]/80 backdrop-blur-md z-[100] flex items-center justify-center p-6" onClick={() => setMovingSprintIndex(null)}>
-        <motion.div 
-          initial={{ scale: 0.9, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-          className="bg-white w-full max-w-lg rounded-[48px] overflow-hidden shadow-2xl"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <div className="p-10 border-b border-slate-100 flex items-center justify-between">
-            <div>
-              <h3 className="text-2xl font-black text-[#0F172A] italic uppercase tracking-tighter leading-none mb-1">Reposicionar Sprint</h3>
-              <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Selecciona el nuevo destino para el Sprint {movingSprintIndex + 1}</p>
-            </div>
-            <button onClick={() => setMovingSprintIndex(null)} className="p-4 bg-slate-100 rounded-full hover:bg-slate-200 transition-all">
-              <X size={20} />
-            </button>
-          </div>
-          
-          <div className="p-8 max-h-[60vh] overflow-y-auto custom-scrollbar">
-            <div className="space-y-4">
-              {/* Option to move to very beginning */}
-              <button 
-                onClick={() => moveSprintToIndex(movingSprintIndex, 0)}
-                className="w-full p-6 bg-slate-50 border-2 border-transparent hover:border-blue-600 rounded-3xl flex items-center justify-between group transition-all"
-              >
-                <div className="flex items-center gap-4">
-                  <div className="text-[10px] font-black text-blue-600 bg-blue-50 px-3 py-1 rounded-lg uppercase tracking-widest italic">Inicio</div>
-                  <span className="font-black text-[#1E293B] uppercase italic">Posición 1</span>
-                </div>
-                <ArrowRight size={18} className="text-slate-300 group-hover:text-blue-600 transform group-hover:translate-x-1 transition-all" />
-              </button>
-
-              {visibleSprints.map((s, idx) => {
-                if (idx === movingSprintIndex) return null;
-                // Destination index calculation: 
-                // If moving down (idx > movingSprintIndex), destination is idx
-                // If moving up (idx < movingSprintIndex), destination is idx + 1
-                const destIdx = idx < movingSprintIndex ? idx + 1 : idx;
-                
-                return (
-                  <button 
-                    key={s.id}
-                    onClick={() => moveSprintToIndex(movingSprintIndex, destIdx)}
-                    className="w-full p-6 bg-slate-50 border-2 border-transparent hover:border-blue-600 rounded-3xl flex items-center justify-between group transition-all"
-                  >
-                    <div className="flex items-center gap-4">
-                       <div className="text-[10px] font-black text-slate-400 bg-white border border-slate-200 px-3 py-1 rounded-lg uppercase tracking-widest italic">Mover después de</div>
-                       <span className="font-black text-[#1E293B] uppercase italic">{s.name.split(':')[0] || `Sprint ${idx + 1}`}</span>
-                    </div>
-                    <ArrowRight size={18} className="text-slate-300 group-hover:text-blue-600 transform group-hover:translate-x-1 transition-all" />
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-          
-          <div className="p-8 bg-slate-50/50 border-t border-slate-100">
-             <button 
-               onClick={() => setMovingSprintIndex(null)}
-               className="w-full py-5 bg-[#0F172A] text-white rounded-[24px] font-black uppercase tracking-[0.2em] text-[10px] hover:bg-slate-800 transition-all shadow-xl"
-             >
-               Cancelar Movimiento
-             </button>
-          </div>
-        </motion.div>
-      </div>
-    );
-  };
-
-  const renderQuickAccessSelectionModal = () => {
-    if (!isSelectingQuickAccess) return null;
-    
-    const availableModules: AppModule[] = [
-      'prioridades', 'tasks', 'notifications', 'calendar', 'filmmaker', 'editor', 'diseno',
-      'publicador', 'stats', 'community_manager', 'estadisticas_organico', 'cercania',
-      'seguimiento_organico', 'landing', 'pixel_guide', 'anuncios', 'chat_cliente',
-      'cliente', 'brand', 'properties', 'admin', 'finance', 'users', 'help'
-    ].filter(m => isModuleAllowed(m as AppModule)) as AppModule[];
-
-    return (
-      <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[150] flex items-center justify-center p-4" onClick={() => setIsSelectingQuickAccess(false)}>
-        <motion.div 
-          initial={{ opacity: 0, scale: 0.95 }}
-          animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0, scale: 0.95 }}
-          onClick={(e) => e.stopPropagation()}
-          className="bg-white w-full max-w-lg rounded-[32px] shadow-2xl overflow-hidden flex flex-col max-h-[80vh]"
-        >
-          <div className="p-6 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white/80 backdrop-blur-sm z-10">
-            <div>
-              <h3 className="text-xl font-black text-[#0F172A] italic uppercase tracking-tighter flex items-center gap-2">
-                <Star className="text-amber-400" size={24} /> Mi Elección
-              </h3>
-              <p className="text-[10px] text-slate-400 uppercase tracking-widest font-bold mt-1">
-                Selecciona tu módulo de acceso rápido
-              </p>
-            </div>
-            <button onClick={() => setIsSelectingQuickAccess(false)} className="p-2 bg-slate-100 text-slate-500 rounded-xl hover:bg-slate-200 transition-colors">
-              <X size={20} />
-            </button>
-          </div>
-          
-          <div className="p-6 overflow-y-auto custom-scrollbar">
-             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {availableModules.map(module => {
-                  const info = getQuickAccessInfo(module);
-                  const isSelected = quickAccessTab === module;
-                  return (
-                    <button
-                      key={module}
-                      onClick={() => {
-                        setQuickAccessTab(module);
-                        localStorage.setItem('quickAccessTab', module);
-                        setIsSelectingQuickAccess(false);
-                      }}
-                      className={`p-4 rounded-2xl flex items-center gap-3 transition-all text-left group border-2 ${isSelected ? 'border-amber-400 bg-amber-50' : 'border-slate-100 bg-white hover:border-amber-200 hover:bg-amber-50/30'}`}
-                    >
-                      <div className={`p-2 rounded-xl transition-all ${isSelected ? 'bg-amber-400 text-white shadow-md' : 'bg-slate-100 text-slate-500 group-hover:bg-amber-100 group-hover:text-amber-600'}`}>
-                        {info.icon}
-                      </div>
-                      <div>
-                        <p className={`text-xs font-black uppercase tracking-wider ${isSelected ? 'text-amber-700' : 'text-[#0F172A]'}`}>{info.label}</p>
-                        <p className="text-[9px] text-slate-400 font-bold uppercase mt-0.5">Módulo Principal</p>
-                      </div>
-                      {isSelected && <div className="ml-auto flex items-center justify-center w-6 h-6 bg-amber-400 text-white rounded-full shadow-sm"><Check size={12} className="stroke-[3]" /></div>}
-                    </button>
-                  );
-                })}
-             </div>
-          </div>
-          {quickAccessTab && (
-            <div className="p-4 border-t border-slate-100 bg-slate-50 text-center">
-              <button 
-                onClick={() => {
-                  setQuickAccessTab(null);
-                  localStorage.removeItem('quickAccessTab');
-                  setIsSelectingQuickAccess(false);
-                }}
-                className="text-[10px] font-black uppercase tracking-widest text-slate-400 hover:text-red-500 transition-colors py-2 px-4"
-              >
-                Remover Acceso Rápido
-              </button>
-            </div>
-          )}
-        </motion.div>
-      </div>
-    );
-  };
 
   if (isAuthenticated && (isAuthChecking || !isDataLoaded)) {
     return (
@@ -4481,14 +3958,16 @@ export default function App() {
       return (
         <>
           <Toaster position="bottom-right" richColors />
-          <PropertyShowcase
-            property={publicPropertyConfig}
-            clientId={publicPropertyConfig.clientId}
-            hideCloseButton
-            onClose={() => {
-              window.location.href = '/';
-            }}
-          />
+          <Suspense fallback={<PublicLoaderFallback />}>
+            <PropertyShowcase
+              property={publicPropertyConfig}
+              clientId={publicPropertyConfig.clientId}
+              hideCloseButton
+              onClose={() => {
+                window.location.href = '/';
+              }}
+            />
+          </Suspense>
         </>
       );
     }
@@ -4496,10 +3975,12 @@ export default function App() {
       return (
         <>
           <Toaster position="bottom-right" richColors />
-          <NeighborhoodPillarPublicView
-            pillar={publicPillarData.pillar}
-            properties={publicPillarData.properties}
-          />
+          <Suspense fallback={<PublicLoaderFallback />}>
+            <NeighborhoodPillarPublicView
+              pillar={publicPillarData.pillar}
+              properties={publicPillarData.properties}
+            />
+          </Suspense>
         </>
       );
     }
@@ -4507,7 +3988,9 @@ export default function App() {
       return (
         <>
           <Toaster position="bottom-right" richColors />
-          <PublicLandingView config={publicConfig} />
+          <Suspense fallback={<PublicLoaderFallback />}>
+            <PublicLandingView config={publicConfig} />
+          </Suspense>
         </>
       );
     }
@@ -4529,575 +4012,51 @@ export default function App() {
   if (!isAuthenticated) {
     if (isDirectLogin || isLoginPage) {
       return (
-        <div className="min-h-screen w-full bg-[#0F172A] flex items-center justify-center p-6 relative overflow-hidden font-sans">
-           {/* Animated Background Decoration */}
-           <div className="absolute top-0 left-0 w-full h-full overflow-hidden pointer-events-none">
-              <motion.div 
-                animate={{ 
-                  scale: [1, 1.2, 1],
-                  rotate: [0, 90, 0],
-                  opacity: [0.1, 0.2, 0.1]
-                }}
-                transition={{ duration: 20, repeat: Infinity, ease: "linear" }}
-                className="absolute top-[-20%] right-[-10%] w-[80%] h-[80%] bg-blue-500/20 blur-[150px] rounded-full" 
-              />
-              <motion.div 
-                animate={{ 
-                  scale: [1, 1.3, 1],
-                  opacity: [0.1, 0.3, 0.1]
-                }}
-                transition={{ duration: 25, repeat: Infinity, ease: "linear" }}
-                className="absolute bottom-[-15%] left-[-10%] w-[70%] h-[70%] bg-blue-800/20 blur-[120px] rounded-full" 
-              />
-           </div>
-
-           <motion.div 
-                initial={{ opacity: 0, scale: 0.9, y: 30 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                transition={{ duration: 0.6, ease: "easeOut" }}
-                className="bg-white/95 backdrop-blur-3xl p-10 md:p-16 rounded-[64px] shadow-[0_48px_120px_-20px_rgba(0,0,0,0.6)] w-full max-w-xl relative z-10 border border-white/50"
-              >
-                <div className="text-center mb-14">
-                  <motion.div
-                    initial={{ scale: 0.8, opacity: 0 }}
-                    animate={{ scale: 1, opacity: 1 }}
-                    transition={{ delay: 0.2, type: "spring" }}
-                  >
-                    <Logo className="w-28 h-28 mx-auto mb-10 drop-shadow-2xl" />
-                  </motion.div>
-                  <h1 className="text-4xl md:text-5xl font-black text-[#0F172A] italic tracking-tighter uppercase leading-none">Estudio Coach</h1>
-                  <div className="h-1 w-12 bg-blue-600 mx-auto mt-8 mb-8 rounded-full" />
-                  <p className="text-slate-500 text-[12px] font-black uppercase tracking-[0.4em] italic opacity-70">
-                    {isRecoverMode ? 'Recuperar Cuenta' : 'Portal de Gestión Integrada'}
-                  </p>
-                </div>
-
-                {!isRecoverMode ? (
-                  <form onSubmit={async (e) => {
-                    e.preventDefault();
-                    await handleLogin(e);
-                    if (auth.currentUser) {
-                      setIsLoginModalOpen(false);
-                      setIsDirectLogin(false);
-                      setIsLoginPage(false);
-                      window.history.pushState({}, '', '/');
-                    }
-                  }} className="space-y-8">
-                    <div className="space-y-3">
-                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-6 italic">Email Institucional</label>
-                      <input 
-                        type="email" 
-                        value={loginEmail}
-                        onChange={e => setLoginEmail(e.target.value)}
-                        className="w-full bg-slate-100/50 border border-transparent rounded-[32px] px-8 py-6 text-xl font-bold text-[#0F172A] placeholder-slate-400 outline-none focus:ring-4 focus:ring-blue-600/10 focus:border-blue-600 transition-all shadow-inner"
-                        placeholder="ejemplo@estudiocoach.com"
-                        required
-                      />
-                    </div>
-                    <div className="space-y-3">
-                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-6 italic">Contraseña</label>
-                      <input 
-                        type="password" 
-                        value={loginPassword}
-                        onChange={e => setLoginPassword(e.target.value)}
-                        className="w-full bg-slate-100/50 border border-transparent rounded-[32px] px-8 py-6 text-xl font-bold text-[#0F172A] placeholder-slate-400 outline-none focus:ring-4 focus:ring-blue-600/10 focus:border-blue-600 transition-all shadow-inner"
-                        placeholder="••••••••"
-                        required
-                      />
-                    </div>
-
-                    {loginError && (
-                      <motion.div 
-                        initial={{ opacity: 0, x: -10 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        className="text-[11px] text-rose-500 bg-rose-50 p-6 rounded-[32px] border border-rose-100 font-bold flex flex-col gap-4"
-                      >
-                         <div className="flex items-start gap-4">
-                           <AlertCircle size={20} className="shrink-0 text-rose-500" />
-                           <span>{loginError}</span>
-                         </div>
-                         {((loginError.includes("Contraseña") || loginError.includes("incorrecta") || loginError.includes("credential")) && loginEmail.toLowerCase().trim() === 'administracion@estudiocoach.com') && (
-                           <div className="mt-2 pt-4 border-t border-rose-200/50 flex flex-col gap-2">
-                             <p className="text-slate-600 font-medium leading-relaxed">¿Has reconectado la base de datos y tu contraseña no coincide? Haz clic abajo para enviarte instantáneamente un correo de recuperación a <strong>administracion@estudiocoach.com</strong>:</p>
-                             <button
-                               type="button"
-                               onClick={async (e) => {
-                                 e.preventDefault();
-                                 try {
-                                   const { sendPasswordResetEmail } = await import('firebase/auth');
-                                   await sendPasswordResetEmail(auth, 'administracion@estudiocoach.com');
-                                   toast.success("¡Correo de recuperación enviado con éxito!");
-                                   setLoginError("Te hemos enviado un enlace de recuperación a administracion@estudiocoach.com. Revisa tu buzón.");
-                                 } catch (err: unknown) {
-                                   toast.error("Error al enviar: " + err.message);
-                                 }
-                               }}
-                               className="bg-blue-600 hover:bg-blue-700 text-white font-black uppercase tracking-widest text-[9px] py-3 px-5 rounded-xl transition-all self-start italic shadow-md shadow-blue-200 mt-1"
-                             >
-                               Enviar Enlace de Recuperación
-                             </button>
-                           </div>
-                         )}
-                      </motion.div>
-                    )}
-
-                    <div className="pt-4 space-y-4">
-                      <button type="submit" className="w-full bg-[#0F172A] text-white py-8 rounded-[32px] font-black uppercase tracking-[0.25em] text-sm hover:bg-blue-600 transition-all shadow-2xl shadow-blue-900/30 active:scale-[0.98] italic">
-                        Acceder al Sistema
-                      </button>
-
-                      <div className="relative my-6 py-2">
-                        <div className="absolute inset-0 flex items-center">
-                          <div className="w-full border-t border-slate-100" />
-                        </div>
-                        <div className="relative flex justify-center">
-                          <span className="bg-white px-4 text-[9px] uppercase font-black text-slate-300 tracking-widest">O accede sin contraseña</span>
-                        </div>
-                      </div>
-
-                      <button 
-                        type="button" 
-                        onClick={async () => {
-                          await handleGoogleLogin();
-                          if (auth.currentUser) {
-                            setIsLoginModalOpen(false);
-                            setIsDirectLogin(false);
-                            setIsLoginPage(false);
-                            window.history.pushState({}, '', '/');
-                          }
-                        }}
-                        className="w-full bg-[#F8FAFC] border border-slate-200 text-[#0F172A] py-5 rounded-2xl font-black text-xs uppercase tracking-widest flex items-center justify-center gap-3 hover:bg-slate-50 transition-all"
-                      >
-                        <svg width="18" height="18" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" className="shrink-0">
-                          <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
-                          <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
-                          <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/>
-                          <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
-                        </svg>
-                        Ingresar con Google
-                      </button>
-                    </div>
-                    
-                    <div className="pt-8 flex flex-col gap-6 items-center">
-                      <button 
-                        type="button"
-                        onClick={() => setIsRecoverMode(true)}
-                        className="text-slate-400 text-[10px] font-black uppercase tracking-widest hover:text-blue-600 transition-colors italic group"
-                      >
-                        <span className="border-b border-transparent group-hover:border-blue-600/30 pb-1">¿No recuerdas tu acceso? Haz clic aquí</span>
-                      </button>
-                      
-                      <button 
-                        type="button"
-                        onClick={() => {
-                          setIsDirectLogin(false);
-                          setIsLoginPage(false);
-                          window.location.href = '/';
-                        }}
-                        className="text-slate-400 text-[10px] font-black uppercase tracking-widest hover:text-[#0F172A] transition-colors italic underline underline-offset-8 decoration-slate-200"
-                      >
-                        Salir / Volver a la Web Principal
-                      </button>
-                    </div>
-                  </form>
-                ) : (
-                  <div className="space-y-8">
-                    {resetPasswordCode ? (
-                       <div className="space-y-10">
-                        <div className="text-center">
-                          <div className="w-24 h-24 bg-blue-600 text-white rounded-[40px] flex items-center justify-center mx-auto mb-8 shadow-2xl shadow-blue-200">
-                            <Unlock size={48} />
-                          </div>
-                          <h3 className="text-[#0F172A] font-black uppercase italic tracking-tighter text-3xl leading-tight">Configurar Nueva<br/>Contraseña</h3>
-                        </div>
-
-                        <div className="space-y-8">
-                          <div className="space-y-3">
-                            <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 block ml-6 italic">Ingresa tu nueva clave</label>
-                            <input 
-                              type="password" 
-                              value={loginPassword}
-                              onChange={e => setLoginPassword(e.target.value)}
-                              className="w-full bg-slate-100/50 border border-transparent rounded-[32px] px-8 py-6 text-xl font-bold text-[#0F172A] outline-none focus:border-blue-600 transition-all shadow-inner"
-                              placeholder="Mínimo 6 caracteres"
-                              required
-                            />
-                          </div>
-
-                          {loginError && (
-                            <div className="text-[11px] text-rose-500 bg-rose-50 p-6 rounded-[32px] border border-rose-100 font-bold">
-                              {loginError}
-                            </div>
-                          )}
-
-                          <button 
-                            disabled={isResettingPassword}
-                            onClick={async () => {
-                              if (!loginPassword || loginPassword.length < 6) {
-                                setLoginError('La contraseña debe tener al menos 6 caracteres.');
-                                return;
-                              }
-                              setIsResettingPassword(true);
-                              setLoginError('');
-                              try {
-                                const { confirmPasswordReset } = await import('firebase/auth');
-                                await confirmPasswordReset(auth, resetPasswordCode, loginPassword);
-                                toast.success("Contraseña actualizada con éxito");
-                                setResetPasswordCode(null);
-                                setIsRecoverMode(false);
-                                setLoginPassword('');
-                              } catch (e: unknown) {
-                                setLoginError(e.message);
-                              } finally {
-                                setIsResettingPassword(false);
-                              }
-                            }}
-                            className="w-full bg-blue-600 text-white py-8 rounded-[32px] font-black uppercase tracking-widest text-sm hover:bg-[#0F172A] transition-all shadow-2xl shadow-blue-100 italic"
-                          >
-                            {isResettingPassword ? 'Guardando...' : 'Guardar y Entrar'}
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="space-y-10">
-                        <div className="text-center">
-                          <h3 className="text-3xl font-black text-[#0F172A] uppercase italic tracking-tighter">Recuperar Acceso</h3>
-                          <p className="text-slate-400 text-[11px] font-bold uppercase tracking-widest mt-4">
-                            {recoverEmailSent ? 'Hemos enviado un correo seguro' : 'Ingresa tu email institucional para resetear tu clave'}
-                          </p>
-                        </div>
-                        {recoverEmailSent ? (
-                          <motion.div 
-                            initial={{ opacity: 0, scale: 0.9 }}
-                            animate={{ opacity: 1, scale: 1 }}
-                            className="bg-emerald-50/50 p-12 rounded-[56px] border border-emerald-100 text-center"
-                          >
-                            <div className="w-20 h-20 bg-emerald-500 text-white rounded-[32px] flex items-center justify-center mx-auto mb-8 shadow-xl shadow-emerald-200">
-                              <Bell size={40} />
-                            </div>
-                            <p className="text-sm text-emerald-950 font-bold leading-relaxed mb-10">Te hemos enviado un enlace de recuperación. Revisa tu buzón y sigue los pasos.</p>
-                            <button onClick={() => setIsRecoverMode(false)} className="text-emerald-700 text-[10px] font-black uppercase tracking-[0.2em] hover:opacity-70 transition-all border-b-2 border-emerald-200 pb-2 italic">Volver al Portal</button>
-                          </motion.div>
-                        ) : (
-                          <form onSubmit={async (e) => {
-                            e.preventDefault();
-                            setLoginError('');
-                            try {
-                              const { sendPasswordResetEmail } = await import('firebase/auth');
-                              await sendPasswordResetEmail(auth, loginEmail);
-                              setRecoverEmailSent(true);
-                            } catch (err: unknown) {
-                              setLoginError(err.message);
-                            }
-                          }} className="space-y-8">
-                            <div className="space-y-3">
-                               <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 block ml-6 italic px-2">Correo de Recuperación</label>
-                               <input 
-                                 type="email" 
-                                 value={loginEmail}
-                                 onChange={e => setLoginEmail(e.target.value)}
-                                 className="w-full bg-slate-100/50 border border-transparent rounded-[32px] px-8 py-6 text-lg font-bold text-[#0F172A] outline-none focus:border-blue-600 transition-all shadow-inner"
-                                 placeholder="tu@estudiocoach.com"
-                                 required
-                               />
-                            </div>
-                            {loginError && <div className="text-[11px] text-rose-500 font-bold px-6">{loginError}</div>}
-                            <div className="pt-6">
-                               <button type="submit" className="w-full bg-blue-600 text-white py-8 rounded-[32px] font-black uppercase tracking-widest text-sm shadow-2xl shadow-blue-100 italic hover:bg-[#0F172A] transition-all">Enviar Enlace de Reseteo</button>
-                            </div>
-                            <button type="button" onClick={() => setIsRecoverMode(false)} className="w-full text-slate-400 text-[10px] font-black uppercase tracking-widest hover:text-blue-600 transition-all italic underline underline-offset-8 decoration-slate-200">Cancelar y Regresar</button>
-                          </form>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
-           </motion.div>
-           
-           <div className="absolute bottom-12 left-0 w-full text-center z-10">
-              <p className="text-[11px] font-black text-white/20 uppercase tracking-[1em] italic">Estudio Coach © {new Date().getFullYear()} / Secure Access Portal</p>
-           </div>
-        </div>
+        <Suspense fallback={<PublicLoaderFallback />}>
+          <AuthPortal
+            mode="page"
+            loginError={loginError}
+            setLoginError={setLoginError}
+            resetPasswordCode={resetPasswordCode}
+            setResetPasswordCode={setResetPasswordCode}
+            onSubmitLogin={handleLogin}
+            onGoogleLogin={handleGoogleLogin}
+            onExitToWeb={() => {
+              setIsLoginModalOpen(false);
+              setIsDirectLogin(false);
+              setIsLoginPage(false);
+            }}
+          />
+        </Suspense>
       );
     }
 
     return (
       <>
-        <AgencyWebApp
-          onLoginClick={() => {
-            window.history.pushState(null, '', '/login');
-            setIsLoginPage(true);
-          }}
-        />
-        
-        {/* Login Modal Overlay */}
+        <Suspense fallback={<PublicLoaderFallback />}>
+          <AgencyWebApp
+            onLoginClick={() => {
+              window.history.pushState(null, '', '/login');
+              setIsLoginPage(true);
+            }}
+          />
+        </Suspense>
+
         <AnimatePresence>
           {isLoginModalOpen && (
-            <div className="fixed inset-0 z-[100] flex items-center justify-center p-6">
-              <motion.div 
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                onClick={() => setIsLoginModalOpen(false)}
-                className="absolute inset-0 bg-[#0F172A]/80 backdrop-blur-md"
+            <Suspense fallback={null}>
+              <AuthPortal
+                mode="modal"
+                isOpen={isLoginModalOpen}
+                onClose={() => setIsLoginModalOpen(false)}
+                loginError={loginError}
+                setLoginError={setLoginError}
+                resetPasswordCode={resetPasswordCode}
+                setResetPasswordCode={setResetPasswordCode}
+                onSubmitLogin={handleLogin}
+                onGoogleLogin={handleGoogleLogin}
               />
-              
-              <motion.div 
-                initial={{ opacity: 0, scale: 0.95, y: 20 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.95, y: 20 }}
-                className="bg-white p-10 rounded-[40px] shadow-2xl w-full max-w-md relative z-10"
-              >
-                <button 
-                  onClick={() => setIsLoginModalOpen(false)}
-                  className="absolute top-6 right-6 p-2 text-slate-400 hover:text-slate-600 transition-colors"
-                >
-                  <X size={20} />
-                </button>
-
-                <div className="text-center mb-10">
-                  <Logo className="w-20 h-20 mx-auto mb-6" />
-                  <h1 className="text-3xl font-black text-[#0F172A] italic tracking-tighter uppercase">Estudio Coach</h1>
-                  <p className="text-slate-400 mt-2 text-xs font-black uppercase tracking-widest">
-                    {isRecoverMode ? 'Recuperar Acceso' : 'Sistema de Gestión / login'}
-                  </p>
-                </div>
-
-                {!isRecoverMode ? (
-                  <form onSubmit={async (e) => {
-                    e.preventDefault();
-                    await handleLogin(e);
-                    if (auth.currentUser) setIsLoginModalOpen(false);
-                  }} className="space-y-4 mb-6">
-                    <div>
-                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 block ml-4">Email</label>
-                      <input 
-                        type="email" 
-                        value={loginEmail}
-                        onChange={e => setLoginEmail(e.target.value)}
-                        className="w-full bg-[#F8FAFC] border border-slate-200 rounded-2xl px-5 py-4 text-[#0F172A] placeholder-slate-300 outline-none focus:border-blue-600 transition-colors"
-                        placeholder="usuario@estudiocoach.com"
-                        required
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 block ml-4">Contraseña</label>
-                      <input 
-                        type="password" 
-                        value={loginPassword}
-                        onChange={e => setLoginPassword(e.target.value)}
-                        className="w-full bg-[#F8FAFC] border border-slate-200 rounded-2xl px-5 py-4 text-[#0F172A] placeholder-slate-300 outline-none focus:border-blue-600 transition-colors"
-                        placeholder="••••••••"
-                        required
-                      />
-                    </div>
-
-                    {loginError && (
-                      <div className="text-[11px] text-rose-500 bg-rose-100/50 p-4 rounded-2xl border border-rose-200 font-bold mb-6 animate-shake">
-                        <div className="flex items-center gap-2 mb-2">
-                          <AlertCircle size={14} />
-                          <span>{loginError}</span>
-                        </div>
-                        {(loginError.includes('contraseña') || loginError.includes('cuenta')) && (
-                          <div className="flex flex-col gap-2 mt-4 pt-4 border-t border-rose-200">
-                            <button 
-                              type="button"
-                              onClick={() => {
-                                setLoginError('');
-                                setIsRecoverMode(true);
-                              }}
-                              className="w-full bg-rose-600 text-white py-3 rounded-2xl font-black uppercase tracking-widest text-xs hover:bg-[#0F172A] transition-all shadow-lg shadow-rose-200"
-                            >
-                              Resetear Contraseña ahora
-                            </button>
-                            <p className="text-[10px] text-rose-800 font-bold italic text-center px-4">
-                              Tu cuenta existe, pero la contraseña es incorrecta. Pulsa el botón para recibir un email de recuperación.
-                            </p>
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    <button type="submit" className="w-full bg-blue-600 text-white py-4 rounded-2xl font-black uppercase tracking-widest text-sm hover:bg-[#0F172A] transition-all shadow-xl shadow-blue-100 mt-4">
-                      Ingresar al Sistema
-                    </button>
-                    
-                    <button 
-                      type="button"
-                      onClick={() => setIsRecoverMode(true)}
-                      className="w-full text-slate-400 text-[10px] font-black uppercase tracking-widest mt-2 hover:text-blue-600 transition-colors"
-                    >
-                      ¿Problemas para acceder? Recuperar cuenta
-                    </button>
-                  </form>
-                ) : (
-                  <div className="space-y-6">
-                    {resetPasswordCode ? (
-                      <div className="space-y-6">
-                        <div className="text-center">
-                          <div className="w-16 h-16 bg-blue-500 text-white rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg shadow-blue-100">
-                            <Unlock size={32} />
-                          </div>
-                          <h3 className="text-[#0F172A] font-black uppercase italic tracking-tighter text-lg">Nueva Contraseña</h3>
-                          <p className="text-slate-400 text-[10px] font-bold uppercase tracking-widest mt-1">Ingresa tu nueva clave de acceso</p>
-                        </div>
-
-                        <div className="space-y-4">
-                          <div>
-                            <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 block ml-4">Nueva Contraseña</label>
-                            <input 
-                              type="password" 
-                              value={loginPassword}
-                              onChange={e => setLoginPassword(e.target.value)}
-                              className="w-full bg-[#F8FAFC] border border-slate-200 rounded-2xl px-5 py-4 text-[#0F172A] placeholder-slate-300 outline-none focus:border-blue-600 transition-colors"
-                              placeholder="••••••••"
-                              required
-                            />
-                          </div>
-
-                          {loginError && (
-                            <div className="text-[11px] text-rose-500 bg-rose-50 p-3 rounded-xl border border-rose-100 font-bold">
-                              {loginError}
-                            </div>
-                          )}
-
-                          <button 
-                            disabled={isResettingPassword}
-                            onClick={async () => {
-                              if (!loginPassword || loginPassword.length < 6) {
-                                setLoginError('La contraseña debe tener al menos 6 caracteres.');
-                                return;
-                              }
-                              setIsResettingPassword(true);
-                              setLoginError('');
-                              try {
-                                const { confirmPasswordReset } = await import('firebase/auth');
-                                await confirmPasswordReset(auth, resetPasswordCode, loginPassword);
-                                toast.success("Contraseña actualizada. Ahora puedes iniciar sesión.");
-                                setResetPasswordCode(null);
-                                setIsRecoverMode(false);
-                                setLoginPassword('');
-                                // Clean URL
-                                window.history.replaceState({}, document.title, window.location.pathname);
-                              } catch (err: unknown) {
-                                console.error(err);
-                                setLoginError('Error al resetear: ' + err.message);
-                              } finally {
-                                setIsResettingPassword(false);
-                              }
-                            }}
-                            className="w-full bg-blue-600 text-white py-4 rounded-2xl font-black uppercase tracking-widest text-sm hover:bg-[#0F172A] transition-all shadow-xl shadow-blue-100 disabled:opacity-50"
-                          >
-                            {isResettingPassword ? 'Cambiando...' : 'Guardar Nueva Contraseña'}
-                          </button>
-                        </div>
-                      </div>
-                    ) : recoverEmailSent ? (
-                      <div className="text-center p-6 bg-emerald-50 rounded-[32px] border border-emerald-100">
-                        <div className="w-16 h-16 bg-emerald-500 text-white rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg shadow-emerald-100">
-                          <Check size={32} />
-                        </div>
-                        <h3 className="text-emerald-900 font-black uppercase italic tracking-tighter text-lg">¡Email Enviado!</h3>
-                        <p className="text-emerald-600 text-xs font-medium mt-2 leading-relaxed">
-                          Revisa tu bandeja de entrada (y spam) para seguir el enlace de recuperación.
-                        </p>
-                        <button 
-                          onClick={() => {
-                            setRecoverEmailSent(false);
-                            setIsRecoverMode(false);
-                          }}
-                          className="mt-6 w-full py-3 bg-emerald-500 text-white rounded-xl font-black uppercase tracking-widest text-[10px] hover:bg-emerald-600 transition-colors"
-                        >
-                          Volver al Login
-                        </button>
-                      </div>
-                    ) : (
-                      <>
-                        <div className="space-y-4">
-                          <div>
-                            <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 block ml-4">Email de Recuperación</label>
-                            <input 
-                              type="email" 
-                              value={loginEmail}
-                              onChange={e => setLoginEmail(e.target.value)}
-                              className="w-full bg-[#F8FAFC] border border-slate-200 rounded-2xl px-5 py-4 text-[#0F172A] placeholder-slate-300 outline-none focus:border-blue-600 transition-colors"
-                              placeholder="tuemail@ejemplo.com"
-                              required
-                            />
-                          </div>
-                          
-                          {loginError && (
-                            <div className="text-[11px] text-rose-500 bg-rose-50 p-3 rounded-xl border border-rose-100 font-bold">
-                              {loginError}
-                            </div>
-                          )}
-
-                          <button 
-                            onClick={async () => {
-                              if (!loginEmail) {
-                                setLoginError('Por favor ingresa tu email.');
-                                return;
-                              }
-                              setLoginError('');
-                              try {
-                                const { sendPasswordResetEmail } = await import('firebase/auth');
-                                await sendPasswordResetEmail(auth, loginEmail, {
-                                  url: window.location.origin, 
-                                  handleCodeInApp: true
-                                });
-                                setRecoverEmailSent(true);
-                              } catch (err: unknown) {
-                                setLoginError('Error: ' + err.message);
-                              }
-                            }}
-                            className="w-full bg-[#0F172A] text-white py-4 rounded-2xl font-black uppercase tracking-widest text-sm hover:bg-blue-600 transition-all shadow-xl mt-4"
-                          >
-                            Enviar Instrucciones
-                          </button>
-                        </div>
-                        
-                        <button 
-                          type="button"
-                          onClick={() => {
-                            setIsRecoverMode(false);
-                            setLoginError('');
-                          }}
-                          className="w-full text-slate-400 text-[10px] font-black uppercase tracking-widest hover:text-blue-600 transition-colors"
-                        >
-                          ← Volver al Login
-                        </button>
-                      </>
-                    )}
-                  </div>
-                )}
-
-                <div className="relative mb-6">
-                  <div className="absolute inset-0 flex items-center">
-                    <div className="w-full border-t border-slate-100" />
-                  </div>
-                  <div className="relative flex justify-center">
-                    <span className="bg-white px-4 text-[10px] uppercase font-black text-slate-300">O utiliza tu cuenta Google</span>
-                  </div>
-                </div>
-
-                <button 
-                  type="button" 
-                  onClick={async () => {
-                    await handleGoogleLogin();
-                    if (auth.currentUser) setIsLoginModalOpen(false);
-                  }}
-                  className="w-full bg-[#F8FAFC] border border-slate-200 text-[#0F172A] py-4 rounded-2xl font-black text-xs uppercase tracking-widest flex items-center justify-center gap-3 hover:bg-slate-50 transition-all"
-                >
-                  <svg width="18" height="18" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                    <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
-                    <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
-                    <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/>
-                    <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
-                  </svg>
-                  Ingresar con Google
-                </button>
-              </motion.div>
-            </div>
+            </Suspense>
           )}
         </AnimatePresence>
       </>
@@ -5118,36 +4077,15 @@ export default function App() {
 
   const handleClientSwitch = (clientId: string) => {
     setActiveClientId(clientId);
-    setSprints([]); // Clear current sprints to prevent data leakage while loading new client
     localStorage.setItem('activeClientId', clientId);
   };
 
-  const calcQuarterProgress = () => {
-    const qSettings = quarterSettings[activeQuarter];
-    if (!qSettings || !qSettings.start || !qSettings.end) return { dayText: 'Día -/-', perc: 0 };
-    
-    // Use simple date math treating the strings as UTC to avoid offsets 
-    const start = new Date(qSettings.start + 'T00:00:00Z');
-    const end = new Date(qSettings.end + 'T23:59:59Z');
-    const now = new Date();
-    
-    // Calculate total days
-    const totalMs = end.getTime() - start.getTime();
-    if (totalMs <= 0) return { dayText: 'Día -/-', perc: 0 };
-    const totalDays = Math.max(1, Math.ceil(totalMs / (1000 * 60 * 60 * 24)));
-    
-    // Calculate current day
-    let currentMs = now.getTime() - start.getTime();
-    if (currentMs < 0) currentMs = 0;
-    if (currentMs > totalMs) currentMs = totalMs;
-    
-    const currentDay = Math.ceil(currentMs / (1000 * 60 * 60 * 24));
-    const perc = Math.round((currentDay / totalDays) * 100);
-    
-    return { dayText: `Día ${currentDay}/${totalDays}`, perc };
-  };
-
-  const currentQuarterData = calcQuarterProgress();
+  const availableQuickAccessModules: AppModule[] = ([
+    'prioridades', 'notifications', 'calendar', 'filmmaker', 'editor', 'diseno',
+    'publicador', 'stats', 'community_manager', 'estadisticas_organico', 'cercania',
+    'seguimiento_organico', 'landing', 'pixel_guide', 'anuncios',
+    'cliente', 'brand', 'properties', 'admin', 'finance', 'users', 'help'
+  ] as AppModule[]).filter(m => isModuleAllowed(m));
 
   const renderQuarterSelector = () => (
     <div className="mb-0 px-1">
@@ -5158,7 +4096,6 @@ export default function App() {
             key={q}
             onClick={() => {
               setActiveQuarter(q);
-              setSprints([]); // Clear current sprints to prevent data leakage between quarters
               sessionStorage.setItem('userSelectedQuarter', 'true');
             }}
             className={`py-2 rounded-[14px] text-[10px] font-black transition-all duration-300 ${
@@ -5177,7 +4114,6 @@ export default function App() {
   const getQuickAccessInfo = (module: AppModule): { label: string, icon: React.ReactNode } => {
     switch (module) {
       case 'calendar': return { label: 'Calendario', icon: <Calendar size={20} /> };
-      case 'tasks': return { label: 'To do List', icon: <ClipboardCheck size={20} /> };
       case 'stats': return { label: `Reporte ${activeQuarter}`, icon: <TrendingUp size={18} /> };
       case 'filmmaker': return { label: 'Producciones', icon: <Camera size={18} /> };
       case 'editor': return { label: 'Edición de Video', icon: <MousePointerClick size={18} /> };
@@ -5192,7 +4128,6 @@ export default function App() {
       case 'crm': return { label: 'CRM de Relaciones', icon: <Handshake size={20} /> };
       case 'appointments': return { label: 'Citas y Agenda', icon: <CalendarDays size={20} /> };
       case 'cliente': return { label: 'Plan de MKT', icon: <Rocket size={18} /> };
-      case 'chat_cliente': return { label: 'Chat del Cliente', icon: <MessageSquare size={18} /> };
       case 'brand': return { label: 'ADN de Marca', icon: <Fingerprint size={18} /> };
       case 'properties': return { label: 'Cartera Activa', icon: <Presentation size={18} /> };
       case 'prioridades': return { label: 'Prioridades', icon: <Zap size={20} /> };
@@ -5204,46 +4139,11 @@ export default function App() {
   };
 
 
-interface NavItemProps {
-  icon: React.ReactNode;
-  label: string;
-  active: boolean;
-  badge?: number | string;
-  onClick: () => void;
-}
-
-const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }) => {
-  return (
-    <button
-      onClick={() => {
-        onClick();
-        setIsSidebarOpen(false);
-        setIsMobileMenuOpen(false);
-      }}
-      className={`w-full flex items-center justify-between px-4 py-3 rounded-[20px] transition-all text-left font-black tracking-tight text-xs uppercase italic group ${
-        active
-          ? "bg-[#0F172A] text-white shadow-lg shadow-slate-900/10"
-          : "text-slate-500 hover:text-[#0F172A] hover:bg-slate-100/70"
-      }`}
-    >
-      <div className="flex items-center gap-3.5 min-w-0">
-        <div
-          className={`transition-colors flex-shrink-0 ${
-            active ? "text-blue-400" : "text-slate-400 group-hover:text-[#0F172A]"
-          }`}
-        >
-          {icon}
-        </div>
-        <span className="truncate">{label}</span>
-      </div>
-      {badge !== undefined && (
-        <span className="ml-2 px-2 py-0.5 rounded-full bg-rose-500 text-white font-black text-[9px] tracking-normal shrink-0">
-          {badge}
-        </span>
-      )}
-    </button>
-  );
-};
+  const handleNavSelect = (tab: AppModule) => {
+    setActiveTab(tab);
+    setIsSidebarOpen(false);
+    setIsMobileMenuOpen(false);
+  };
 
   const renderNavContent = () => (
     <>
@@ -5263,7 +4163,6 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                 {isModuleAllowed('prioridades') && <option value="prioridades">Prioridades</option>}
                 {isModuleAllowed('cliente') && <option value="cliente">Plan de MKT</option>}
                 {isModuleAllowed('calendar') && <option value="calendar">Calendario</option>}
-                {isModuleAllowed('tasks') && <option value="tasks">To do List</option>}
                 {isModuleAllowed('properties') && <option value="properties">Cartera Activa</option>}
                 {isModuleAllowed('finance') && <option value="finance">Módulo Contable</option>}
              </select>
@@ -5281,7 +4180,7 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                 icon={getQuickAccessInfo(quickAccessTab).icon} 
                 label={getQuickAccessInfo(quickAccessTab).label} 
                 active={activeTab === quickAccessTab} 
-                onClick={() => { setActiveTab(quickAccessTab); setIsMobileMenuOpen(false); }} 
+                onClick={() => handleNavSelect(quickAccessTab)} 
               />
               <button
                 onClick={(e) => { e.stopPropagation(); setIsSelectingQuickAccess(true); }}
@@ -5301,19 +4200,18 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
           )}
         </div>
 
-       {(isModuleAllowed('prioridades') || isModuleAllowed('tasks') || isModuleAllowed('notifications')) && (
+       {(isModuleAllowed('prioridades') || isModuleAllowed('notifications')) && (
       <div className="mb-10 pt-2">
           <label className="text-[9px] font-black text-slate-400 uppercase mb-4 block tracking-[0.3em] italic pl-3 opacity-50">Espacio de Trabajo</label>
           <div className="space-y-1">
-            {isModuleAllowed('prioridades') && <NavItem icon={<Zap size={20} />} label="Prioridades" active={activeTab === 'prioridades'} onClick={() => { setActiveTab('prioridades'); setIsMobileMenuOpen(false); }} />}
-            {isModuleAllowed('tasks') && <NavItem icon={<ClipboardCheck size={20} />} label="To do List" active={activeTab === 'tasks'} onClick={() => { setActiveTab('tasks'); setIsMobileMenuOpen(false); }} />}
+            {isModuleAllowed('prioridades') && <NavItem icon={<Zap size={20} />} label="Prioridades" active={activeTab === 'prioridades'} onClick={() => handleNavSelect('prioridades')} />}
             {isModuleAllowed('notifications') && (
               <NavItem 
                 icon={<Bell size={20} />} 
                 label="Notificaciones" 
                 active={activeTab === 'notifications'} 
                 badge={pendingNotificationsBadge > 0 ? pendingNotificationsBadge : undefined}
-                onClick={() => { setActiveTab('notifications'); setIsMobileMenuOpen(false); }} 
+                onClick={() => handleNavSelect('notifications')} 
               />
             )}
           </div>
@@ -5324,12 +4222,12 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
       <div className="mb-10 pt-2">
           <label className="text-[9px] font-black text-slate-400 uppercase mb-4 block tracking-[0.3em] italic pl-3 opacity-50">Contenido</label>
           <div className="space-y-1">
-              {isModuleAllowed('calendar') && <NavItem icon={<Calendar size={20} />} label="Calendario" active={activeTab === 'calendar'} onClick={() => { setActiveTab('calendar'); setIsMobileMenuOpen(false); }} />}
-              {isModuleAllowed('filmmaker') && <NavItem icon={<Camera size={18} />} label="Producciones" active={activeTab === 'filmmaker'} onClick={() => { setActiveTab('filmmaker'); setIsMobileMenuOpen(false); }} />}
-              {isModuleAllowed('editor') && <NavItem icon={<MousePointerClick size={18} />} label="Edición de Video" active={activeTab === 'editor'} onClick={() => { setActiveTab('editor'); setIsMobileMenuOpen(false); }} />}
-              {isModuleAllowed('diseno') && <NavItem icon={<Palette size={18} />} label="Diseño Grafico" active={activeTab === 'diseno'} onClick={() => { setActiveTab('diseno'); setIsMobileMenuOpen(false); }} />}
-              {isModuleAllowed('publicador') && <NavItem icon={<Share2 size={18} />} label="Publicación" active={activeTab === 'publicador'} onClick={() => { setActiveTab('publicador'); setIsMobileMenuOpen(false); }} />}
-              {isModuleAllowed('stats') && <NavItem icon={<TrendingUp size={18} />} label={`Reporte ${activeQuarter}`} active={activeTab === 'stats'} onClick={() => { setActiveTab('stats'); setIsMobileMenuOpen(false); }} />}
+              {isModuleAllowed('calendar') && <NavItem icon={<Calendar size={20} />} label="Calendario" active={activeTab === 'calendar'} onClick={() => handleNavSelect('calendar')} />}
+              {isModuleAllowed('filmmaker') && <NavItem icon={<Camera size={18} />} label="Producciones" active={activeTab === 'filmmaker'} onClick={() => handleNavSelect('filmmaker')} />}
+              {isModuleAllowed('editor') && <NavItem icon={<MousePointerClick size={18} />} label="Edición de Video" active={activeTab === 'editor'} onClick={() => handleNavSelect('editor')} />}
+              {isModuleAllowed('diseno') && <NavItem icon={<Palette size={18} />} label="Diseño Grafico" active={activeTab === 'diseno'} onClick={() => handleNavSelect('diseno')} />}
+              {isModuleAllowed('publicador') && <NavItem icon={<Share2 size={18} />} label="Publicación" active={activeTab === 'publicador'} onClick={() => handleNavSelect('publicador')} />}
+              {isModuleAllowed('stats') && <NavItem icon={<TrendingUp size={18} />} label={`Reporte ${activeQuarter}`} active={activeTab === 'stats'} onClick={() => handleNavSelect('stats')} />}
           </div>
       </div>
       )}
@@ -5338,10 +4236,10 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
       <div className="mb-10 pt-2">
           <label className="text-[9px] font-black text-slate-400 uppercase mb-4 block tracking-[0.3em] italic pl-3 opacity-50">Social Media</label>
           <div className="space-y-1">
-              {isModuleAllowed('seguimiento_organico') && <NavItem icon={<Compass size={20} />} label="Seguimiento Orgánico" active={activeTab === 'seguimiento_organico'} onClick={() => { setActiveTab('seguimiento_organico'); setIsMobileMenuOpen(false); }} />}
-              {isModuleAllowed('community_manager') && <NavItem icon={<Users size={20} />} label="Sobre la audiencia" active={activeTab === 'community_manager'} onClick={() => { setActiveTab('community_manager'); setIsMobileMenuOpen(false); }} />}
-              {isModuleAllowed('community_manager') && <NavItem icon={<Star size={18} />} label="Cercanía" active={activeTab === 'cercania'} onClick={() => { setActiveTab('cercania'); setIsMobileMenuOpen(false); }} />}
-              {isModuleAllowed('community_manager') && <NavItem icon={<LineChart size={20} />} label="Estadísticas Orgánico" active={activeTab === 'estadisticas_organico'} onClick={() => { setActiveTab('estadisticas_organico'); setIsMobileMenuOpen(false); }} />}
+              {isModuleAllowed('seguimiento_organico') && <NavItem icon={<Compass size={20} />} label="Seguimiento Orgánico" active={activeTab === 'seguimiento_organico'} onClick={() => handleNavSelect('seguimiento_organico')} />}
+              {isModuleAllowed('community_manager') && <NavItem icon={<Users size={20} />} label="Sobre la audiencia" active={activeTab === 'community_manager'} onClick={() => handleNavSelect('community_manager')} />}
+              {isModuleAllowed('community_manager') && <NavItem icon={<Star size={18} />} label="Cercanía" active={activeTab === 'cercania'} onClick={() => handleNavSelect('cercania')} />}
+              {isModuleAllowed('community_manager') && <NavItem icon={<LineChart size={20} />} label="Estadísticas Orgánico" active={activeTab === 'estadisticas_organico'} onClick={() => handleNavSelect('estadisticas_organico')} />}
           </div>
       </div>
       )}
@@ -5350,22 +4248,21 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
       <div className="mb-10 pt-2">
           <label className="text-[9px] font-black text-slate-400 uppercase mb-4 block tracking-[0.3em] italic pl-3 opacity-50">Captación y Relaciones</label>
           <div className="space-y-1">
-              {isModuleAllowed('anuncios') && <NavItem icon={<Megaphone size={18} />} label="Ads y Campaña" active={activeTab === 'anuncios'} onClick={() => { setActiveTab('anuncios'); setIsMobileMenuOpen(false); }} />}
-              {isModuleAllowed('landing') && <NavItem icon={<Sparkles size={18} />} label="Landing Pages" active={activeTab === 'landing'} onClick={() => { setActiveTab('landing'); setIsMobileMenuOpen(false); }} />}
-              {isModuleAllowed('property_landings') && <NavItem icon={<Video size={18} />} label="Landings Propiedades (SEO)" active={activeTab === 'property_landings'} onClick={() => { setActiveTab('property_landings'); setIsMobileMenuOpen(false); }} />}
-              {isModuleAllowed('pixel_guide') && <NavItem icon={<Globe size={18} />} label="Guía Pixel y Reseñas" active={activeTab === 'pixel_guide'} onClick={() => { setActiveTab('pixel_guide'); setIsMobileMenuOpen(false); }} />}
+              {isModuleAllowed('anuncios') && <NavItem icon={<Megaphone size={18} />} label="Ads y Campaña" active={activeTab === 'anuncios'} onClick={() => handleNavSelect('anuncios')} />}
+              {isModuleAllowed('landing') && <NavItem icon={<Sparkles size={18} />} label="Landing Pages" active={activeTab === 'landing'} onClick={() => handleNavSelect('landing')} />}
+              {isModuleAllowed('property_landings') && <NavItem icon={<Video size={18} />} label="Landings Propiedades (SEO)" active={activeTab === 'property_landings'} onClick={() => handleNavSelect('property_landings')} />}
+              {isModuleAllowed('pixel_guide') && <NavItem icon={<Globe size={18} />} label="Guía Pixel y Reseñas" active={activeTab === 'pixel_guide'} onClick={() => handleNavSelect('pixel_guide')} />}
           </div>
       </div>
       )}
 
-      {(isModuleAllowed('properties') || isModuleAllowed('cliente') || isModuleAllowed('brand') || isModuleAllowed('chat_cliente')) && (
+      {(isModuleAllowed('properties') || isModuleAllowed('cliente') || isModuleAllowed('brand')) && (
       <div className="mb-10 pt-2">
           <label className="text-[9px] font-black text-slate-400 uppercase mb-4 block tracking-[0.3em] italic pl-3 opacity-50">Cliente</label>
           <div className="space-y-1">
-              {isModuleAllowed('properties') && <NavItem icon={<Presentation size={18} />} label="Cartera Activa" active={activeTab === 'properties'} onClick={() => { setActiveTab('properties'); setIsMobileMenuOpen(false); }} />}
-              {isModuleAllowed('cliente') && <NavItem icon={<Rocket size={18} />} label="Plan de MKT" active={activeTab === 'cliente'} onClick={() => { setActiveTab('cliente'); setIsMobileMenuOpen(false); }} />}
-              {isModuleAllowed('brand') && <NavItem icon={<Fingerprint size={18} />} label="ADN de Marca" active={activeTab === 'brand'} onClick={() => { setActiveTab('brand'); setIsMobileMenuOpen(false); }} />}
-              {isModuleAllowed('chat_cliente') && <NavItem icon={<MessageSquare size={18} />} label="Chat del Cliente" active={activeTab === 'chat_cliente'} onClick={() => { setActiveTab('chat_cliente'); setIsMobileMenuOpen(false); }} />}
+              {isModuleAllowed('properties') && <NavItem icon={<Presentation size={18} />} label="Cartera Activa" active={activeTab === 'properties'} onClick={() => handleNavSelect('properties')} />}
+              {isModuleAllowed('cliente') && <NavItem icon={<Rocket size={18} />} label="Plan de MKT" active={activeTab === 'cliente'} onClick={() => handleNavSelect('cliente')} />}
+              {isModuleAllowed('brand') && <NavItem icon={<Fingerprint size={18} />} label="ADN de Marca" active={activeTab === 'brand'} onClick={() => handleNavSelect('brand')} />}
           </div>
       </div>
       )}
@@ -5374,8 +4271,8 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
       <div className="mb-10 pt-2">
           <label className="text-[9px] font-black text-slate-400 uppercase mb-4 block tracking-[0.3em] italic pl-3 opacity-50">Administración</label>
           <div className="space-y-1">
-              {isModuleAllowed('finance') && <NavItem icon={<DollarSign size={20} />} label="Contable" active={activeTab === 'finance'} onClick={() => { setActiveTab('finance'); setIsMobileMenuOpen(false); }} />}
-              {isModuleAllowed('admin') && <NavItem icon={<LayoutDashboard size={20} />} label="Administración" active={activeTab === 'admin'} onClick={() => { setActiveTab('admin'); setIsMobileMenuOpen(false); }} />}
+              {isModuleAllowed('finance') && <NavItem icon={<DollarSign size={20} />} label="Contable" active={activeTab === 'finance'} onClick={() => handleNavSelect('finance')} />}
+              {isModuleAllowed('admin') && <NavItem icon={<LayoutDashboard size={20} />} label="Administración" active={activeTab === 'admin'} onClick={() => handleNavSelect('admin')} />}
           </div>
       </div>
       )}
@@ -5383,8 +4280,8 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
       <div className="mb-10 pt-2">
           <label className="text-[9px] font-black text-slate-400 uppercase mb-4 block tracking-[0.3em] italic pl-3 opacity-50">Capital Humano</label>
           <div className="space-y-1">
-              {isModuleAllowed('users') && <NavItem icon={<Users size={20} />} label="Equipo y Roles" active={activeTab === 'users'} onClick={() => { setActiveTab('users'); setIsMobileMenuOpen(false); }} />}
-              <NavItem icon={<UserIcon size={18} />} label="Mi Cuenta" active={activeTab === 'profile'} onClick={() => { setActiveTab('profile'); setIsMobileMenuOpen(false); }} />
+              {isModuleAllowed('users') && <NavItem icon={<Users size={20} />} label="Equipo y Roles" active={activeTab === 'users'} onClick={() => handleNavSelect('users')} />}
+              <NavItem icon={<UserIcon size={18} />} label="Mi Cuenta" active={activeTab === 'profile'} onClick={() => handleNavSelect('profile')} />
           </div>
       </div>
 
@@ -5787,7 +4684,8 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
             onDragStart={handleDragStart}
             onDragEnd={handleDragEnd}
           >
-            <div className={activeTab === 'chat_cliente' ? "w-full max-w-full space-y-8" : "max-w-7xl mx-auto space-y-8"}>
+            <div className="max-w-7xl mx-auto space-y-8">
+            <Suspense fallback={<ModuleLoaderFallback />}>
             {activeTab === 'prioridades' && (
               <PrioridadesModule 
                 clients={allClients}
@@ -5810,17 +4708,6 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                     setSelectedContent(content);
                   }
                 }}
-              />
-            )}
-
-            {activeTab === 'chat_cliente' && (
-              <ClientChatModule 
-                activeClientId={activeClientId}
-                selectedClientObj={selectedClientObj}
-                activeQuarter={activeQuarter}
-                currentUser={currentUser}
-                allUsers={users}
-                allClients={allClients}
               />
             )}
 
@@ -5965,15 +4852,17 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
             </AnimatePresence>
 
             {/* GLOBAL MODAL for user profile */}
-            <UserProfileModal 
-              isOpen={isProfileModalOpen}
-              onClose={() => setIsProfileModalOpen(false)}
-              user={currentUser}
-              onUpdate={(updated) => {
-                setCurrentUser(updated);
-                setAllUsers(prev => prev.map(u => u.id === updated.id ? updated : u));
-              }}
-            />
+            {isProfileModalOpen && (
+              <UserProfileModal 
+                isOpen={isProfileModalOpen}
+                onClose={() => setIsProfileModalOpen(false)}
+                user={currentUser}
+                onUpdate={(updated) => {
+                  setCurrentUser(updated);
+                  setAllUsers(prev => prev.map(u => u.id === updated.id ? updated : u));
+                }}
+              />
+            )}
 
             {/* GLOBAL MODALS - Available in all tabs */}
             <AnimatePresence>
@@ -6003,183 +4892,43 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
               )}
             </AnimatePresence>
 
-            <AnimatePresence>
-              {isFeedbackModalOpen && selectedContent && (
-                <motion.div 
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-[#0F172A]/60 backdrop-blur-md"
-                  onClick={() => setIsFeedbackModalOpen(false)}
-                >
-                  <motion.div 
-                    initial={{ scale: 0.9, y: 30 }}
-                    animate={{ scale: 1, y: 0 }}
-                    exit={{ scale: 0.9, y: 30 }}
-                    className="bg-white rounded-[32px] shadow-2xl w-full max-w-lg overflow-hidden border border-[#E2E8F0]"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <div className="p-8 max-h-[90vh] flex flex-col">
-                      <div className="flex items-center justify-between mb-6">
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 bg-[#2563EB]/10 rounded-xl flex items-center justify-center">
-                            <MessageSquare className="text-[#2563EB]" />
-                          </div>
-                          <div>
-                            <h4 className="text-xl font-bold text-[#0F172A]">Historial de Feedback</h4>
-                            <p className="text-xs text-[#64748B]">{selectedContent.title}</p>
-                          </div>
-                        </div>
-                        <button onClick={() => setIsFeedbackModalOpen(false)} className="text-[#94A3B8] hover:text-[#0F172A] p-2 hover:bg-[#F8FAFC] rounded-full transition-all">
-                          <X size={24} />
-                        </button>
-                      </div>
-
-                      <div className="flex-1 overflow-y-auto custom-scrollbar space-y-4 mb-6 pr-2 min-h-[300px]">
-                        <div className="p-3 bg-blue-50 border border-blue-100 rounded-xl text-center mb-4">
-                          <p className="text-[10px] font-bold text-blue-600 uppercase tracking-widest">Tarjeta creada el: {selectedContent.createdAt || 'N/A'}</p>
-                        </div>
-                        {(!selectedContent.comments || selectedContent.comments.length === 0) ? (
-                          <div className="h-full flex flex-col items-center justify-center text-center py-12 px-8">
-                            <div className="w-16 h-16 bg-[#F8FAFC] rounded-full flex items-center justify-center mb-4">
-                              <MessageSquare className="text-[#94A3B8] opacity-30" size={32} />
-                            </div>
-                            <p className="text-[#64748B] text-sm italic">No hay comentarios en este contenido aún.</p>
-                          </div>
-                        ) : (
-                          [...(selectedContent.comments || [])]
-                            .sort((a, b) => {
-                              const timeA = Date.parse(a.timestamp) || new Date(a.timestamp).getTime() || 0;
-                              const timeB = Date.parse(b.timestamp) || new Date(b.timestamp).getTime() || 0;
-                              return timeB - timeA;
-                            })
-                            .map((comment) => (
-                            <div 
-                              key={comment.id} 
-                              className={`p-4 rounded-2xl border transition-all ${
-                                comment.isResolved 
-                                  ? 'bg-emerald-50/50 border-emerald-100 opacity-75' 
-                                  : 'bg-[#F8FAFC] border-[#E2E8F0]'
-                              }`}
-                            >
-                              <div className="flex items-center justify-between mb-2">
-                                <div className="flex items-center gap-2">
-                                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                                    comment.role === 'admin' ? 'bg-[#2563EB] text-white' : 'bg-slate-200 text-slate-600'
-                                  }`}>
-                                    {comment.author}
-                                  </span>
-                                  <span className="text-[10px] text-[#94A3B8]">{comment.timestamp}</span>
-                                </div>
-                                {isProductionView && !comment.isResolved && (
-                                  <button 
-                                    onClick={() => resolveComment(comment.id)}
-                                    className="text-[10px] font-bold text-emerald-600 hover:bg-emerald-100 px-2 py-1 rounded-lg transition-all"
-                                  >
-                                    Marcar Resuelto
-                                  </button>
-                                )}
-                                {comment.isResolved && (
-                                  <span className="flex items-center gap-1 text-[10px] font-bold text-emerald-600">
-                                    <CheckCircle size={12} /> Resuelto
-                                  </span>
-                                )}
-                              </div>
-                              <p className={`text-sm leading-relaxed ${comment.isResolved ? 'text-emerald-900/60 line-through' : 'text-[#334155]'}`}>
-                                {comment.text}
-                              </p>
-                            </div>
-                          ))
-                        )}
-                      </div>
-
-                      <div className="pt-6 border-t border-[#F1F5F9] space-y-3">
-                        <textarea 
-                          value={newCommentText}
-                          onChange={(e) => setNewCommentText(e.target.value)}
-                          placeholder="Escribe un comentario o respuesta..."
-                          className="w-full bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl px-4 py-3 text-sm outline-none focus:border-[#2563EB] min-h-[80px] resize-none"
-                        />
-                        <button 
-                          onClick={addComment}
-                          disabled={!newCommentText.trim()}
-                          className="w-full py-3 bg-[#2563EB] text-white rounded-2xl text-sm font-bold disabled:opacity-50 hover:bg-blue-600 transition-all shadow-lg shadow-blue-100"
-                        >
-                          Enviar Comentario
-                        </button>
-                      </div>
-                    </div>
-                  </motion.div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            <AnimatePresence>
-              {isImportModalOpen && (
-                <motion.div 
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-[#0F172A]/60 backdrop-blur-md"
-                  onClick={() => setIsImportModalOpen(false)}
-                >
-                  <motion.div 
-                    initial={{ scale: 0.9, y: 30 }}
-                    animate={{ scale: 1, y: 0 }}
-                    exit={{ scale: 0.9, y: 30 }}
-                    className="bg-white rounded-[32px] shadow-2xl w-full max-w-lg overflow-hidden border border-[#E2E8F0]"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <div className="p-8">
-                      <div className="flex items-center justify-between mb-6">
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 bg-emerald-50 rounded-xl flex items-center justify-center text-emerald-600">
-                            <Upload size={20} />
-                          </div>
-                          <div>
-                            <h4 className="text-xl font-bold text-[#0F172A]">Importar Modelo</h4>
-                            <p className="text-xs text-[#64748B]">Sube un archivo Excel/CSV o pega el texto.</p>
-                          </div>
-                        </div>
-                        <button onClick={() => setIsImportModalOpen(false)} className="text-[#94A3B8] hover:text-[#0F172A]">
-                          <X size={24} />
-                        </button>
-                      </div>
-
-                      <div className="mb-8 relative">
-                        <div className="flex justify-end mb-2">
-                           <button onClick={handleDownloadTemplate} className="text-xs font-bold text-emerald-600 bg-emerald-50 px-3 py-1.5 rounded-lg hover:bg-emerald-100 transition-colors uppercase tracking-wider">
-                             Descargar Modelo XLSX
-                           </button>
-                        </div>
-                        <label className="block w-full border-2 border-dashed border-[#E2E8F0] rounded-2xl p-10 text-center hover:border-emerald-500 hover:bg-emerald-50 cursor-pointer transition-all">
-                          <span className="text-sm font-bold text-[#64748B] flex flex-col items-center gap-4">
-                            <Upload size={32} className="text-emerald-500"/>
-                            {isImporting ? 'Procesando archivo...' : 'Sube tu archivo .XLSX con la planificación'}
-                          </span>
-                          <input 
-                            type="file" 
-                            accept=".xlsx, .xls, .csv" 
-                            className="hidden" 
-                            onChange={handleFileUpload} 
-                            disabled={isImporting}
-                          />
-                        </label>
-                      </div>
-
-                      <div className="flex gap-3">
-                        <button 
-                          onClick={() => setIsImportModalOpen(false)}
-                          className="w-full py-4 bg-white border border-[#E2E8F0] rounded-2xl text-sm font-bold text-[#0F172A] hover:bg-slate-50 transition-all"
-                        >
-                          Cancelar
-                        </button>
-                      </div>
-                    </div>
-                  </motion.div>
-                </motion.div>
-              )}
-            </AnimatePresence>
+            <WorkspaceModals
+              selectedContent={selectedContent}
+              isFeedbackModalOpen={isFeedbackModalOpen}
+              onCloseFeedbackModal={() => setIsFeedbackModalOpen(false)}
+              isProductionView={isProductionView}
+              onResolveComment={resolveComment}
+              onAddComment={addComment}
+              isImportModalOpen={isImportModalOpen}
+              onCloseImportModal={() => setIsImportModalOpen(false)}
+              isImporting={isImporting}
+              onDownloadTemplate={handleDownloadTemplate}
+              onFileUpload={handleFileUpload}
+              deleteConfirmation={deleteConfirmation}
+              onCloseDeleteConfirmation={() => setDeleteConfirmation(null)}
+              onConfirmDeleteContent={deleteContent}
+              addingToWeek={addingToWeek}
+              onCloseAddingToWeek={() => setAddingToWeek(null)}
+              onCreateContent={addContent}
+              deleteSprintConfirmation={deleteSprintConfirmation}
+              onCloseDeleteSprintConfirmation={() => setDeleteSprintConfirmation(null)}
+              onConfirmDeleteSprint={deleteSprint}
+              selectedStorySprint={selectedStorySprint}
+              onCloseStorySprint={() => setSelectedStorySprint(null)}
+              sprints={sprints}
+              onUpdateStoriesForSprint={updateStoriesForSprint}
+              isClientPickerOpen={isClientPickerOpen}
+              onCloseClientPicker={() => setIsClientPickerOpen(false)}
+              clients={clients}
+              activeClientId={activeClientId}
+              onSelectClient={handleClientSwitch}
+              isSelectingQuickAccess={isSelectingQuickAccess}
+              onCloseQuickAccess={() => setIsSelectingQuickAccess(false)}
+              availableQuickAccessModules={availableQuickAccessModules}
+              quickAccessTab={quickAccessTab}
+              setQuickAccessTab={setQuickAccessTab}
+              getQuickAccessInfo={getQuickAccessInfo}
+            />
 
             <AnimatePresence>
               {selectedProperty && (
@@ -6223,294 +4972,6 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
               )}
             </AnimatePresence>
 
-            <AnimatePresence>
-              {deleteConfirmation && (
-                <motion.div 
-                  key="delete-content-modal"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-[#0F172A]/60 backdrop-blur-md"
-                  onClick={() => setDeleteConfirmation(null)}
-                >
-                  <motion.div 
-                    initial={{ scale: 0.95, opacity: 0 }}
-                    animate={{ scale: 1, opacity: 1 }}
-                    exit={{ scale: 0.95, opacity: 0 }}
-                    className="bg-white rounded-3xl shadow-2xl w-full max-w-sm overflow-hidden p-8 text-center"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <div className="w-16 h-16 bg-red-50 rounded-full flex items-center justify-center mx-auto mb-6">
-                      <Trash2 className="text-red-500" size={32} />
-                    </div>
-                    <h4 className="text-xl font-bold text-[#0F172A] mb-2 font-sans">¿Eliminar contenido?</h4>
-                    <p className="text-sm text-[#64748B] mb-8">Esta acción no se puede deshacer y borrará todos los datos asociados.</p>
-                    <div className="flex gap-3">
-                      <button 
-                        onClick={() => setDeleteConfirmation(null)}
-                        className="flex-1 py-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-bold text-[#0F172A] hover:bg-[#F1F5F9] transition-all"
-                      >
-                        Cancelar
-                      </button>
-                      <button 
-                        onClick={deleteContent}
-                        className="flex-1 py-3 bg-red-500 rounded-xl text-sm font-bold text-white hover:bg-red-600 transition-all shadow-lg shadow-red-200"
-                      >
-                        Eliminar
-                      </button>
-                    </div>
-                  </motion.div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            <AnimatePresence>
-              {addingToWeek && (
-                <motion.div 
-                  key="add-content-modal"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-[#0F172A]/60 backdrop-blur-md"
-                  onClick={() => setAddingToWeek(null)}
-                >
-                  <motion.div 
-                    initial={{ scale: 0.95, opacity: 0 }}
-                    animate={{ scale: 1, opacity: 1 }}
-                    exit={{ scale: 0.95, opacity: 0 }}
-                    className="bg-white rounded-3xl shadow-2xl w-full max-w-sm overflow-hidden p-8"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <h4 className="text-xl font-bold text-[#0F172A] mb-6">Agregar Nuevo Contenido</h4>
-                    
-                    <div className="space-y-4 mb-8">
-                      <div>
-                        <label className="text-[10px] font-bold text-[#64748B] uppercase mb-1 block">Título del Contenido</label>
-                        <input 
-                          autoFocus
-                          type="text"
-                          value={newContentData.title}
-                          onChange={(e) => setNewContentData({ ...newContentData, title: e.target.value })}
-                          placeholder="Ej: Tour Propiedad X"
-                          className="w-full bg-white border border-slate-300 rounded-xl px-4 py-3 text-sm font-bold text-[#0F172A] placeholder:text-slate-400 outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-blue-100 shadow-xs"
-                        />
-                      </div>
-                      <div>
-                        <label className="text-[10px] font-bold text-[#64748B] uppercase mb-1 block">Formato</label>
-                        <div className="grid grid-cols-2 gap-2">
-                          {(['Reel', 'Carrusel', 'Foto', 'YouTube', 'Historia', 'Catálogo WhatsApp'] as const).map((fmt) => (
-                            <button
-                              key={fmt}
-                              onClick={() => setNewContentData({ ...newContentData, format: fmt })}
-                              className={`py-2 rounded-lg text-xs font-bold transition-all border ${
-                                newContentData.format === fmt 
-                                  ? 'bg-[#2563EB] text-white border-[#2563EB]' 
-                                  : 'bg-white text-[#64748B] border-[#E2E8F0] hover:border-[#2563EB]'
-                              }`}
-                            >
-                              {fmt}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex gap-3">
-                      <button 
-                        onClick={() => setAddingToWeek(null)}
-                        className="flex-1 py-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-bold text-[#0F172A] hover:bg-[#F1F5F9] transition-all"
-                      >
-                        Cancelar
-                      </button>
-                      <button 
-                        onClick={addContent}
-                        disabled={!newContentData.title}
-                        className="flex-1 py-3 bg-[#2563EB] rounded-xl text-sm font-bold text-white hover:bg-blue-600 transition-all shadow-lg shadow-blue-200 disabled:opacity-50 disabled:shadow-none"
-                      >
-                        Crear
-                      </button>
-                    </div>
-                  </motion.div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            <AnimatePresence>
-              {deleteSprintConfirmation && (
-                <motion.div 
-                  key="delete-sprint-modal"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-[#0F172A]/60 backdrop-blur-md"
-                  onClick={() => setDeleteSprintConfirmation(null)}
-                >
-                  <motion.div 
-                    initial={{ scale: 0.95, opacity: 0 }}
-                    animate={{ scale: 1, opacity: 1 }}
-                    exit={{ scale: 0.95, opacity: 0 }}
-                    className="bg-white rounded-3xl shadow-2xl w-full max-w-sm overflow-hidden p-8 text-center"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <div className="w-16 h-16 bg-red-50 rounded-full flex items-center justify-center mx-auto mb-6">
-                      <Trash2 className="text-red-500" size={32} />
-                    </div>
-                    <h4 className="text-xl font-bold text-[#0F172A] mb-2 font-sans">¿Eliminar Sprint completo?</h4>
-                    <p className="text-sm text-[#64748B] mb-8">Esta acción eliminará el sprint y las dos semanas de contenidos asociadas. No se puede deshacer.</p>
-                    <div className="flex gap-3">
-                      <button 
-                        onClick={() => setDeleteSprintConfirmation(null)}
-                        className="flex-1 py-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-bold text-[#0F172A] hover:bg-[#F1F5F9] transition-all"
-                      >
-                        Cancelar
-                      </button>
-                      <button 
-                        onClick={deleteSprint}
-                        className="flex-1 py-3 bg-red-500 rounded-xl text-sm font-bold text-white hover:bg-red-600 transition-all shadow-lg shadow-red-200"
-                      >
-                        Eliminar Sprint
-                      </button>
-                    </div>
-                  </motion.div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            <AnimatePresence>
-              {selectedStorySprint && (
-                <motion.div 
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  className="fixed inset-0 z-[100] flex items-center justify-center p-6 bg-[#0F172A]/80 backdrop-blur-xl"
-                  onClick={() => setSelectedStorySprint(null)}
-                >
-                  <motion.div 
-                    initial={{ scale: 0.9, y: 40 }}
-                    animate={{ scale: 1, y: 0 }}
-                    exit={{ scale: 0.9, y: 40 }}
-                    className="bg-white rounded-[40px] shadow-2xl w-full max-w-2xl overflow-hidden border border-white/20 p-10"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <div className="flex items-center justify-between mb-8">
-                      <div className="flex items-center gap-4">
-                        <div className="w-12 h-12 bg-pink-100 rounded-2xl flex items-center justify-center text-pink-600">
-                          <Sparkles size={28} />
-                        </div>
-                        <div>
-                          <h3 className="text-2xl font-black text-[#0F172A] tracking-tighter uppercase italic">Propuesta de Historias</h3>
-                          <p className="text-[#64748B] font-medium text-sm">Sprint • Revisa y aprueba la estrategia.</p>
-                        </div>
-                      </div>
-                      <button onClick={() => setSelectedStorySprint(null)} className="bg-[#F1F5F9] text-[#64748B] p-3 rounded-2xl hover:text-[#0F172A] transition-all">
-                        <X size={24} />
-                      </button>
-                    </div>
-
-                    <div className="max-h-[60vh] overflow-y-auto custom-scrollbar px-2">
-                       {(() => {
-                         const sprint = sprints.find(s => s.id === selectedStorySprint);
-                         if (!sprint) return null;
-                         
-                         return (
-                           <StoryProposalSection 
-                             stories={sprint.storyProposals}
-                             status={sprint.storiesStatus}
-                             isAdmin={false}
-                             isClient={true}
-                             isDesigner={false}
-                             isPublisher={false}
-                             onUpdateStories={(stories, status) => {
-                               updateStoriesForSprint(sprint.id, stories, status);
-                               if (status === 'Approved' || status === 'Review') {
-                                 // Close automatically after decision? Maybe better experience.
-                                 // But client might want to see them approved.
-                               }
-                             }}
-                           />
-                         );
-                       })()}
-                    </div>
-                    
-                    <div className="mt-8 pt-8 border-t border-slate-100 flex justify-end">
-                       <button 
-                         onClick={() => setSelectedStorySprint(null)}
-                         className="px-8 py-4 bg-slate-100 text-slate-600 rounded-2xl text-xs font-black uppercase tracking-widest hover:bg-slate-200 transition-all"
-                       >
-                         Cerrar Vista
-                       </button>
-                    </div>
-                  </motion.div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            <AnimatePresence>
-              {isClientPickerOpen && (
-                <motion.div 
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  className="fixed inset-0 z-[70] flex items-center justify-center p-6 bg-[#0F172A]/80 backdrop-blur-xl"
-                  onClick={() => setIsClientPickerOpen(false)}
-                >
-                  <motion.div 
-                    initial={{ scale: 0.9, y: 40 }}
-                    animate={{ scale: 1, y: 0 }}
-                    exit={{ scale: 0.9, y: 40 }}
-                    className="bg-white md:rounded-[40px] shadow-2xl w-full h-full md:h-auto max-w-4xl md:max-h-[85vh] flex flex-col overflow-hidden border border-white/20 p-6 md:p-10"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <div className="flex items-center justify-between mb-8 flex-shrink-0">
-                      <div>
-                        <h3 className="text-2xl md:text-3xl font-black text-[#0F172A] tracking-tighter uppercase italic">Seleccionar Cuenta</h3>
-                        <p className="text-xs md:text-sm text-[#64748B] font-medium">Elige la marca que deseas supervisar en el portal.</p>
-                      </div>
-                      <button onClick={() => setIsClientPickerOpen(false)} className="bg-[#F1F5F9] text-[#64748B] p-3 rounded-2xl hover:text-[#0F172A] transition-all">
-                        <X size={24} />
-                      </button>
-                    </div>
-                    
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 overflow-y-auto custom-scrollbar p-1 pb-10">
-                      {clients.map(client => (
-                        <button
-                          key={client.id}
-                          onClick={() => {
-                            handleClientSwitch(client.id);
-                            setIsClientPickerOpen(false);
-                          }}
-                          className={`group relative p-6 rounded-[32px] border-2 transition-all text-left flex flex-col items-center justify-center text-center gap-4 ${
-                            activeClientId === client.id 
-                            ? 'border-[#2563EB] bg-blue-50/50 ring-4 ring-blue-50' 
-                            : 'border-[#F1F5F9] bg-[#F8FAFC] hover:border-[#2563EB]/30 hover:bg-white hover:shadow-xl'
-                          }`}
-                        >
-                          <div className="w-20 h-20 rounded-2xl bg-white shadow-md flex items-center justify-center overflow-hidden border border-[#F1F5F9] group-hover:scale-105 transition-transform">
-                            {client.logo ? (
-                              <img src={client.logo} alt={client.name} className="w-full h-full object-cover" />
-                            ) : (
-                              <Users size={32} className="text-[#94A3B8]" />
-                            )}
-                          </div>
-                          <div>
-                            <h4 className={`font-black text-sm uppercase tracking-tight line-clamp-1 ${activeClientId === client.id ? 'text-[#2563EB]' : 'text-[#0F172A]'}`}>
-                              {client.fantasyName || client.name}
-                            </h4>
-                            <p className="text-[10px] font-bold text-[#64748B] uppercase tracking-widest">{client.industry}</p>
-                          </div>
-                          {activeClientId === client.id && (
-                            <div className="absolute top-4 right-4 text-[#2563EB]">
-                              <CheckCircle size={20} />
-                            </div>
-                          )}
-                        </button>
-                      ))}
-                    </div>
-                  </motion.div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-
             {activeTab === 'crm' && (
               <div className="space-y-10">
                 <CRMModule 
@@ -6524,63 +4985,12 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                   initialContactId={crmInitialContactId}
                   onClientPickerOpen={() => setIsClientPickerOpen(true)}
                   onAddContact={handleAddContact}
-                  onUpdateContact={async (c, silent) => {
-                    const oldContact = allContacts.find(o => o.id === c.id);
-                    const noteAdded = !silent && (c.notes?.length || 0) > (oldContact?.notes?.length || 0);
-                    
-                    setAllContacts(allContacts.map(old => old.id === c.id ? c : old));
-                    setMatrizDeDatos(matrizDeDatos.map(old => old.id === c.id ? c : old));
-                    const { setDoc, doc, addDoc, collection } = await import('firebase/firestore');
-                    await setDoc(doc(db, 'contacts', c.id), c, { merge: true });
-                    invalidateFsCache('contacts');
-                    toast.success("Datos guardados correctamente");
-
-                    if (noteAdded) {
-                      await addDoc(collection(db, 'notifications'), {
-                        title: 'Novedades en CRM',
-                        body: `Se ha agregado una nota al contacto ${c.name}`,
-                        type: 'comentario',
-                        roles: ['client', 'director'],
-                        clientId: c.clientId,
-                        read: false,
-                        createdAt: new Date().toISOString()
-                      });
-                      toast.info(`Notificación enviada por nueva nota en ${c.name}`);
-                    }
-                  }}
-                  onDeleteContact={async (id) => {
-                    setAllContacts(allContacts.filter(c => id !== c.id));
-                    setMatrizDeDatos(matrizDeDatos.filter(c => id !== c.id));
-                    const { deleteDoc, doc } = await import('firebase/firestore');
-                    await deleteDoc(doc(db, 'contacts', id));
-                    invalidateFsCache('contacts');
-                  }}
-                  onDeleteMultipleContacts={async (ids) => {
-                    setAllContacts(allContacts.filter(c => !ids.includes(c.id)));
-                    setMatrizDeDatos(matrizDeDatos.filter(c => !ids.includes(c.id)));
-                    const { writeBatch, doc } = await import('firebase/firestore');
-                    const batch = writeBatch(db);
-                    ids.forEach(id => {
-                      batch.delete(doc(db, 'contacts', id));
-                    });
-                    await batch.commit();
-                    invalidateFsCache('contacts');
-                  }}
+                  onUpdateContact={handleUpdateContact}
+                  onDeleteContact={handleDeleteContact}
+                  onDeleteMultipleContacts={handleDeleteMultipleContacts}
                   onImportBulk={handleImportBulkContacts}
                   onAddFromMatriz={handleAddFromMatriz}
-                  onNotifyBulkNotes={async (count) => {
-                    const { addDoc, collection } = await import('firebase/firestore');
-                    await addDoc(collection(db, 'notifications'), {
-                      title: 'Actualización Masiva de CRM',
-                      body: `Se han agregado notas a un grupo de ${count} contactos`,
-                      type: 'comentario',
-                      roles: ['client', 'director'],
-                      clientId: activeClientId,
-                      read: false,
-                      createdAt: new Date().toISOString()
-                    });
-                    toast.success('Notificación masiva enviada correctamente');
-                  }}
+                  onNotifyBulkNotes={handleNotifyBulkNotes}
                 />
               </div>
             )}
@@ -6590,9 +5000,7 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                 <ContactCalendar
                   contacts={contacts.filter(c => isMatchCurrentClient(c.clientId))}
                   currentUser={currentUser || undefined}
-                  onOpenContact={(c) => {
-                    // Open contact in CRM if needed, or just show details
-                  }}
+                  onOpenContact={() => {}}
                   onUpdateAppointment={async (contactId, appId, newDate) => {
                     const contact = allContacts.find(c => c.id === contactId);
                     if (contact && contact.appointments) {
@@ -6600,8 +5008,7 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                         a.id === appId ? { ...a, date: newDate } : a
                       );
                       const updatedContact = { ...contact, appointments: updatedApps };
-                      setAllContacts(allContacts.map(old => old.id === contactId ? updatedContact : old));
-                      const { setDoc, doc } = await import('firebase/firestore');
+                      setAllContacts(prev => prev.map(old => old.id === contactId ? updatedContact : old));
                       await setDoc(doc(db, 'contacts', contactId), updatedContact, { merge: true });
                       invalidateFsCache('contacts');
                       toast.success('Cita reprogramada');
@@ -6767,7 +5174,6 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                 rolePermissions={rolePermissions}
                 quarterSettings={quarterSettings}
                 onUpdateQuarterSettings={async (settings) => {
-                  const { setDoc, doc } = await import('firebase/firestore');
                   await setDoc(doc(db, 'settings', 'quarters'), settings);
                   invalidateFsCache('settings_quarters');
                   toast.success("Datos guardados correctamente");
@@ -6924,267 +5330,23 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
             )}
 
             {activeTab === 'admin' && (
-              <motion.div 
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="space-y-12 pb-20"
-              >
-                {/* Header Administration */}
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-8 text-[#0F172A]">
-                  <div className="flex items-center gap-6">
-                    <div className="w-16 h-16 bg-[#0F172A] rounded-[24px] flex items-center justify-center shadow-xl shadow-slate-900/10">
-                        <Shield className="text-white" size={32} />
-                    </div>
-                    <div>
-                        <h2 className="text-3xl font-black text-[#0F172A] italic uppercase tracking-tighter leading-none">
-                            Control <span className="text-blue-600">Operativo</span>
-                        </h2>
-                        <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.25em] mt-2 italic">Configuración y Auditoría Técnica</p>
-                    </div>
-                  </div>
-
-                  {isAdmin && (
-                    <button
-                      onClick={async () => {
-                        if (confirm('¿Estás seguro de que quieres restablecer TODOS los equipos de TODOS los clientes? Esta acción no se puede deshacer.')) {
-                          try {
-                            const { doc, writeBatch } = await import('firebase/firestore');
-                            for (let i = 0; i < allClients.length; i += 400) {
-                              const batch = writeBatch(db);
-                              allClients.slice(i, i + 400).forEach(client => {
-                                batch.update(doc(db, 'clients', client.id), { assignedUsers: [] });
-                              });
-                              await batch.commit();
-                            }
-                            invalidateFsCache('clients');
-                            setAllClients(prev => prev.map(c => ({ ...c, assignedUsers: [] })));
-                            toast.success('Todos los equipos han sido restablecidos a 0.');
-                          } catch (error) {
-                            console.error('Error resetting teams:', error);
-                            toast.error('Error al restablecer los equipos.');
-                          }
-                        }
-                      }}
-                      className="px-4 py-2 bg-red-50 text-red-600 border border-red-100 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-red-100 transition-all flex items-center gap-2"
-                    >
-                      <Trash2 size={14} />
-                      Restablecer Equipos
-                    </button>
-                  )}
-                </div>
-
-                {/* Stat Cards */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                  <StatCard 
-                    label="DISPONIBILIDAD TOTAL" 
-                    value={`${properties.filter(p => !p.isDecommissioned && (!activeClientId || activeClientId === 'all' || p.clientId === activeClientId) && ['Producido', 'Reservado', 'Vendido'].includes(p.status)).length}/${properties.filter(p => !p.isDecommissioned && (!activeClientId || activeClientId === 'all' || p.clientId === activeClientId)).length}`} 
-                    detail="Unidades con Producción Completa" 
-                    progress={(properties.filter(p => !p.isDecommissioned && (!activeClientId || activeClientId === 'all' || p.clientId === activeClientId) && ['Producido', 'Reservado', 'Vendido'].includes(p.status)).length / Math.max(1, properties.filter(p => !p.isDecommissioned && (!activeClientId || activeClientId === 'all' || p.clientId === activeClientId)).length)) * 100} 
-                    color="#2563EB" 
-                  />
-                  <StatCard 
-                    label="PROCESO DE CARGA" 
-                    value={`${properties.filter(p => !p.isDecommissioned && (!activeClientId || activeClientId === 'all' || p.clientId === activeClientId) && Object.values(p.checklist).every(v => v)).length}/${properties.filter(p => !p.isDecommissioned && (!activeClientId || activeClientId === 'all' || p.clientId === activeClientId)).length}`} 
-                    detail="Listas para Comercialización" 
-                    progress={(properties.filter(p => !p.isDecommissioned && (!activeClientId || activeClientId === 'all' || p.clientId === activeClientId) && Object.values(p.checklist).every(v => v)).length / Math.max(1, properties.filter(p => !p.isDecommissioned && (!activeClientId || activeClientId === 'all' || p.clientId === activeClientId)).length)) * 100} 
-                    color="#10B981" 
-                  />
-                  
-                  {/* Selector de Q Activo Global (Admin Only) */}
-                  <div className="bg-white p-6 rounded-[32px] border border-[#E2E8F0] shadow-sm flex flex-col justify-between">
-                    <div>
-                      <div className="flex items-center justify-between mb-2">
-                        <p className="text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em]">Trimestre Predeterminado</p>
-                        <span className="text-[9px] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full uppercase tracking-wider">Admin</span>
-                      </div>
-                      <h3 className="text-xl font-black text-[#0F172A] uppercase italic tracking-tight">Q de Entrada App</h3>
-                      <p className="text-[10px] text-slate-400 mt-1 uppercase tracking-wider font-bold">Q actual para nuevos ingresos: <span className="text-blue-600 font-extrabold">{quarterSettings.defaultQuarter || 'Q2'}</span></p>
-                    </div>
-                    <div className="mt-4">
-                      <div className="grid grid-cols-4 gap-1 p-1 bg-slate-100 rounded-[18px] border border-slate-200">
-                        {(['Q1', 'Q2', 'Q3', 'Q4'] as const).map((q) => {
-                          const isDefault = (quarterSettings.defaultQuarter || 'Q2') === q;
-                          return (
-                            <button
-                              key={q}
-                              type="button"
-                              onClick={async () => {
-                                if (!isAdmin) {
-                                  toast.error('Acceso restringido a administradores');
-                                  return;
-                                }
-                                try {
-                                  const updatedSettings = {
-                                    ...quarterSettings,
-                                    defaultQuarter: q
-                                  };
-                                  const { setDoc, doc } = await import('firebase/firestore');
-                                  await setDoc(doc(db, 'settings', 'quarters'), updatedSettings, { merge: true });
-      toast.success("Datos guardados correctamente");
-                                  setQuarterSettings(updatedSettings);
-                                  setActiveQuarter(q);
-                                  toast.success(`Trimestre predeterminado global configurado en ${q}`);
-                                } catch (error) {
-                                  console.error('Error actualizando Q predeterminado:', error);
-                                  toast.error('Error al guardar configuración');
-                                }
-                              }}
-                              className={`py-2 rounded-[12px] text-[10px] font-black transition-all ${
-                                isDefault 
-                                  ? 'bg-[#0F172A] text-white shadow-sm ring-1 ring-[#0F172A]/50' 
-                                  : 'text-slate-400 hover:text-[#0F172A] hover:bg-white/40'
-                              }`}
-                            >
-                              {q}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Migrador de Datos entre Trimestres */}
-                <div className="pt-8">
-                  <DataMigrationModule 
-                    clients={allClients}
-                    allCampaigns={allCampaigns}
-                    allProperties={allProperties}
-                    activeQuarter={activeQuarter}
-                    isAdmin={isAdmin}
-                    currentUser={currentUser}
-                  />
-                </div>
-
-                <div className="pt-8">
-                  <h3 className="font-bold text-[#0F172A] flex items-center gap-2 mb-6 text-xl tracking-tight italic uppercase">
-                     <Home size={20} className="text-[#2563EB]" />
-                     Auditoría Operativa de Propiedades
-                  </h3>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
-                    <div className="bg-emerald-50 border border-emerald-100 p-6 rounded-2xl">
-                      <div className="flex items-center gap-3 mb-2">
-                        <CheckCircle className="text-emerald-600" size={20} />
-                        <h4 className="font-black text-sm text-emerald-900 uppercase">Propiedades Listas</h4>
-                      </div>
-                      <p className="text-4xl font-black text-emerald-600 italic tracking-tighter">
-                        {properties.filter(p => !p.isDecommissioned && (!activeClientId || activeClientId === 'all' || p.clientId === activeClientId) && ['Producido', 'Reservado', 'Vendido'].includes(p.status) && Object.values(p.checklist).every(v => v)).length}
-                      </p>
-                      <p className="text-xs text-emerald-700 font-medium">Contenido producido y entregado al 100%.</p>
-                    </div>
-                    <div className="bg-amber-50 border border-amber-100 p-6 rounded-2xl">
-                      <div className="flex items-center gap-3 mb-2">
-                        <AlertCircle className="text-amber-600" size={20} />
-                        <h4 className="font-black text-sm text-amber-900 uppercase">Pendientes Críticos</h4>
-                      </div>
-                      <p className="text-4xl font-black text-amber-600 italic tracking-tighter">
-                        {properties.filter(p => !p.isDecommissioned && (!activeClientId || activeClientId === 'all' || p.clientId === activeClientId) && (!['Producido', 'Reservado', 'Vendido'].includes(p.status) || !Object.values(p.checklist).every(v => v))).length}
-                      </p>
-                      <p className="text-xs text-amber-700 font-medium">Expedientes en Prelisting o con activos faltantes.</p>
-                    </div>
-                  </div>
-
-                  <div className="bg-white rounded-2xl border border-[#E2E8F0] table-shadow overflow-hidden overflow-x-auto">
-                    <div className="px-6 py-4 border-b border-[#E2E8F0] bg-[#F8FAFC] flex justify-between items-center">
-                      <h4 className="font-bold text-xs uppercase text-[#64748B]">Auditoría de Actividad</h4>
-                    </div>
-                    <div className="p-6">
-                      <ActivityLogsReport />
-                    </div>
-                  </div>
-
-                  <div className="bg-white rounded-2xl border border-[#E2E8F0] table-shadow overflow-hidden overflow-x-auto">
-                    <div className="px-6 py-4 border-b border-[#E2E8F0] bg-[#F8FAFC] flex justify-between items-center">
-                      <h4 className="font-bold text-xs uppercase text-[#64748B]">Estado de Propiedades (Anual)</h4>
-                      <div className="flex gap-2 items-center">
-                         <span className="text-[10px] text-[#94A3B8]">Filtrar por Cliente:</span>
-                         <select 
-                           value={activeClientId || ''} 
-                           onChange={(e) => setActiveClientId(e.target.value || null)}
-                           className="text-[10px] bg-white border border-[#E2E8F0] rounded px-2 py-0.5 outline-none"
-                         >
-                            <option value="">Todos los Clientes</option>
-                            {clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                         </select>
-                      </div>
-                    </div>
-                    <table className="w-full border-collapse">
-                      <thead>
-                        <tr className="bg-[#F8FAFC]">
-                          <th className="px-6 py-4 text-left text-xs font-semibold text-[#64748B] uppercase tracking-wider border-b border-[#E2E8F0]">Propiedad / Cliente</th>
-                          <th className="px-6 py-4 text-center text-xs font-semibold text-[#64748B] uppercase tracking-wider border-b border-[#E2E8F0]">Producción</th>
-                          <th className="px-6 py-4 text-center text-xs font-semibold text-[#64748B] uppercase tracking-wider border-b border-[#E2E8F0]">Material Entregado</th>
-                          <th className="px-6 py-4 text-left text-xs font-semibold text-[#64748B] uppercase tracking-wider border-b border-[#E2E8F0]">Piezas Faltantes</th>
-                          <th className="px-6 py-4 text-right text-xs font-semibold text-[#64748B] uppercase tracking-wider border-b border-[#E2E8F0]">Acción</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[#F1F5F9]">
-                        {properties.filter(p => !p.isDecommissioned && (!activeClientId || activeClientId === 'all' || p.clientId === activeClientId)).map((p) => {
-                          const isProduced = ['Producido', 'Reservado', 'Vendido'].includes(p.status);
-                          const totalChecklist = Object.values(p.checklist).length;
-                          const completedChecklist = Object.values(p.checklist).filter(Boolean).length;
-                          const missing = Object.entries(p.checklist).filter(([_, v]) => !v).map(([k, _]) => k);
-                          const client = allClients.find(c => c.id === p.clientId);
-
-                          return (
-                            <tr key={p.id} className="hover:bg-slate-50 transition-colors">
-                              <td className="px-6 py-5">
-                                <div className="font-bold text-[#1E293B]">{p.name}</div>
-                                <div className="text-[10px] text-[#94A3B8] font-medium">{client?.name || '---'}</div>
-                                <div className={`text-[9px] font-black uppercase tracking-widest mt-1 ${isProduced ? 'text-emerald-600' : 'text-amber-600'}`}>
-                                  {p.status}
-                                </div>
-                              </td>
-                              <td className="px-6 py-5 text-center">
-                                {isProduced ? (
-                                  <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-600 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-[0.1em]">
-                                    <CheckCircle size={12} /> OK
-                                  </span>
-                                ) : (
-                                  <span className="inline-flex items-center gap-1 bg-amber-50 text-amber-600 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-[0.1em]">
-                                    <Clock size={12} /> Pend.
-                                  </span>
-                                )}
-                              </td>
-                              <td className="px-6 py-5 text-center">
-                                <div className="flex flex-col items-center">
-                                  <div className="w-24 bg-[#F1F5F9] rounded-full h-1.5 mb-1">
-                                    <div className="bg-blue-600 h-1.5 rounded-full" style={{ width: `${(completedChecklist/totalChecklist)*100}%` }} />
-                                  </div>
-                                  <span className="text-[10px] font-bold text-[#64748B]">{completedChecklist}/{totalChecklist}</span>
-                                </div>
-                              </td>
-                              <td className="px-6 py-5">
-                                <div className="flex flex-wrap gap-1 max-w-[250px]">
-                                  {missing.length === 0 ? (
-                                    <span className="text-[9px] font-bold text-emerald-600 italic">Auditoría completa</span>
-                                  ) : (
-                                    missing.slice(0, 4).map(m => (
-                                      <span key={m} className="text-[8px] bg-red-50 text-red-500 border border-red-100 px-2 py-0.5 rounded uppercase font-black">
-                                        {m}
-                                      </span>
-                                    ))
-                                  )}
-                                  {missing.length > 4 && <span className="text-[8px] text-[#94A3B8] font-bold">+{missing.length - 4}</span>}
-                                </div>
-                              </td>
-                              <td className="px-6 py-5 text-right">
-                                <button 
-                                  onClick={() => setSelectedProperty(p)}
-                                  className="text-[10px] font-black uppercase text-blue-600 hover:underline"
-                                >
-                                  Ver Detalles
-                                </button>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              </motion.div>
+              <AdminDashboardView
+                isAdmin={isAdmin}
+                currentUser={currentUser}
+                clients={clients}
+                allClients={allClients}
+                allCampaigns={allCampaigns}
+                allProperties={allProperties}
+                properties={properties}
+                activeClientId={activeClientId}
+                setActiveClientId={setActiveClientId}
+                activeQuarter={activeQuarter}
+                setActiveQuarter={setActiveQuarter}
+                quarterSettings={quarterSettings}
+                setQuarterSettings={setQuarterSettings}
+                onResetAllTeamsLocal={() => setAllClients(prev => prev.map(c => ({ ...c, assignedUsers: [] })))}
+                onSelectProperty={setSelectedProperty}
+              />
             )}
 
             {activeTab === 'anuncios' && (
@@ -7198,63 +5360,12 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                   activeClientId={activeClientId}
                   onClientPickerOpen={() => setIsClientPickerOpen(true)}
                   onAddContact={handleAddContact}
-                  onUpdateContact={async (c, silent) => {
-                    const oldContact = allContacts.find(o => o.id === c.id);
-                    const noteAdded = !silent && (c.notes?.length || 0) > (oldContact?.notes?.length || 0);
-
-                    setAllContacts(allContacts.map(old => old.id === c.id ? c : old));
-                    setMatrizDeDatos(matrizDeDatos.map(old => old.id === c.id ? c : old));
-                    const { setDoc, doc, addDoc, collection } = await import('firebase/firestore');
-                    await setDoc(doc(db, 'contacts', c.id), c, { merge: true });
-                    invalidateFsCache('contacts');
-                    toast.success("Datos guardados correctamente");
-
-                    if (noteAdded) {
-                      await addDoc(collection(db, 'notifications'), {
-                        title: 'Novedades en CRM',
-                        body: `Se ha agregado una nota al contacto ${c.name}`,
-                        type: 'comentario',
-                        roles: ['client', 'director'],
-                        clientId: c.clientId,
-                        read: false,
-                        createdAt: new Date().toISOString()
-                      });
-                      toast.info(`Notificación enviada por nueva nota en ${c.name}`);
-                    }
-                  }}
-                  onDeleteContact={async (id) => {
-                    setAllContacts(allContacts.filter(c => id !== c.id));
-                    setMatrizDeDatos(matrizDeDatos.filter(c => id !== c.id));
-                    const { deleteDoc, doc } = await import('firebase/firestore');
-                    await deleteDoc(doc(db, 'contacts', id));
-                    invalidateFsCache('contacts');
-                  }}
-                  onDeleteMultipleContacts={async (ids) => {
-                    setAllContacts(allContacts.filter(c => !ids.includes(c.id)));
-                    setMatrizDeDatos(matrizDeDatos.filter(c => !ids.includes(c.id)));
-                    const { writeBatch, doc } = await import('firebase/firestore');
-                    const batch = writeBatch(db);
-                    ids.forEach(id => {
-                      batch.delete(doc(db, 'contacts', id));
-                    });
-                    await batch.commit();
-                    invalidateFsCache('contacts');
-                  }}
+                  onUpdateContact={handleUpdateContact}
+                  onDeleteContact={handleDeleteContact}
+                  onDeleteMultipleContacts={handleDeleteMultipleContacts}
                   onImportBulk={handleImportBulkContacts}
                   onAddFromMatriz={handleAddFromMatriz}
-                  onNotifyBulkNotes={async (count: number) => {
-                    const { addDoc, collection } = await import('firebase/firestore');
-                    await addDoc(collection(db, 'notifications'), {
-                      title: 'Actualización Masiva de CRM',
-                      body: `Se han agregado notas a un grupo de ${count} contactos`,
-                      type: 'comentario',
-                      roles: ['client', 'director'],
-                      clientId: activeClientId,
-                      read: false,
-                      createdAt: new Date().toISOString()
-                    });
-                    toast.success('Notificación masiva enviada correctamente');
-                  }}
+                  onNotifyBulkNotes={handleNotifyBulkNotes}
                 />
               </motion.div>
             )}
@@ -7333,12 +5444,11 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
 
                     // Add notification
                     const notification = getPropertyCreatedNotification(propToStore.name);
-                    addDoc(collection(db, 'notifications'), {
-                        ...notification,
-                        clientId: propToStore.clientId,
-                        isProperty: true,
-                        read: false,
-                        createdAt: new Date().toISOString()
+                    void createAndNotify({
+                      ...notification,
+                      clientId: propToStore.clientId,
+                      isProperty: true,
+                      authorId: currentUser?.id,
                     });
                     
                     // If we assigned a client automatically and activeClientId was null, 
@@ -7356,29 +5466,6 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                   activeClientId={activeClientId}
                   currentUser={currentUser || undefined}
                   onCreateContent={handleAddContentFromProperty}
-                />
-              </div>
-            )}
-
-            {(activeTab === 'tasks' || !!selectedTask) && (
-              <div className={`space-y-10 pb-20 ${activeTab === 'tasks' ? '' : 'hidden'}`}>
-                <TaskModule 
-                  tasks={tasks}
-                  clients={clients}
-                  minutes={minutes.filter(m => isMatchCurrentClient(m.clientId))}
-                  users={users.filter(u => u.role !== 'client')}
-                  activeClientId={(!activeClientId || activeClientId === 'all') ? (selectedClientObj?.id || '') : activeClientId}
-                  activeQuarter={activeQuarter}
-                  onUpdateTask={handleUpdateTask}
-                  onUpdateTasks={handleUpdateTasks}
-                  onAddTask={handleAddTask}
-                  onDeleteTask={handleDeleteTask}
-                  onDeleteTasks={handleDeleteTasks}
-                  onAddMinute={handleAddMinute}
-                  onUpdateMinute={handleUpdateMinute}
-                  currentUser={currentUser}
-                  externalSelectedTask={selectedTask}
-                  onCloseExternalTask={() => setSelectedTask(null)}
                 />
               </div>
             )}
@@ -7403,1163 +5490,90 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
             )}
 
             {activeTab === 'calendar' && (
-              <motion.div 
-                key="calendar-tab"
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: 20 }}
-                className="space-y-10 pb-20"
-              >
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 mb-12">
-                  <div className="flex-1">
-                    <h3 className="text-3xl font-black text-[#0F172A] tracking-tighter uppercase italic leading-none mb-1">Estrategia de <span className="text-blue-600">Contenidos</span></h3>
-                    <p className="text-xs font-black text-[#64748B] uppercase tracking-[0.2em] italic">Organización del Trimestre {activeQuarter}</p>
-                  </div>
-                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4">
-                    <div className="flex p-1 bg-slate-100 rounded-2xl border border-slate-200">
-                      <button 
-                        onClick={() => setCalendarViewMode('weeks')}
-                        className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${calendarViewMode === 'weeks' ? 'bg-white text-[#0F172A] shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}
-                      >
-                        <Layers size={14} /> Sprints
-                      </button>
-                      <button 
-                        onClick={() => setCalendarViewMode('calendar')}
-                        className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${calendarViewMode === 'calendar' ? 'bg-white text-[#0F172A] shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}
-                      >
-                        <Calendar size={14} /> Calendario
-                      </button>
-                      <button 
-                        onClick={() => setCalendarViewMode('kanban')}
-                        className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${calendarViewMode === 'kanban' ? 'bg-white text-[#0F172A] shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}
-                      >
-                        <Kanban size={14} /> Kanban
-                      </button>
-                    </div>
-                    {currentUser.role === 'admin' && (
-                      <div className="flex items-center gap-3">
-                        <button 
-                          onClick={() => setIsTemplateModalOpen(true)}
-                          className="flex-1 sm:flex-none bg-purple-600 text-white px-6 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-purple-700 transition-all flex items-center justify-center gap-2 shadow-lg shadow-purple-200"
-                        >
-                          <Table2 size={14} />
-                          Modelo
-                        </button>
-                        <button 
-                          onClick={() => setIsImportModalOpen(true)}
-                          className="flex-1 sm:flex-none bg-emerald-600 text-white px-6 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-emerald-700 transition-all flex items-center justify-center gap-2 shadow-lg shadow-emerald-200"
-                        >
-                          <Upload size={14} />
-                          Importar
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
+              <CalendarStrategyView
+                activeQuarter={activeQuarter}
+                activeClientId={activeClientId}
+                clients={clients}
+                selectedClientObj={selectedClientObj}
+                users={users}
+                currentUser={currentUser}
+                isAdmin={isAdmin}
+                isDirector={isDirector}
+                isEditor={isEditor}
+                isDesigner={isDesigner}
+                isPublisher={isPublisher}
+                isClient={isClient}
+                sprints={sprints}
+                visibleSprints={visibleSprints}
+                collapsedSprints={collapsedSprints}
+                setCollapsedSprints={setCollapsedSprints}
+                calendarViewMode={calendarViewMode}
+                setCalendarViewMode={setCalendarViewMode}
+                calendarSearchQuery={calendarSearchQuery}
+                setCalendarSearchQuery={setCalendarSearchQuery}
+                onSyncCampaignSprints={syncCampaignSprints}
+                onUpdateContentDate={handleUpdateContentDate}
+                onUpdateContentField={updateContentField}
+                onUpdateSprintField={updateSprintField}
+                onUpdateStoriesForSprint={updateStoriesForSprint}
+                onSelectContent={setSelectedContent}
+                onOpenAddingToWeek={setAddingToWeek}
+                onRequestDeleteContent={setDeleteConfirmation}
+                onRequestDeleteSprint={setDeleteSprintConfirmation}
+                onOpenTemplateModal={() => setIsTemplateModalOpen(true)}
+                onOpenImportModal={() => setIsImportModalOpen(true)}
+                onSprintDragEnd={handleSprintDragEnd}
+              />
+            )}
 
-                {calendarViewMode === 'calendar' ? (
-                  <ContentCalendar 
-                    sprints={visibleSprints}
-                    onOpenContent={(content) => {
-                      setSelectedContent(content);
-                    }}
-                    onUpdateContentDate={handleUpdateContentDate}
-                    view="calendar"
-                  />
-                ) : calendarViewMode === 'kanban' ? (
-                  <ContentKanban
-                    sprints={visibleSprints}
-                    onOpenContent={(content) => {
-                      setSelectedContent(content);
-                    }}
-                    onUpdateContentSprint={(contentId, targetSprintId) => {
-                      let sourceContent: CalendarContent | null = null;
-                      sprints.forEach(s => {
-                        s.weeks.forEach(w => {
-                          const found = w.contents.find(c => c.id === contentId);
-                          if (found) sourceContent = found;
-                        });
-                      });
-                      if (!sourceContent) return;
-
-                      const nextSprints = sprints.map(s => {
-                        const cleanedWeeks = s.weeks.map(w => ({
-                          ...w,
-                          contents: w.contents.filter(c => c.id !== contentId)
-                        }));
-                        if (s.id === targetSprintId) {
-                          if (cleanedWeeks.length === 0) {
-                            cleanedWeeks.push({ weekNumber: 1, contents: [sourceContent!] });
-                          } else {
-                            cleanedWeeks[0] = {
-                              ...cleanedWeeks[0],
-                              contents: [...cleanedWeeks[0].contents, sourceContent!]
-                            };
-                          }
-                        }
-                        return { ...s, weeks: cleanedWeeks };
-                      });
-                      syncCampaignSprints(nextSprints);
-                      toast.success('Contenido movido de sprint');
-                    }}
-                    onUpdateContentStatus={(contentId, newStatus) => {
-                      updateContentField(contentId, 'status', newStatus);
-                    }}
-                    onAddContentToSprint={(sprintId) => {
-                      setAddingToWeek({ sprintId, weekNumber: 1 });
-                    }}
-                    searchQuery={calendarSearchQuery}
-                    isDirector={isDirector}
-                    isAdmin={currentUser.role === 'admin'}
-                  />
-                ) : (
-                  <>
-                    {/* Contextual Client Selector (Modal Trigger) */}
-                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 bg-white p-6 md:p-8 rounded-[32px] border-2 border-slate-100 shadow-sm mb-12">
-                      <div className="flex items-center gap-4">
-                        <div className="w-14 h-14 rounded-2xl bg-blue-50 border border-blue-100 flex items-center justify-center overflow-hidden shadow-inner shrink-0">
-                          {clients.find(c => c.id === activeClientId)?.logo ? (
-                            <img src={clients.find(c => c.id === activeClientId)?.logo} alt="" className="w-full h-full object-cover" />
-                          ) : (
-                            <Users size={24} className="text-[#2563EB]" />
-                          )}
-                        </div>
-                        <div className="overflow-hidden">
-                          <p className="text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em] mb-1">Campaña Estratégica Activa</p>
-                          <h4 className="text-lg md:text-xl font-black text-[#0F172A] uppercase italic leading-none truncate">{clients.find(c => c.id === activeClientId)?.name || 'Sin Selección'}</h4>
-                        </div>
-                      </div>
-                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
-                        <button 
-                          onClick={() => {
-                            const nextSprintNum = sprints.length + 1;
-                            const newSprintId = `sprint_${activeClientId}_${Date.now()}`;
-                            const newSprint: CalendarSprint = {
-                              id: newSprintId,
-                              name: `Sprint ${nextSprintNum}: Nuevo Objetivo`,
-                              goal: 'Definir objetivo estratégico',
-                              weeks: [
-                                { weekNumber: (nextSprintNum * 2) - 1, contents: [] },
-                                { weekNumber: (nextSprintNum * 2), contents: [] }
-                              ]
-                            };
-                            syncCampaignSprints([...sprints, newSprint]);
-                          }}
-                          className="flex-1 sm:flex-none justify-center bg-[#0F172A] text-white px-8 py-4 rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] hover:scale-105 transition-all flex items-center gap-2 shadow-xl shadow-slate-200"
-                        >
-                          <Plus size={14} />
-                          Nuevo Sprint
-                        </button>
-                        <button 
-                          onClick={() => setIsReorderingSprints(true)}
-                          className="flex-1 sm:flex-none justify-center bg-blue-600 text-white px-8 py-4 rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] hover:scale-105 transition-all flex items-center gap-2 shadow-xl shadow-blue-200"
-                        >
-                          <ListTree size={14} />
-                          Reordenar Sprints
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Buscador de Contenidos por Título */}
-                    <div className="bg-white p-6 md:p-8 rounded-[32px] border-2 border-slate-100 shadow-sm mb-12 flex flex-col md:flex-row md:items-center justify-between gap-6">
-                      <div className="flex-1">
-                        <p className="text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em] mb-1">Filtrar Calendario</p>
-                        <h4 className="text-lg md:text-xl font-black text-[#0F172A] uppercase italic leading-none">Buscar por Título</h4>
-                        <p className="text-[10px] text-slate-400 mt-1 uppercase tracking-wider font-bold">Encuentra piezas de contenido y sprints en tiempo real</p>
-                      </div>
-                      <div className="relative flex-1 max-w-xl w-full">
-                        <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
-                        <input
-                          type="text"
-                          placeholder="ESCRIBE EL TÍTULO DEL CONTENIDO..."
-                          value={calendarSearchQuery}
-                          onChange={(e) => setCalendarSearchQuery(e.target.value)}
-                          className="w-full bg-slate-50 hover:bg-slate-100/50 border-2 border-slate-100 focus:border-blue-500 rounded-2xl pl-12 pr-10 py-3.5 text-xs font-black uppercase text-[#0F172A] placeholder-slate-400 focus:outline-none transition-all duration-300"
-                        />
-                        {calendarSearchQuery && (
-                          <button
-                            type="button"
-                            onClick={() => setCalendarSearchQuery('')}
-                            className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 font-extrabold text-sm transition-colors"
-                          >
-                            ✕
-                          </button>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-16">
-                  {visibleSprints.map((sprint, sIndex) => {
-                    const isCollapsed = collapsedSprints.includes(sprint.id);
-                    const toggleCollapse = () => {
-                      if (isCollapsed) {
-                        setCollapsedSprints(collapsedSprints.filter(id => id !== sprint.id));
-                      } else {
-                        setCollapsedSprints([...collapsedSprints, sprint.id]);
-                      }
-                    };
-
-                    return (
-                    <div key={sprint.id} id={sprint.id} className="relative group/sprint">
-                      <div className="flex items-center justify-between mb-6">
-                        <div className="flex items-center gap-4 flex-1">
-                          <button 
-                            onClick={toggleCollapse}
-                            className={`w-12 h-12 rounded-2xl flex items-center justify-center text-white font-bold text-lg hover:scale-110 transition-transform shadow-lg shadow-slate-200 cursor-pointer ${isCollapsed ? 'bg-blue-600' : 'bg-[#0F172A]'}`}
-                            title={isCollapsed ? "Expandir Sprint" : "Comprimir Sprint"}
-                          >
-                            {isCollapsed ? <ChevronDown size={20} /> : sIndex + 1}
-                          </button>
-                          <div className="flex-1">
-                            {editingSprintId === sprint.id ? (
-                              <input 
-                                autoFocus
-                                value={tempSprintName}
-                                onChange={(e) => setTempSprintName(e.target.value)}
-                                onBlur={() => {
-                                  if (tempSprintName.trim()) {
-                                    updateSprintField(sprint.id, 'name', tempSprintName);
-                                  }
-                                  setEditingSprintId(null);
-                                }}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') {
-                                    if (tempSprintName.trim()) {
-                                      updateSprintField(sprint.id, 'name', tempSprintName);
-                                    }
-                                    setEditingSprintId(null);
-                                  }
-                                  if (e.key === 'Escape') setEditingSprintId(null);
-                                }}
-                                className="text-lg font-bold text-[#0F172A] bg-[#F1F5F9] border-none outline-none rounded px-2 py-1 w-full mb-1"
-                              />
-                            ) : (
-                              <h4 
-                                className="text-lg font-bold text-[#0F172A] cursor-pointer hover:text-[#2563EB] transition-colors flex items-center gap-2 group/title"
-                                onClick={() => {
-                                  if (isDirector || currentUser.role === 'cm') {
-                                    setEditingSprintId(sprint.id);
-                                    setTempSprintName(sprint.name);
-                                  }
-                                }}
-                              >
-                                {sprint.name}
-                                { (isDirector || currentUser.role === 'cm') && <Palette size={14} className="opacity-0 group-hover/title:opacity-100 transition-opacity" />}
-                              </h4>
-                            )}
-
-                            <div className="flex flex-col gap-2 mt-1">
-                              <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-                                {editingSprintGoalId === sprint.id ? (
-                                  <input 
-                                    autoFocus
-                                    value={tempSprintGoal}
-                                    onChange={(e) => setTempSprintGoal(e.target.value)}
-                                    onBlur={() => {
-                                      if (tempSprintGoal.trim()) {
-                                        updateSprintField(sprint.id, 'goal', tempSprintGoal);
-                                      }
-                                      setEditingSprintGoalId(null);
-                                    }}
-                                    onKeyDown={(e) => {
-                                      if (e.key === 'Enter') {
-                                        if (tempSprintGoal.trim()) {
-                                          updateSprintField(sprint.id, 'goal', tempSprintGoal);
-                                        }
-                                        setEditingSprintGoalId(null);
-                                      }
-                                      if (e.key === 'Escape') setEditingSprintGoalId(null);
-                                    }}
-                                    className="text-xs font-semibold text-blue-600 bg-blue-50 border-none outline-none rounded px-2 w-full max-w-md uppercase tracking-widest py-1"
-                                  />
-                                ) : (
-                                  <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-                                    <p 
-                                      className="text-xs font-semibold text-blue-600 uppercase tracking-widest cursor-pointer hover:text-[#0F172A] transition-colors flex items-center gap-2 group/goal"
-                                      onClick={() => {
-                                        if (isAdmin) {
-                                          setEditingSprintGoalId(sprint.id);
-                                          setTempSprintGoal(sprint.goal);
-                                        }
-                                      }}
-                                    >
-                                      Objetivo: {sprint.goal}
-                                      { (isDirector || currentUser.role === 'cm') && <Palette size={12} className="opacity-0 group-hover/goal:opacity-100 transition-opacity" />}
-                                    </p>
-                                    
-                                    <div className="flex items-center gap-3">
-                                      <div className={`flex items-center gap-1.5 p-1 px-2.5 rounded-xl border transition-colors ${(isDirector || currentUser.role === 'cm') ? 'bg-slate-100/80 border-slate-200/50 hover:bg-slate-100' : 'bg-slate-50/50 border-slate-200/30'}`}>
-                                        <Calendar size={10} className="text-slate-400" />
-                                        <div className="flex items-center gap-1">
-                                          {(isDirector || currentUser.role === 'cm') ? (
-                                            <>
-                                              <input 
-                                                type="date"
-                                                value={sprint.startDate || ''}
-                                                onChange={(e) => updateSprintField(sprint.id, 'startDate', e.target.value)}
-                                                className="text-[9px] font-bold text-slate-600 bg-transparent border-none outline-none w-20 p-0 cursor-pointer"
-                                              />
-                                              <span className="text-[9px] font-bold text-slate-400">→</span>
-                                              <input 
-                                                type="date"
-                                                value={sprint.endDate || ''}
-                                                onChange={(e) => updateSprintField(sprint.id, 'endDate', e.target.value)}
-                                                className="text-[9px] font-bold text-slate-600 bg-transparent border-none outline-none w-20 p-0 cursor-pointer"
-                                              />
-                                            </>
-                                          ) : (
-                                            <span className="text-[9px] font-bold text-slate-500">{sprint.startDate || 'S/D'} → {sprint.endDate || 'S/D'}</span>
-                                          )}
-                                        </div>
-                                      </div>
-
-                                      <div className="flex items-center gap-2">
-                                        {(() => {
-                                          const countdownValue = getCountdown(sprint.endDate, sprint.status as any);
-                                          if (!countdownValue) return null;
-                                          return (
-                                            <div className={`flex items-center gap-1 px-3 py-1 rounded-full border w-fit ${
-                                              countdownValue === 'Vencido' ? 'bg-red-50 text-red-600 border-red-100' : 
-                                              countdownValue === 'Hoy' || countdownValue === 'Mañana' ? 'bg-amber-50 text-amber-600 border-amber-100' :
-                                              'bg-emerald-50 text-emerald-600 border-emerald-100'
-                                            }`}>
-                                              <Clock size={10} />
-                                              <span className="text-[9px] font-black uppercase tracking-wider">
-                                                {countdownValue === 'Vencido' ? 'Sprint Vencido' : `Días restantes: ${countdownValue.replace('Faltan ', '')}`}
-                                              </span>
-                                            </div>
-                                          );
-                                        })()}
-                                        <select
-                                          value={sprint.status || 'En Progreso'}
-                                          onChange={(e) => updateSprintField(sprint.id, 'status', e.target.value)}
-                                          disabled={!(isAdmin || isDirector || currentUser.role === 'cm')}
-                                          className={`px-3 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest border outline-none cursor-pointer appearance-none text-center ${
-                                            sprint.status === 'Completado' ? 'bg-emerald-100 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'
-                                          }`}
-                                        >
-                                          <option value="En Progreso">En Progreso</option>
-                                          <option value="Completado">Completado</option>
-                                        </select>
-                                      </div>
-                                    </div>
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                        
-                        {(isDirector || currentUser.role === 'cm') && (
-                          <button 
-                            onClick={() => setDeleteSprintConfirmation(sprint.id)}
-                            className="p-3 text-[#94A3B8] hover:text-red-500 transition-all rounded-xl hover:bg-red-50 opacity-0 group-hover:opacity-100"
-                            title="Eliminar Sprint"
-                          >
-                            <Trash2 size={20} />
-                          </button>
-                        )}
-                      </div>
-
-                      <AnimatePresence>
-                        {!isCollapsed && (
-                          <motion.div 
-                            initial={{ height: 0, opacity: 0 }}
-                            animate={{ height: 'auto', opacity: 1 }}
-                            exit={{ height: 0, opacity: 0 }}
-                            className="overflow-hidden"
-                          >
-                            <div className="mb-8">
-                              <StoryProposalSection 
-                                stories={sprint.storyProposals}
-                                status={sprint.storiesStatus}
-                                isAdmin={isAdmin}
-                                isClient={isClient}
-                                isDesigner={isDesigner}
-                                isPublisher={isPublisher}
-                                onUpdateStories={(stories, status) => updateStoriesForSprint(sprint.id, stories, status)}
-                              />
-                            </div>
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
-                              {sprint.weeks.map((week) => (
-                                <DroppableWeek 
-                                  key={week.weekNumber} 
-                                  id={`week-${sprint.id}-${week.weekNumber}`}
-                                  className="bg-white rounded-2xl border border-[#E2E8F0] p-6 table-shadow group hover:border-[#2563EB] transition-all"
-                                >
-                            <div className="flex items-center justify-between mb-6">
-                              <span className="text-sm font-bold text-[#0F172A]">Semana {week.weekNumber}</span>
-                              <span className="text-[10px] font-bold text-[#64748B] uppercase bg-[#F8FAFC] px-2 py-1 rounded">
-                                {week.contents.length} Piezas
-                              </span>
-                            </div>
-
-                            <div className="space-y-3">
-                              
-                              <div className="pt-4 space-y-3">
-                                <SortableContext items={week.contents.map(c => c.id)} strategy={verticalListSortingStrategy}>
-                                  {week.contents.map((content) => (
-                                    <DraggableContent 
-                                      key={content.id}
-                                      id={content.id}
-                                      content={content}
-                                      isAdmin={isEditor || isDesigner || isPublisher || isClient}
-                                      onUpdateStatus={(newStatus) => updateContentField(content.id, 'status', newStatus)}
-                                      onClick={() => setSelectedContent(content)}
-                                      viewType="calendar"
-                                      onDelete={(e) => {
-                                        e.stopPropagation();
-                                        setDeleteConfirmation({ sprintId: sprint.id, weekNumber: week.weekNumber, contentId: content.id });
-                                      }}
-                                    />
-                                  ))}
-                                </SortableContext>
-
-                                {week.contents.length < 7 && (
-                                  <button 
-                                    onClick={() => setAddingToWeek({ sprintId: sprint.id, weekNumber: week.weekNumber })}
-                                    className="w-full py-3 border-2 border-dashed border-[#E2E8F0] rounded-xl flex items-center justify-center gap-2 text-[#64748B] hover:border-[#2563EB] hover:text-[#2563EB] hover:bg-blue-50/30 transition-all text-xs font-bold"
-                                  >
-                                    <Plus size={14} />
-                                    Agregar Contenido ({week.contents.length}/7)
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-                          </DroppableWeek>
-                        ))}
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-            );
-            })}
-          </div>
-        </>
-      )}
-    </motion.div>
-  )}
-
-  <AnimatePresence>
-    {isReorderingSprints && (
-      <div className="fixed inset-0 z-[70] bg-[#0F172A]/80 backdrop-blur-md flex items-center justify-center p-6">
-        <motion.div 
-          initial={{ scale: 0.9, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-          exit={{ scale: 0.9, opacity: 0 }}
-          className="bg-white w-full max-w-2xl rounded-[40px] shadow-2xl overflow-hidden flex flex-col max-h-[85vh]"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <div className="p-8 border-b border-slate-100 flex items-center justify-between shrink-0">
-            <div>
-              <h3 className="text-2xl font-black text-[#0F172A] italic uppercase tracking-tighter leading-none mb-1">Organizar Estrategia</h3>
-              <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest italic">Reordena o gestiona los sprints de la campaña</p>
-            </div>
-            <button onClick={() => setIsReorderingSprints(false)} className="p-3 bg-slate-100 rounded-full hover:bg-slate-200 transition-all">
-              <X size={20} />
-            </button>
-          </div>
-
-          <div className="flex-1 overflow-y-auto p-8 custom-scrollbar">
-            <DndContext
-              sensors={sensors}
-              collisionDetection={closestCenter}
-              onDragEnd={handleSprintDragEnd}
-            >
-              <SortableContext
-                items={visibleSprints.map(s => s.id)}
-                strategy={verticalListSortingStrategy}
-              >
-                <div className="space-y-4">
-                  {visibleSprints.map((sprint) => (
-                    <SortableSprintCard 
-                      key={sprint.id}
-                      sprint={sprint}
-                      onView={() => {
-                        setIsReorderingSprints(false);
-                        setCollapsedSprints(collapsedSprints.filter(id => id !== sprint.id));
-                        setTimeout(() => {
-                          const element = document.getElementById(sprint.id);
-                          if (element) {
-                            element.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                          }
-                        }, 100);
-                      }}
-                      onDelete={() => setDeleteSprintConfirmation(sprint.id)}
-                    />
-                  ))}
-                </div>
-              </SortableContext>
-            </DndContext>
-          </div>
-        </motion.div>
-      </div>
-    )}
-  </AnimatePresence>
-
-            {/* PUBLISHER VIEW (Updated to Sprint Format) */}
-                 {activeTab === 'publicador' && (
-               <motion.div 
-                 initial={{ opacity: 0, y: 10 }}
-                 animate={{ opacity: 1, y: 0 }}
-                 className="space-y-10 pb-20"
-               >
-                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 mb-12">
-                   <div>
-                     <h3 className="text-xl font-bold text-[#0F172A] italic uppercase">Panel de Publicación (CM)</h3>
-                     <p className="text-sm text-[#64748B]">Contenido aprobado listo para ser distribuido.</p>
-                   </div>
-                   <div className="flex items-center gap-2 bg-slate-100 p-1 rounded-2xl border border-slate-200">
-                     <button 
-                       onClick={() => setPublisherViewMode('list')}
-                       className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${publisherViewMode === 'list' ? 'bg-white text-[#0F172A] shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}
-                     >
-                       <Layers size={14} /> Lista
-                     </button>
-                     <button 
-                       onClick={() => setPublisherViewMode('calendar')}
-                       className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${publisherViewMode === 'calendar' ? 'bg-white text-[#0F172A] shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}
-                     >
-                       <Calendar size={14} /> Calendario
-                     </button>
-                   </div>
-                 </div>
-
-                 {publisherViewMode === 'calendar' ? (
-                   <ContentCalendar 
-                     sprints={visibleSprints}
-                     onOpenContent={(content) => {
-                       setSelectedContent(content);
-                     }}
-                     onUpdateContentDate={handleUpdateContentDate}
-                     view="publicador"
-                   />
-                 ) : (
-                  <div className="space-y-12">
-                    {visibleSprints.map((sprint, sIdx) => {
-                      const isCollapsed = collapsedSprints.includes(sprint.id);
-                      const toggleCollapse = () => {
-                        if (isCollapsed) {
-                          setCollapsedSprints(collapsedSprints.filter(id => id !== sprint.id));
-                        } else {
-                          setCollapsedSprints([...collapsedSprints, sprint.id]);
-                        }
-                      };
-
-                      return (
-                      <div key={sprint.id}>
-                        <div className="flex items-center gap-4 mb-6">
-                           <button 
-                             onClick={toggleCollapse}
-                             className={`w-10 h-10 rounded-xl flex items-center justify-center text-white font-bold text-xs hover:scale-110 transition-transform shadow-lg shadow-slate-200 cursor-pointer shrink-0 ${isCollapsed ? 'bg-blue-600' : 'bg-[#0F172A]'}`}
-                             title={isCollapsed ? "Expandir Sprint" : "Comprimir Sprint"}
-                           >
-                             {isCollapsed ? <ChevronDown size={16} /> : sIdx + 1}
-                           </button>
-                           <h4 className="text-sm font-bold text-slate-400 uppercase tracking-widest leading-none">{sprint.name}</h4>
-                        </div>
-                        
-                        <AnimatePresence>
-                          {!isCollapsed && (
-                            <motion.div 
-                              initial={{ height: 0, opacity: 0 }}
-                              animate={{ height: 'auto', opacity: 1 }}
-                              exit={{ height: 0, opacity: 0 }}
-                              className="overflow-hidden"
-                            >
-                              <div className="mb-8">
-                                <StoryProposalSection 
-                                  stories={sprint.storyProposals}
-                                  status={sprint.storiesStatus}
-                                  isAdmin={false}
-                                  isClient={false}
-                                  isDesigner={false}
-                                  isPublisher={true}
-                                  onUpdateStories={(stories, status) => updateStoriesForSprint(sprint.id, stories, status)}
-                                />
-                              </div>
-                              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pb-12">
-                                {sprint.weeks.map(week => (
-                                  <div key={week.weekNumber} className="bg-white rounded-3xl border border-slate-100 p-6 shadow-sm">
-                              <h5 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-6">Semana {week.weekNumber}</h5>
-                              
-                              <div className="space-y-3 mt-6">
-                                <SortableContext items={week.contents.map(c => c.id)} strategy={verticalListSortingStrategy}>
-                                  {week.contents.filter(c => c.status === 'Aprobado' || c.status === 'Publicado').map(content => (
-                                    <DraggableContent 
-                                      key={content.id}
-                                      id={content.id}
-                                      content={content}
-                                      isAdmin={isDirector || currentUser.role === 'cm'}
-                                      onClick={() => setSelectedContent(content)}
-                                      viewType="publicador"
-                                      onUpdateStatus={(newStatus) => updateContentField(content.id, 'status', newStatus)}
-                                      onDelete={() => {}}
-                                    />
-                                  ))}
-                                </SortableContext>
-                              </div>
-                            </div>
-                           ))}
-                               </div>
-                             </motion.div>
-                           )}
-                         </AnimatePresence>
-                       </div>
-                     )})}
-                  </div>
-                 )}
-               </motion.div>
-             )}
+            {activeTab === 'publicador' && (
+              <PublisherView
+                visibleSprints={visibleSprints}
+                collapsedSprints={collapsedSprints}
+                setCollapsedSprints={setCollapsedSprints}
+                activeQuarter={activeQuarter}
+                users={users}
+                selectedClientObj={selectedClientObj}
+                isDirector={isDirector}
+                currentUser={currentUser}
+                onSelectContent={setSelectedContent}
+                onUpdateContentDate={handleUpdateContentDate}
+                onUpdateContentField={updateContentField}
+                onUpdateStoriesForSprint={updateStoriesForSprint}
+              />
+            )}
 
             {isProductionView && activeTab !== 'filmmaker' && activeTab !== 'publicador' && (
-              <motion.div 
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="space-y-8 pb-10"
-              >
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-6">
-                  <div>
-                    <h3 className="text-xl md:text-2xl font-black text-[#0F172A] italic uppercase tracking-tighter">Cola de Producción {activeTab === 'diseno' ? 'Diseño' : 'Edición'}</h3>
-                    <p className="text-[10px] font-black text-[#64748B] uppercase tracking-widest mt-1 italic">Instrucciones y entregas para el equipo de {activeTab === 'diseno' ? 'diseño de arte' : 'edición de video'}.</p>
-                  </div>
-                  <div className="flex items-center gap-2 bg-[#F1F5F9] p-1 rounded-2xl border border-[#E2E8F0] shrink-0">
-                    <button 
-                      onClick={() => setProductionViewMode('list')}
-                      className={`flex-1 sm:flex-none px-6 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${productionViewMode === 'list' ? 'bg-[#0F172A] text-white shadow-lg' : 'text-[#64748B] hover:bg-white/50'}`}
-                    >
-                      Lista
-                    </button>
-                    <button 
-                      onClick={() => setProductionViewMode('kanban')}
-                      className={`flex-1 sm:flex-none px-6 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${productionViewMode === 'kanban' ? 'bg-[#0F172A] text-white shadow-lg' : 'text-[#64748B] hover:bg-white/50'}`}
-                    >
-                      Kanban
-                    </button>
-                  </div>
-                </div>
-
-                {/* Status Filter UI */}
-                <div className="flex flex-wrap items-center gap-2 mb-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[10px] font-black text-[#64748B] uppercase tracking-widest mr-2 py-2">Estado:</span>
-                    {['all', 'Pendiente', 'Crudo', 'En Edición', 'Revisar', 'Modificando', 'Aprobado', 'Publicado'].map(status => (
-                      <button
-                        key={status}
-                        onClick={() => setProductionStatusFilter(status)}
-                        className={`px-4 py-1.5 rounded-full text-[9px] font-black uppercase tracking-widest border transition-all ${
-                          productionStatusFilter === status 
-                            ? 'bg-blue-600 text-white border-blue-600 shadow-sm' 
-                            : 'bg-white text-[#64748B] border-[#E2E8F0] hover:border-blue-300'
-                        }`}
-                      >
-                        {status === 'all' ? 'Todos' : status}
-                      </button>
-                    ))}
-                  </div>
-
-                  {activeTab === 'diseno' && (
-                    <div className="flex flex-wrap items-center gap-2 ml-4">
-                      <span className="text-[10px] font-black text-[#64748B] uppercase tracking-widest mr-2 py-2">Formato:</span>
-                      {['all', 'Reel', 'Carrusel'].map(format => (
-                        <button
-                          key={format}
-                          onClick={() => setProductionFormatFilter(format)}
-                          className={`px-4 py-1.5 rounded-full text-[9px] font-black uppercase tracking-widest border transition-all ${
-                            productionFormatFilter === format 
-                              ? 'bg-purple-600 text-white border-purple-600 shadow-sm' 
-                              : 'bg-white text-[#64748B] border-[#E2E8F0] hover:border-purple-300'
-                          }`}
-                        >
-                          {format === 'all' ? 'Todos' : format}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-
-                  {activeTab === 'editor' && (
-                    <div className="flex flex-wrap items-center gap-2 ml-4">
-                      <span className="text-[10px] font-black text-[#64748B] uppercase tracking-widest mr-2 py-2">Formato:</span>
-                      {['all', 'Reel', 'YouTube'].map(format => (
-                        <button
-                          key={format}
-                          onClick={() => setProductionFormatFilter(format)}
-                          className={`px-4 py-1.5 rounded-full text-[9px] font-black uppercase tracking-widest border transition-all ${
-                            productionFormatFilter === format 
-                              ? 'bg-purple-600 text-white border-purple-600 shadow-sm' 
-                              : 'bg-white text-[#64748B] border-[#E2E8F0] hover:border-purple-300'
-                          }`}
-                        >
-                          {format === 'all' ? 'Todos' : format}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* Contextual Client Selector (Modal Trigger) */}
-                {(() => {
-                  const allContents = (visibleSprints || []).flatMap(s => (s?.weeks || []).flatMap(w => (w?.contents || []).map(c => ({...c, sprintName: s?.name, weekNum: w?.weekNumber}))));
-                  const filteredContents = allContents
-                      .filter(c => {
-                        // Directives and Publisher see all statuses in specialized portals
-                        if (isAdmin || isDirector || isPublisher) return true;
-                        
-                        // For others, filter by productionStatusFilter or defaults
-                        if (productionStatusFilter === 'Aprobado' || productionStatusFilter === 'Publicado') return true;
-                        return c.status !== 'Aprobado' && c.status !== 'Publicado';
-                      })
-                      .filter(c => {
-                        if (productionStatusFilter === 'all') return true;
-                        if (productionStatusFilter === 'Revisar' && c.status === 'Review') return true;
-                        return c.status === productionStatusFilter;
-                      })
-                      .filter(c => {
-                        if (activeTab === 'diseno') {
-                          if (productionFormatFilter !== 'all') return c.format === productionFormatFilter;
-                          return c.format === 'Reel' || c.format === 'Carrusel' || c.format === 'Foto';
-                        }
-                        if (activeTab === 'editor') {
-                          if (productionFormatFilter === 'Reel') return c.format === 'Reel' || c.format === 'TikTok';
-                          if (productionFormatFilter === 'YouTube') return c.format === 'YouTube';
-                          return c.format === 'Reel' || c.format === 'TikTok' || c.format === 'YouTube';
-                        }
-                        return true;
-                      })
-
-
-                  if (filteredContents.length === 0) {
-                    return (
-                      <div className="h-64 flex flex-col items-center justify-center bg-white border-2 border-dashed border-[#E2E8F0] rounded-3xl text-[#94A3B8] mt-4">
-                        {activeTab === 'diseno' ? <Palette size={48} className="mb-4 opacity-20" /> : <ClipboardCheck size={48} className="mb-4 opacity-20" />}
-                        <p className="font-semibold text-center italic">No hay piezas de {activeTab === 'diseno' ? 'Diseño' : 'Edición'} asignadas aún.</p>
-                      </div>
-                    );
-                  }
-
-                  if (productionViewMode === 'kanban') {
-                    const filteredSprints = visibleSprints.map(s => ({
-                      ...s,
-                      weeks: s.weeks.map(w => ({
-                        ...w,
-                        contents: w.contents.filter(c => filteredContents.some(fc => fc.id === c.id))
-                      }))
-                    }));
-
-                    return (
-                      <div className="grid grid-cols-1 gap-12 mt-4">
-                        {filteredSprints.map((sprint, sIdx) => {
-                          const hasPieces = sprint.weeks.some(w => w.contents.length > 0);
-                          if (!hasPieces && (productionStatusFilter !== 'all' || productionFormatFilter !== 'all')) return null;
-
-                          const isCollapsed = collapsedSprints.includes(sprint.id);
-                          const toggleCollapse = () => {
-                            if (isCollapsed) {
-                              setCollapsedSprints(collapsedSprints.filter(id => id !== sprint.id));
-                            } else {
-                              setCollapsedSprints([...collapsedSprints, sprint.id]);
-                            }
-                          };
-
-                          return (
-                            <div key={sprint.id} className="relative group/sprint">
-                              <div className="flex items-center justify-between mb-6">
-                                <div className="flex items-center gap-4 flex-1">
-                                  <button 
-                                    onClick={toggleCollapse}
-                                    className={`w-12 h-12 rounded-2xl flex items-center justify-center text-white font-bold text-lg hover:scale-110 transition-transform shadow-lg shadow-slate-200 cursor-pointer ${isCollapsed ? 'bg-blue-600' : 'bg-[#0F172A]'}`}
-                                    title={isCollapsed ? "Expandir Sprint" : "Comprimir Sprint"}
-                                  >
-                                    {isCollapsed ? <ChevronDown size={20} /> : sIdx + 1}
-                                  </button>
-                                  <div className="flex-1">
-                                    <h4 className="text-lg font-bold text-[#0F172A]">
-                                      {sprint.name}
-                                    </h4>
-                                    <div className="flex flex-col gap-2 mt-1">
-                                      <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-                                        <p className="text-xs font-semibold text-blue-600 uppercase tracking-widest">
-                                          Objetivo: {sprint.goal}
-                                        </p>
-                                        {sprint.startDate && sprint.endDate && (
-                                          <div className="flex items-center gap-1.5 p-1 px-2.5 rounded-xl border bg-slate-50/50 border-slate-200/30">
-                                            <Calendar size={10} className="text-slate-400" />
-                                            <span className="text-[9px] font-bold text-slate-500">{sprint.startDate} → {sprint.endDate}</span>
-                                          </div>
-                                        )}
-                                        {sprint.status && (
-                                          <span className={`px-3 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest border ${
-                                            sprint.status === 'Completado' ? 'bg-emerald-100 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'
-                                          }`}>
-                                            {sprint.status}
-                                          </span>
-                                        )}
-                                      </div>
-                                    </div>
-                                  </div>
-                                </div>
-                              </div>
-
-                               <AnimatePresence>
-                                 {!isCollapsed && (
-                                   <motion.div 
-                                     initial={{ height: 0, opacity: 0 }}
-                                     animate={{ height: 'auto', opacity: 1 }}
-                                     exit={{ height: 0, opacity: 0 }}
-                                     className="overflow-hidden"
-                                   >
-                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
-                                {sprint.weeks.map((week) => (
-                                  <div 
-                                    key={week.weekNumber}
-                                    className="bg-white rounded-[32px] border border-slate-100 p-6 shadow-sm hover:border-[#2563EB] transition-all"
-                                  >
-                                    <div className="flex items-center justify-between mb-6">
-                                      <span className="text-sm font-bold text-[#0F172A]">Semana {week.weekNumber}</span>
-                                      <span className="text-[10px] font-bold text-[#64748B] uppercase bg-[#F8FAFC] px-2 py-1 rounded">
-                                        {week.contents.length} Piezas
-                                      </span>
-                                    </div>
-
-                                    <div className="space-y-3">
-                                      {week.contents.map((content) => (
-                                        <div 
-                                          key={content.id}
-                                          onClick={() => {
-                                            setSelectedContent(content);
-                                            setIsFeedbackModalOpen(true);
-                                          }}
-                                          className="flex items-center justify-between p-4 rounded-2xl bg-[#F8FAFC] border border-[#F1F5F9] hover:bg-white hover:border-[#2563EB] hover:shadow-md transition-all cursor-pointer group"
-                                        >
-                                          <div className="flex items-center gap-3 min-w-0 flex-1">
-                                            <div className={`w-10 h-10 flex-shrink-0 rounded-2xl flex items-center justify-center font-black text-xs text-white ${
-                                              content.format === 'Reel' || content.format === 'TikTok' ? 'bg-gradient-to-br from-purple-500 to-indigo-600' : 
-                                              content.format === 'YouTube' ? 'bg-gradient-to-br from-rose-500 to-red-600' :
-                                              content.format === 'Carrusel' ? 'bg-gradient-to-br from-blue-500 to-blue-700' : 'bg-slate-500'
-                                            }`}>
-                                              {content.format === 'YouTube' ? 'YT' : content.format[0]}
-                                            </div>
-                                            <div className="min-w-0 flex-1">
-                                              <p className="text-sm font-extrabold text-[#1E293B] truncate leading-tight group-hover:text-blue-600 transition-colors">{content.title}</p>
-                                              <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                                                <span className="text-[8px] text-[#64748B] font-black uppercase tracking-widest">{content.format}</span>
-                                                <span className="text-[8px] text-[#64748B] opacity-50">•</span>
-                                                <span className={`text-[8px] px-2 py-0.5 rounded-full text-[8px] font-black uppercase ${getStatusColor(content.status)}`}>
-                                                  {content.status}
-                                                </span>
-                                              </div>
-                                            </div>
-                                          </div>
-
-                                          <div className="text-right flex flex-col items-end gap-1 ml-4 shrink-0">
-                                            {(() => {
-                                              const countdownValue = getCountdown(content.publishDate, content.status);
-                                              if (!countdownValue) return null;
-                                              return (
-                                                <span className={`text-[8px] font-black uppercase tracking-wider px-2 py-0.5 rounded ${
-                                                  countdownValue === 'Vencido' ? 'bg-red-50 text-red-600 border border-red-100' : 'bg-slate-100 text-[#64748B]'
-                                                }`}>
-                                                  {countdownValue === 'Vencido' ? 'Vencido' : countdownValue.replace('Faltan ', '').replace('días', 'd').replace('día', 'd')}
-                                                </span>
-                                              );
-                                            })()}
-                                          </div>
-                                        </div>
-                                      ))}
-
-                                      {week.contents.length === 0 && (
-                                        <div className="py-8 text-center text-xs text-slate-400 italic bg-slate-50/50 rounded-2xl border border-dashed border-slate-100/50">
-                                          Sin piezas para mostrar
-                                        </div>
-                                      )}
-                                    </div>
-                                  </div>
-                                ))}
-                                     </div>
-                                   </motion.div>
-                                 )}
-                               </AnimatePresence>
-                             </div>
-                           );
-                        })}
-                      </div>
-                    );
-                  }
-
-                  return (
-                    <div className="grid grid-cols-1 gap-6 mt-4">
-                      {filteredContents.map((content) => (
-                        <div 
-                          key={content.id}
-                          onClick={() => setSelectedContent(content)}
-                          className="bg-white p-6 rounded-[32px] border border-[#E2E8F0] flex flex-col md:flex-row md:items-center justify-between gap-6 hover:border-[#2563EB] transition-all cursor-pointer group shadow-sm"
-                        >
-                          <div className="flex flex-col sm:flex-row items-center gap-6 text-center sm:text-left">
-                            <div className={`w-16 h-16 rounded-[24px] flex items-center justify-center font-black text-lg text-white shadow-lg shrink-0 ${
-                              content.format === 'Reel' ? 'bg-gradient-to-br from-purple-500 to-indigo-600 shadow-purple-100' : 
-                              content.format === 'YouTube' ? 'bg-gradient-to-br from-rose-500 to-red-600 shadow-rose-100' :
-                              content.format === 'Carrusel' ? 'bg-gradient-to-br from-blue-500 to-blue-700 shadow-blue-100' : 'bg-slate-500 shadow-slate-100'
-                            }`}>
-                              {content.format === 'YouTube' ? 'YT' : content.format[0]}
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-3 mb-3">
-                                <h4 className="font-black text-xl text-[#0F172A] italic uppercase tracking-tighter leading-none">{content.title} {isDesigner && content.format === 'Reel' && <span className="text-[10px] text-[#2563EB] bg-blue-50 px-2 py-0.5 rounded-lg border border-blue-100 font-black uppercase whitespace-nowrap">Portada Requerida</span>}</h4>
-                                <span className={`text-[10px] px-3 py-1 rounded-full font-black uppercase tracking-widest shadow-sm ${getStatusColor(content.status)}`}>
-                                  {content.status === 'Review' ? 'Revisar' : content.status}
-                                </span>
-                              </div>
-                              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-4 text-[10px] font-black uppercase tracking-widest text-[#64748B]">
-                                <span className="flex items-center gap-1.5 bg-slate-50 px-2.5 py-1.5 rounded-xl border border-slate-100"><Layers size={14} className="text-slate-400" /> {content.sprintName}</span>
-                                {(() => {
-                                  const countdown = getCountdown(content.deliveryDate, content.status);
-                                  return (
-                                    <span className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border ${countdown === 'Vencido' ? 'bg-red-50 text-red-600 border-red-100' : 'bg-blue-50 text-[#2563EB] border-blue-100'}`}>
-                                      <Clock size={14} /> {countdown ? `${countdown.replace('Faltan ', '').replace(' días', 'd').replace(' día', 'd')}` : `---`}
-                                    </span>
-                                  );
-                                })()}
-                                <span className="bg-[#0F172A] text-white px-2.5 py-1.5 rounded-xl border border-slate-100">{content.format}</span>
-                              </div>
-                            </div>
-                          </div>
-                          
-                          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 sm:gap-6 border-t sm:border-t-0 pt-4 sm:pt-0">
-                            <div className="text-center md:text-right md:mr-4">
-                              <p className="text-[10px] font-black text-[#64748B] uppercase tracking-widest mb-1 italic">Instrucciones</p>
-                              <p className={`text-xs font-black uppercase ${content.descriptionCopy ? 'text-[#0F172A]' : 'text-amber-600'} italic`}>
-                                {(() => {
-                                  if (content.status === 'Pendiente') return 'Esperando los crudos';
-                                  if (content.status === 'Revisar') return 'Esperando revisión cliente';
-                                  if (content.status === 'Modificando') return 'Esperando terminar cambios';
-                                  if (content.status === 'En Edición') return 'En edición de video';
-                                  if (content.status === 'Review') return 'En revisión interna';
-                                  if (content.status === 'Aprobado') return 'Listo para publicar';
-                                  if (content.status === 'Publicado') return 'Publicado';
-                                  if (content.status === 'Crudo') return 'Crudos cargados';
-                                  if (content.status === 'Hecho') return 'Finalizado';
-                                  return content.descriptionCopy ? 'Listas para Acción' : 'Pendientes Admin';
-                                })()}
-                              </p>
-                            </div>
-                            {isPublisher ? (
-                              content.status === 'Aprobado' || content.status === 'Publicado' ? (
-                                <button 
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    markAsPublished(content.id);
-                                  }}
-                                  disabled={content.status === 'Publicado'}
-                                  className={`px-8 py-4 rounded-[20px] text-[10px] font-black uppercase tracking-widest transition-all shadow-xl shadow-slate-100 italic ${
-                                    content.status === 'Publicado' ? 'bg-emerald-500 text-white' : 'bg-[#0F172A] text-white hover:bg-blue-600'
-                                  }`}
-                                >
-                                  {content.status === 'Publicado' ? 'PUBLICADO' : 'PUBLICAR AHORA'}
-                                </button>
-                              ) : (
-                                <div className="flex flex-col items-stretch">
-                                  {(() => {
-                                    const pubDate = content.publishDate ? new Date(content.publishDate + 'T12:00:00') : new Date();
-                                    const daysSincePub = Math.floor((new Date().getTime() - pubDate.getTime()) / (1000 * 3600 * 24));
-                                    const canSubmitStats = daysSincePub >= 10;
-                                    return (
-                                      <button 
-                                        disabled={!canSubmitStats}
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          setSelectedContent(content);
-                                        }}
-                                        className={`px-8 py-4 rounded-[20px] text-[10px] font-black uppercase tracking-widest transition-all italic ${
-                                          canSubmitStats 
-                                            ? 'bg-emerald-500 text-white hover:bg-emerald-600 shadow-xl shadow-emerald-100' 
-                                            : 'bg-emerald-50 text-emerald-600 border border-emerald-100 cursor-not-allowed'
-                                        }`}
-                                      >
-                                        {canSubmitStats ? 'SUBIR MÉTRICAS' : `PUBLICADO (${10 - daysSincePub}D P/ MÉTRICAS)`}
-                                      </button>
-                                    );
-                                  })()}
-                                </div>
-                              )
-                            ) : (
-                              <button 
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setSelectedContent(content);
-                                }}
-                                className="bg-[#0F172A] text-white px-8 py-4 rounded-[20px] text-[10px] font-black uppercase tracking-widest hover:bg-[#2563EB] transition-all shadow-xl shadow-slate-900/10 italic"
-                              >
-                                CARGAR AVANCE
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  );
-                })()}
-              </motion.div>
+              <ProductionQueueView
+                activeTab={activeTab}
+                visibleSprints={visibleSprints}
+                collapsedSprints={collapsedSprints}
+                setCollapsedSprints={setCollapsedSprints}
+                productionViewMode={productionViewMode}
+                setProductionViewMode={setProductionViewMode}
+                productionStatusFilter={productionStatusFilter}
+                setProductionStatusFilter={setProductionStatusFilter}
+                productionFormatFilter={productionFormatFilter}
+                setProductionFormatFilter={setProductionFormatFilter}
+                isAdmin={isAdmin}
+                isDirector={isDirector}
+                isPublisher={isPublisher}
+                isDesigner={isDesigner}
+                onSelectContent={setSelectedContent}
+                onOpenFeedbackModal={() => setIsFeedbackModalOpen(true)}
+                onMarkAsPublished={markAsPublished}
+              />
             )}
 
             {activeTab === 'cliente' && (
-              <motion.div 
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                className="pb-20"
-              >
-                {/* 1. HERO SECTION - ATMOSPHERIC (Recipe 7 influence) */}
-                <div className="relative h-[240px] rounded-[32px] overflow-hidden mb-10 bg-[#0F172A] flex items-center px-12 group shadow-2xl">
-                  <div className="absolute inset-0 opacity-40">
-                    <div className="absolute inset-0 bg-gradient-to-r from-blue-600/30 to-purple-600/30 blur-2xl transform scale-150 rotate-12" />
-                    <div className="absolute top-0 right-0 w-64 h-64 bg-blue-400/20 rounded-full blur-3xl animate-pulse" />
-                  </div>
-                  
-                  <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between w-full gap-6">
-                    <div className="space-y-2">
-                      <div className="flex items-center gap-2 mb-2">
-                        <span className="px-2 py-1 bg-blue-500/20 border border-blue-400/30 rounded text-[10px] font-bold text-blue-300 uppercase tracking-[0.2em]">Campaña Activa</span>
-                        <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                      </div>
-                      <h2 className="text-4xl md:text-5xl font-black text-white tracking-tighter leading-none italic uppercase flex items-center gap-4">
-                        {clients.find(c => c.id === activeClientId)?.name || 'Tu Estrategia'}
-                      </h2>
-                      <p className="text-blue-100/60 font-medium max-w-md">Visualización maestra de contenido y aprobaciones en tiempo real.</p>
-                    </div>
-                    
-                    <div className="flex gap-4">
-                      <div className="bg-white/5 backdrop-blur-md border border-white/10 p-4 rounded-2xl min-w-[140px]">
-                        <p className="text-[10px] font-bold text-blue-200/50 uppercase mb-1">Publicado</p>
-                        <div className="flex items-end gap-1">
-                          <span className="text-3xl font-black text-white leading-none">
-                            {Math.round(((sprints || []).flatMap(s => (s?.weeks || []).flatMap(w => w?.contents || [])).filter(c => c.status === 'Publicado').length / 
-                             Math.max(1, (sprints || []).flatMap(s => (s?.weeks || []).flatMap(w => w?.contents || [])).length)) * 100)}%
-                          </span>
-                        </div>
-                      </div>
-                      <div className="bg-white/5 backdrop-blur-md border border-white/10 p-4 rounded-2xl min-w-[140px]">
-                        <p className="text-[10px] font-bold text-blue-200/50 uppercase mb-1">Total Piezas</p>
-                        <span className="text-3xl font-black text-white leading-none">
-                          {(visibleSprints || []).flatMap(s => (s?.weeks || []).flatMap(w => w?.contents || [])).length}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="space-y-12">
-                  <div className="lg:col-span-12 space-y-12">
-                    {visibleSprints.map((sprint, sprintIdx) => (
-                      <div key={sprint.id} className="relative">
-                        {/* SPRINT LARGE TRACKER */}
-                        <div className="flex items-start gap-10">
-                          <div className="hidden md:block pt-2">
-                             <span className="text-8xl font-black text-[#E2E8F0] leading-none opacity-50 italic select-none">
-                              {String(sprintIdx + 1).padStart(2, '0')}
-                             </span>
-                          </div>
-                          
-                          <div className="flex-1 space-y-8">
-                            <div className="border-b-2 border-[#1E293B] pb-4 flex items-end justify-between">
-                              <h3 className="text-2xl font-black text-[#1E293B] uppercase tracking-tight italic">{sprint.name}</h3>
-                              <span className="text-xs font-bold text-[#64748B] mb-1">
-                                {sprint.weeks.reduce((acc, w) => acc + w.contents.length, 0)} Piezas Totales
-                              </span>
-                            </div>
-
-                            {sprint.storiesStatus === 'Sent' && (
-                               <button 
-                                onClick={() => setSelectedStorySprint(sprint.id)}
-                                className="w-full p-5 bg-gradient-to-br from-pink-50 to-blue-50 border-2 border-pink-100 rounded-3xl hover:shadow-lg transition-all text-left flex items-center justify-between group mb-6"
-                               >
-                                 <div className="flex items-center gap-4">
-                                   <div className="w-12 h-12 rounded-2xl bg-white shadow-sm flex items-center justify-center text-pink-500 group-hover:scale-110 transition-transform">
-                                     <Sparkles size={24} />
-                                   </div>
-                                   <div>
-                                     <p className="text-[10px] font-black text-pink-600 uppercase tracking-[0.2em] mb-1 italic">NUEVA PROPUESTA</p>
-                                     <h5 className="font-black text-[#0F172A] text-lg uppercase italic tracking-tighter">Pack de Historias</h5>
-                                   </div>
-                                 </div>
-                                 <div className="flex flex-col items-end gap-1">
-                                    <span className="text-[10px] font-black bg-blue-600 text-white px-2 py-0.5 rounded italic">REVISAR</span>
-                                    <span className="text-[8px] font-bold text-slate-400">Estrategia del Sprint</span>
-                                 </div>
-                               </button>
-                            )}
-
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                              {sprint.weeks.map((week) => (
-                                <div key={week.weekNumber} className="group">
-                                  <div className="flex items-center gap-3 mb-4">
-                                    <div className="text-[10px] font-black bg-[#1E293B] text-white px-2 py-0.5 rounded">W-{week.weekNumber}</div>
-                                    <div className="h-px flex-1 bg-[#E2E8F0]" />
-                                  </div>
-
-                                  <div className="space-y-4">
-
-                                    {week.contents.map((content) => (
-                                      <div 
-                                        key={content.id}
-                                        onClick={() => setSelectedContent(content)}
-                                        className={`p-5 rounded-3xl border-2 transition-all cursor-pointer relative overflow-hidden group shadow-sm hover:shadow-xl ${
-                                          content.status === 'Aprobado' ? 'bg-white border-[#DCFCE7] hover:border-emerald-500' :
-                                          (content.status === 'Review' || content.status === 'Revisar') ? 'bg-white border-[#2563EB] hover:bg-blue-50' :
-                                          content.status === 'Modificando' ? 'bg-white border-amber-300 hover:bg-amber-50' :
-                                          'bg-white border-[#F1F5F9] hover:border-[#E2E8F0]'
-                                        }`}
-                                      >
-                                        <div className="flex items-center justify-between gap-4">
-                                          <div className="flex items-center gap-4">
-                                            <div className={`w-12 h-12 rounded-2xl flex items-center justify-center font-black shadow-inner transform -rotate-3 transition-transform group-hover:rotate-0 ${
-                                              content.format === 'Reel' ? 'bg-purple-600 text-white' : 
-                                              content.format === 'Carrusel' ? 'bg-blue-600 text-white' : 'bg-[#1E293B] text-white'
-                                            }`}>
-                                              {content.format[0]}
-                                            </div>
-                                            <div>
-                                              <p className="text-xs font-bold text-[#64748B] uppercase tracking-wide mb-1">{content.format}</p>
-                                              <h5 className="font-black text-[#1E293B] leading-tight text-lg line-clamp-1">{content.title}</h5>
-                                              {(() => {
-                                                const pDate = content.publishDate ? new Date(content.publishDate + 'T12:00:00') : null;
-                                                const formattedPDate = pDate && !isNaN(pDate.getTime()) ? `${String(pDate.getDate()).padStart(2, '0')}/${String(pDate.getMonth() + 1).padStart(2, '0')}` : null;
-                                                if (!formattedPDate) return null;
-                                                return (
-                                                  <div className="flex flex-col gap-0.5 mt-1">
-                                                    <p className="text-[10px] font-black uppercase tracking-widest text-purple-600">
-                                                      🚀 {formattedPDate}
-                                                    </p>
-                                                  </div>
-                                                );
-                                              })()}
-                                            </div>
-                                          </div>
-                                          <div className="flex flex-col items-end gap-2">
-                                            <div className={`px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest shadow-md ${getStatusColor(content.status)}`}>
-                                              {content.status === 'Review' ? 'Revisar' : content.status}
-                                            </div>
-                                            {content.status === 'Review' && (
-                                              <div className="hidden md:flex gap-1">
-                                                <div className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-bounce" style={{ animationDelay: '0s' }} />
-                                                <div className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-bounce" style={{ animationDelay: '0.1s' }} />
-                                                <div className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-bounce" style={{ animationDelay: '0.2s' }} />
-                                              </div>
-                                            )}
-                                          </div>
-                                        </div>
-                                      </div>
-                                    ))}
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </motion.div>
+              <ClientPlanView
+                clients={clients}
+                activeClientId={activeClientId}
+                sprints={sprints}
+                visibleSprints={visibleSprints}
+                onSelectStorySprint={setSelectedStorySprint}
+                onSelectContent={setSelectedContent}
+              />
             )}
 
             {activeTab === 'brand' && (
@@ -8568,27 +5582,41 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                 animate={{ opacity: 1, y: 0 }}
                 className="pb-20"
               >
-                <div className="relative h-[200px] rounded-[32px] overflow-hidden mb-10 bg-[#0F172A] flex items-center px-12 group shadow-2xl">
+                <div className="relative h-[180px] rounded-[32px] overflow-hidden mb-8 bg-[#0F172A] flex items-center px-8 md:px-12 group shadow-2xl">
                   <div className="absolute inset-0 opacity-40">
                     <div className="absolute inset-0 bg-gradient-to-r from-emerald-600/30 to-blue-600/30 blur-2xl transform scale-150 rotate-12" />
                   </div>
                   
                   <div className="relative z-10">
-                    <div className="flex items-center gap-2 mb-2">
+                    <div className="flex items-center gap-2 mb-2 flex-wrap">
                       <span className="px-2 py-1 bg-emerald-500/20 border border-emerald-400/30 rounded text-[10px] font-bold text-emerald-300 uppercase tracking-[0.2em]">Manual de Marca</span>
+                      {activeClientId !== 'all' && selectedClientObj && (
+                        <span className="px-2.5 py-1 bg-white/10 border border-white/15 rounded text-[10px] font-black text-white uppercase tracking-wider">
+                          {selectedClientObj.fantasyName || selectedClientObj.name}
+                        </span>
+                      )}
                       <Fingerprint size={16} className="text-emerald-400" />
                     </div>
-                    <h2 className="text-4xl md:text-5xl font-black text-white tracking-tighter leading-none italic uppercase">
+                    <h2 className="text-3xl md:text-5xl font-black text-white tracking-tighter leading-none italic uppercase">
                       ADN de Marca
                     </h2>
-                    <p className="text-emerald-100/60 font-medium max-w-md mt-2">Lineamientos, logos, colores y recursos visuales unificados.</p>
+                    <p className="text-emerald-100/60 font-medium max-w-md mt-2 text-sm">Lineamientos, logos, colores y recursos visuales compartidos con el equipo.</p>
                   </div>
                 </div>
 
                 <BrandModule 
-                  activeClientId={activeClientId || 'all'}
+                  activeClientId={
+                    activeClientId === 'all' || !activeClientId
+                      ? (clients.length === 1 ? clients[0].id : 'all')
+                      : (selectedClientObj?.id || activeClientId)
+                  }
                   clients={clients}
                   activeQuarter={activeQuarter}
+                  users={users}
+                  onSelectClient={(id) => {
+                    setActiveClientId(id);
+                    localStorage.setItem('activeClientId', id);
+                  }}
                 />
               </motion.div>
             )}
@@ -8629,338 +5657,21 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                 onAddCommentToContent={handleAddCommentToCard}
                 onResolveAllComments={handleResolveAllComments}
                 onResolveAllNotifications={handleResolveAllNotifications}
-                onSelectTask={(task) => {
-                  setSelectedTask(task);
-                  setActiveTab('tasks');
-                  if (task.clientId) setActiveClientId(task.clientId);
-                  if (task.quarter) setActiveQuarter(task.quarter);
-                }}
               />
             )}
 
             {isStats && (
-              <motion.div 
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="space-y-8 pb-10"
-              >
-                {/* Overview Stat Cards */}
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                  {(() => {
-                    // Aggregated content across all campaigns for the client/quarter
-                    const relevantCampaigns = (activeClientId === 'all' || !activeClientId)
-                      ? allCampaigns.filter(c => c.quarter === activeQuarter)
-                      : allCampaigns.filter(c => c.clientId === activeClientId && c.quarter === activeQuarter);
-
-                    const totals = dailyPerformanceData.reduce((acc, d) => ({
-                      views: acc.views + (d.views || 0),
-                      reach: acc.reach + (d.reach || 0),
-                      feedViews: acc.feedViews + (d.feedViews || 0),
-                      feedReach: acc.feedReach + (d.feedReach || 0),
-                      storiesViews: acc.storiesViews + (d.storiesViews || 0),
-                      storiesReach: acc.storiesReach + (d.storiesReach || 0),
-                      likes: acc.likes + (d.likes || 0),
-                      shares: acc.shares + (d.shares || 0),
-                      saves: acc.saves + (d.saves || 0),
-                      follows: acc.follows + (d.follows || 0),
-                    }), { views: 0, reach: 0, feedViews: 0, feedReach: 0, storiesViews: 0, storiesReach: 0, likes: 0, shares: 0, saves: 0, follows: 0 });
-                    
-                    const totalViews = totals.views;
-                    const totalReach = totals.reach;
-                    const totalLikes = totals.likes;
-                    const totalShares = totals.shares;
-                    const totalSaves = totals.saves;
-                    const totalFollows = totals.follows;
-                    const avgEr = totalViews > 0 ? ((totalLikes + totalShares + totalSaves) / totalViews * 100).toFixed(1) : '0';
-
-                    return (
-                      <>
-                        <div className="bg-white p-6 rounded-[32px] border border-[#E2E8F0] shadow-sm relative overflow-hidden group">
-                          <div className="absolute top-0 right-0 w-24 h-24 bg-blue-50/50 rounded-bl-full -mr-4 -mt-4 transition-transform group-hover:scale-110" />
-                          <div className="relative z-10">
-                            <Eye size={20} className="text-blue-600 mb-4" />
-                            <div className="flex justify-between items-end">
-                              <div>
-                                <p className="text-[10px] font-bold text-[#64748B] uppercase tracking-widest mb-1">Views Feed</p>
-                                <h4 className="text-2xl font-black text-[#0F172A] italic tracking-tighter">{totals.feedViews.toLocaleString()}</h4>
-                              </div>
-                              <div className="text-right">
-                                <p className="text-[10px] font-bold text-[#64748B] uppercase tracking-widest mb-1">Stories</p>
-                                <h4 className="text-2xl font-black text-sky-500 italic tracking-tighter">{totals.storiesViews.toLocaleString()}</h4>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                        <div className="bg-white p-6 rounded-[32px] border border-[#E2E8F0] shadow-sm relative overflow-hidden group">
-                          <div className="absolute top-0 right-0 w-24 h-24 bg-slate-50/50 rounded-bl-full -mr-4 -mt-4 transition-transform group-hover:scale-110" />
-                          <div className="relative z-10">
-                            <Activity size={20} className="text-slate-600 mb-4" />
-                            <div className="flex justify-between items-end">
-                              <div>
-                                <p className="text-[10px] font-bold text-[#64748B] uppercase tracking-widest mb-1">Alcance Feed</p>
-                                <h4 className="text-2xl font-black text-[#0F172A] italic tracking-tighter">{totals.feedReach.toLocaleString()}</h4>
-                              </div>
-                              <div className="text-right">
-                                <p className="text-[10px] font-bold text-[#64748B] uppercase tracking-widest mb-1">Stories</p>
-                                <h4 className="text-2xl font-black text-cyan-500 italic tracking-tighter">{totals.storiesReach.toLocaleString()}</h4>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                        <div className="bg-white p-6 rounded-[32px] border border-[#E2E8F0] shadow-sm relative overflow-hidden group">
-                          <div className="absolute top-0 right-0 w-24 h-24 bg-pink-50/50 rounded-bl-full -mr-4 -mt-4 transition-transform group-hover:scale-110" />
-                          <div className="relative z-10">
-                            <Star size={20} className="text-pink-600 mb-4" />
-                            <p className="text-[10px] font-bold text-[#64748B] uppercase tracking-widest mb-1">Likes Acumulados</p>
-                            <h4 className="text-3xl font-black text-[#0F172A] italic tracking-tighter">{totalLikes.toLocaleString()}</h4>
-                          </div>
-                        </div>
-                        <div className="bg-white p-6 rounded-[32px] border border-[#E2E8F0] shadow-sm relative overflow-hidden group">
-                          <div className="absolute top-0 right-0 w-24 h-24 bg-purple-50/50 rounded-bl-full -mr-4 -mt-4 transition-transform group-hover:scale-110" />
-                          <div className="relative z-10">
-                            <Share2 size={20} className="text-purple-600 mb-4" />
-                            <p className="text-[10px] font-bold text-[#64748B] uppercase tracking-widest mb-1">Compartidas</p>
-                            <h4 className="text-3xl font-black text-[#0F172A] italic tracking-tighter">{totalShares.toLocaleString()}</h4>
-                          </div>
-                        </div>
-                        <div className="bg-white p-6 rounded-[32px] border border-[#E2E8F0] shadow-sm relative overflow-hidden group">
-                          <div className="absolute top-0 right-0 w-24 h-24 bg-amber-50/50 rounded-bl-full -mr-4 -mt-4 transition-transform group-hover:scale-110" />
-                          <div className="relative z-10">
-                            <CheckCircle2 size={20} className="text-amber-600 mb-4" />
-                            <p className="text-[10px] font-bold text-[#64748B] uppercase tracking-widest mb-1">Guardados</p>
-                            <h4 className="text-3xl font-black text-[#0F172A] italic tracking-tighter">{totalSaves.toLocaleString()}</h4>
-                          </div>
-                        </div>
-                        <div className="bg-white p-6 rounded-[32px] border border-[#E2E8F0] shadow-sm relative overflow-hidden group">
-                          <div className="absolute top-0 right-0 w-24 h-24 bg-teal-50/50 rounded-bl-full -mr-4 -mt-4 transition-transform group-hover:scale-110" />
-                          <div className="relative z-10">
-                            <Users size={20} className="text-teal-600 mb-4" />
-                            <p className="text-[10px] font-bold text-[#64748B] uppercase tracking-widest mb-1">Seguimientos</p>
-                            <h4 className="text-3xl font-black text-[#0F172A] italic tracking-tighter">{totalFollows.toLocaleString()}</h4>
-                          </div>
-                        </div>
-                        <div className="bg-white p-6 rounded-[32px] border border-[#E2E8F0] shadow-sm relative overflow-hidden group">
-                          <div className="absolute top-0 right-0 w-24 h-24 bg-emerald-50/50 rounded-bl-full -mr-4 -mt-4 transition-transform group-hover:scale-110" />
-                          <div className="relative z-10">
-                            <TrendingUp size={20} className="text-emerald-600 mb-4" />
-                            <p className="text-[10px] font-bold text-[#64748B] uppercase tracking-widest mb-1">Tasa de Engagement</p>
-                            <h4 className="text-3xl font-black text-[#0F172A] italic tracking-tighter">{avgEr}%</h4>
-                          </div>
-                        </div>
-                      </>
-                    );
-                  })()}
-                </div>
-
-                {/* Performance Feed Section */}
-                <FeedPerformanceSection 
-                  data={dailyPerformanceData}
-                  posts={(allClientSprints || []).flatMap(s => (s?.weeks || []).flatMap(w => w?.contents || [])).filter(c => c.status === 'Publicado' || !!c.metrics)}
-                  onOpenImport={() => setIsImportModalOpen(true)}
-                />
-
-                {/* Performance Stories Section */}
-                <StoriesPerformanceSection 
-                  data={dailyPerformanceData}
-                  stories={(allClientSprints || []).flatMap(s => (s?.weeks || []).flatMap(w => w?.storyProposals || [])).filter(s => !!s.metrics)}
-                  onOpenImport={() => setIsStoriesImportModalOpen(true)}
-                />
-
-                {/* Main Performance Chart - LIKES */}
-                <div className="bg-white p-8 rounded-[40px] border border-[#E2E8F0] shadow-sm overflow-hidden">
-                  <div className="flex items-center justify-between mb-10">
-                    <div>
-                      <h4 className="text-xl font-black text-[#0F172A] uppercase italic tracking-tighter">Engagement por Likes</h4>
-                      <p className="text-sm text-[#64748B] font-medium">Crecimiento diario de reacciones positivas en el contenido.</p>
-                    </div>
-                    <div className="flex items-center gap-4">
-                      <div className="flex items-center gap-2">
-                        <div className="w-3 h-3 rounded-full bg-pink-500" />
-                        <span className="text-[10px] font-bold text-[#64748B] uppercase">Likes Acumulados</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="h-[300px] w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <AreaChart 
-                        data={dailyPerformanceData}
-                        margin={{ top: 10, right: 30, left: 0, bottom: 0 }}
-                      >
-                        <defs>
-                          <linearGradient id="colorLikesGraph" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="5%" stopColor="#EC4899" stopOpacity={0.1}/>
-                            <stop offset="95%" stopColor="#EC4899" stopOpacity={0}/>
-                          </linearGradient>
-                        </defs>
-                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
-                        <XAxis 
-                          dataKey="name" 
-                          axisLine={false} 
-                          tickLine={false} 
-                          tick={{ fontSize: 10, fontWeight: 700, fill: '#64748B' }}
-                          dy={10}
-                        />
-                        <YAxis hide />
-                        <Tooltip 
-                          contentStyle={{ borderRadius: '16px', border: 'none', boxShadow: '0 10px 15px -3px rgba(0,0,0,0.1)' }}
-                          labelStyle={{ fontWeight: 800, color: '#1E293B', marginBottom: '4px' }}
-                        />
-                        <Area type="monotone" dataKey="likes" name="Likes" stroke="#EC4899" strokeWidth={3} fillOpacity={1} fill="url(#colorLikesGraph)" />
-                      </AreaChart>
-                    </ResponsiveContainer>
-                  </div>
-                </div>
-
-                {/* Content Rank Table */}
-                <div className="bg-white rounded-[40px] border border-[#E2E8F0] shadow-sm overflow-hidden">
-                  <div className="p-8 border-b border-[#F1F5F9] flex items-center justify-between">
-                    <div>
-                      <h4 className="text-xl font-black text-[#0F172A] uppercase italic tracking-tighter">Ranking de Contenido</h4>
-                      <p className="text-sm text-[#64748B] font-medium">Métricas individuales filtradas por mejor rendimiento.</p>
-                    </div>
-                  </div>
-                  <div className="overflow-x-auto">
-                    <table className="w-full border-collapse">
-                      <thead>
-                        <tr className="bg-[#F8FAFC]">
-                          <th className="px-8 py-4 text-left text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em]">Contenido</th>
-                          <th className="px-4 py-4 text-center text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em]">Formato</th>
-                          <th className="px-4 py-4 text-right text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em]">Views</th>
-                          <th className="px-4 py-4 text-right text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em]">Likes</th>
-                          <th className="px-4 py-4 text-right text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em]">Engagement</th>
-                          <th className="px-4 py-4 text-right text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em]">Clicks</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[#F1F5F9]">
-                        {(allClientSprints || []).flatMap(s => (s?.weeks || []).flatMap(w => w?.contents || []))
-                          .filter(c => c.status === 'Publicado' || !!c.metrics)
-                          .sort((a, b) => (b.metrics?.views || 0) - (a.metrics?.views || 0))
-                          .slice(0, isRankingExpanded ? undefined : 5)
-                          .map((content) => (
-                          <tr key={content.id} className="hover:bg-slate-50 transition-colors group cursor-pointer" onClick={() => setSelectedContent(content)}>
-                            <td className="px-8 py-5">
-                              <div className="flex items-center gap-3">
-                                <div className={`w-8 h-8 rounded-lg flex items-center justify-center text-white font-black text-[10px] shadow-sm transform group-hover:scale-110 transition-transform ${
-                                  content.format === 'Reel' ? 'bg-purple-600' :
-                                  content.format === 'Carrusel' ? 'bg-blue-600' : 'bg-[#1E293B]'
-                                }`}>
-                                  {content.format[0]}
-                                </div>
-                                <span className="text-sm font-black text-[#0F172A] uppercase tracking-tight">{content.title}</span>
-                              </div>
-                            </td>
-                            <td className="px-4 py-5 text-center">
-                              <span className="text-[10px] font-bold text-[#64748B] bg-[#F1F5F9] px-2 py-1 rounded-md uppercase">{content.format}</span>
-                            </td>
-                            <td className="px-4 py-5 text-right font-black text-sm text-[#0F172A] italic">
-                              {(content.metrics?.views || 0).toLocaleString()}
-                            </td>
-                            <td className="px-4 py-5 text-right font-bold text-sm text-[#64748B]">
-                              {(content.metrics?.likes || 0).toLocaleString()}
-                            </td>
-                            <td className="px-4 py-5 text-right">
-                              <div className="flex flex-col items-end">
-                                <span className="font-black text-emerald-600 text-sm italic">
-                                  {(((content.metrics?.likes || 0) + (content.metrics?.shares || 0)) / Math.max(1, content.metrics?.views || 0) * 100).toFixed(1)}%
-                                </span>
-                                <span className="text-[9px] font-bold text-[#94A3B8] uppercase">Engagement</span>
-                              </div>
-                            </td>
-                            <td className="px-4 py-5 text-right">
-                              <div className="flex items-center justify-end gap-1 font-bold text-[#2563EB] text-sm">
-                                {content.metrics?.clicks || 0} <MousePointerClick size={12} className="opacity-40" />
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                  {(allClientSprints || []).flatMap(s => (s?.weeks || []).flatMap(w => w?.contents || [])).filter(c => c.status === 'Publicado' || !!c.metrics).length > 5 && (
-                    <div className="p-4 bg-[#F8FAFC] border-t border-[#F1F5F9] text-center">
-                      <button 
-                        onClick={() => setIsRankingModalOpen(true)}
-                        className="text-xs font-bold text-[#2563EB] uppercase tracking-widest hover:underline"
-                      >
-                        Ver Todo el Contenido
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                {/* Stories Rank Table */}
-                <div className="bg-white rounded-[40px] border border-[#E2E8F0] shadow-sm overflow-hidden">
-                  <div className="p-8 border-b border-[#F1F5F9] flex items-center justify-between">
-                    <div>
-                      <h4 className="text-xl font-black text-[#0F172A] uppercase italic tracking-tighter">Ranking de Historias</h4>
-                      <p className="text-sm text-[#64748B] font-medium">Análisis de alcance y engagement en Stories.</p>
-                    </div>
-                  </div>
-                  <div className="overflow-x-auto">
-                    <table className="w-full border-collapse">
-                      <thead>
-                        <tr className="bg-[#F8FAFC]">
-                          <th className="px-8 py-4 text-left text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em]">Historia</th>
-                          <th className="px-4 py-4 text-right text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em]">Views</th>
-                          <th className="px-4 py-4 text-right text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em]">Alcance</th>
-                          <th className="px-4 py-4 text-right text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em]">Respuestas</th>
-                          <th className="px-4 py-4 text-right text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em]">S. Taps</th>
-                          <th className="px-4 py-4 text-right text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em]">ER%</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[#F1F5F9]">
-                        {(allClientSprints || []).flatMap(s => (s?.weeks || []).flatMap(w => w?.storyProposals || []))
-                          .filter(s => !!s.metrics)
-                          .sort((a, b) => (b.metrics?.views || 0) - (a.metrics?.views || 0))
-                          .slice(0, 5)
-                          .map((story, i) => (
-                          <tr key={story.id || i} className="hover:bg-slate-50 transition-colors group">
-                            <td className="px-8 py-5">
-                              <div className="flex items-center gap-3">
-                                <div className="w-8 h-8 rounded-lg bg-sky-600 flex items-center justify-center text-white font-black text-[10px] shadow-sm transform group-hover:scale-110 transition-transform">
-                                  S
-                                </div>
-                                <div className="flex flex-col">
-                                  <span className="text-sm font-black text-[#0F172A] uppercase tracking-tight line-clamp-1">{story.title || 'Historia'}</span>
-                                  <span className="text-[8px] font-bold text-slate-400">{story.publishDate}</span>
-                                </div>
-                              </div>
-                            </td>
-                            <td className="px-4 py-5 text-right font-black text-sm text-[#0F172A] italic">
-                              {(story.metrics?.views || 0).toLocaleString()}
-                            </td>
-                            <td className="px-4 py-5 text-right font-bold text-sm text-[#64748B]">
-                              {(story.metrics?.reach || 0).toLocaleString()}
-                            </td>
-                            <td className="px-4 py-5 text-right font-bold text-sm text-[#64748B]">
-                              {(story.metrics?.comments || 0).toLocaleString()}
-                            </td>
-                            <td className="px-4 py-5 text-right font-bold text-sm text-[#64748B]">
-                              {(story.metrics?.stickerTaps || 0).toLocaleString()}
-                            </td>
-                            <td className="px-4 py-5 text-right">
-                              <span className="font-black text-sky-600 text-sm italic">
-                                {(((story.metrics?.likes || 0) + (story.metrics?.comments || 0) + (story.metrics?.shares || 0) + (story.metrics?.clicks || 0)) / Math.max(1, story.metrics?.views || 0) * 100).toFixed(1)}%
-                              </span>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                  {(allClientSprints || []).flatMap(s => (s?.weeks || []).flatMap(w => w?.storyProposals || [])).filter(s => !!s.metrics).length > 5 && (
-                    <div className="p-4 bg-[#F8FAFC] border-t border-[#F1F5F9] text-center">
-                      <button 
-                        onClick={() => setIsStoriesRankingModalOpen(true)}
-                        className="text-xs font-bold text-sky-600 uppercase tracking-widest hover:underline"
-                      >
-                        Ver Ranking de Historias Todo
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </motion.div>
+              <StatsOverviewView
+                allCampaigns={allCampaigns}
+                allClientSprints={allClientSprints}
+                activeClientId={activeClientId}
+                activeQuarter={activeQuarter}
+                onSelectContent={setSelectedContent}
+                onOpenImport={() => setIsImportModalOpen(true)}
+                onOpenStoriesImport={() => setIsStoriesImportModalOpen(true)}
+                onOpenRankingModal={() => setIsRankingModalOpen(true)}
+                onOpenStoriesRankingModal={() => setIsStoriesRankingModalOpen(true)}
+              />
             )}
 
                 {/* Ranking Modal */}
@@ -8974,44 +5685,51 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                 )}
 
                 {/* Performance Modal */}
-                <PerformanceModal 
-                  isOpen={isPerformanceModalOpen}
-                  onClose={() => setIsPerformanceModalOpen(false)}
-                  sprints={allClientSprints}
-                  contents={(allClientSprints || []).flatMap(s => (s?.weeks || []).flatMap(w => w?.contents || []))}
-                  activeQuarter={activeQuarter}
-                  onOpenImport={() => setIsImportModalOpen(true)}
-                />
+                {isPerformanceModalOpen && (
+                  <PerformanceModal 
+                    isOpen={isPerformanceModalOpen}
+                    onClose={() => setIsPerformanceModalOpen(false)}
+                    sprints={allClientSprints}
+                    contents={(allClientSprints || []).flatMap(s => (s?.weeks || []).flatMap(w => w?.contents || []))}
+                    activeQuarter={activeQuarter}
+                    onOpenImport={() => setIsImportModalOpen(true)}
+                  />
+                )}
 
-                <StoriesRankingModal 
-                  isOpen={isStoriesRankingModalOpen}
-                  onClose={() => setIsStoriesRankingModalOpen(false)}
-                  stories={(allClientSprints || []).flatMap(s => (s?.weeks || []).flatMap(w => w?.storyProposals || [])).filter(s => !!s.metrics)}
-                />
+                {isStoriesRankingModalOpen && (
+                  <StoriesRankingModal 
+                    isOpen={isStoriesRankingModalOpen}
+                    onClose={() => setIsStoriesRankingModalOpen(false)}
+                    stories={(allClientSprints || []).flatMap(s => (s?.weeks || []).flatMap(w => w?.storyProposals || [])).filter(s => !!s.metrics)}
+                  />
+                )}
 
-                <StoriesPerformanceModal 
-                  isOpen={isStoriesPerformanceModalOpen}
-                  onClose={() => setIsStoriesPerformanceModalOpen(false)}
-                  sprints={allClientSprints}
-                  onOpenImport={() => setIsStoriesImportModalOpen(true)}
-                  activeQuarter={activeQuarter}
-                />
+                {isStoriesPerformanceModalOpen && (
+                  <StoriesPerformanceModal 
+                    isOpen={isStoriesPerformanceModalOpen}
+                    onClose={() => setIsStoriesPerformanceModalOpen(false)}
+                    sprints={allClientSprints}
+                    onOpenImport={() => setIsStoriesImportModalOpen(true)}
+                    activeQuarter={activeQuarter}
+                  />
+                )}
 
-                <StoriesImportModal 
-                  isOpen={isStoriesImportModalOpen}
+                {isStoriesImportModalOpen && (
+                  <StoriesImportModal 
+                    isOpen={isStoriesImportModalOpen}
                   onClose={() => setIsStoriesImportModalOpen(false)}
                   sprints={visibleSprints}
                   activeQuarter={activeQuarter}
-                  onImport={async (importedData: AdCampaign[], dailyAggregates: AdPerformanceItem[]) => {
+                  onImport={async (importedData, dailyAggregates) => {
                     setIsImporting(true);
                     try {
                       // Logic now groups by week/sprint identified in the modal
-                      const updatesByCampaign: Record<string, { sprints: CalendarSprint[], dailyMetrics: DailyPerformance[] }> = {};
+                      const updatesByCampaign: Record<string, { sprints: CalendarSprint[], dailyMetrics: Record<string, ContentMetrics> }> = {};
                       
                       // Find the "main" campaign for this client/quarter to store global metrics
                       const mainCampaign = (activeClientId === 'all' || !activeClientId)
-                        ? campaigns.find(c => true)
-                        : campaigns.find(c => c.clientId === activeClientId);
+                        ? campaigns.find(() => true)
+                        : campaigns.find(c => matchesCampaignClient(c, activeClientId, allClients, selectedClientObj));
 
                       if (mainCampaign) {
                         const processedDailyMetrics = { ...(mainCampaign.dailyMetrics || {}) };
@@ -9091,7 +5809,7 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                                 const existingProposals = w.storyProposals || [];
                                 
                                 // Find if there's an existing draft to update
-                                const existingIndex = existingProposals.findIndex((sp: CalendarContent) => sp.publishDate === metrics.date);
+                                const existingIndex = existingProposals.findIndex((sp: StoryItem) => sp.publishDate === metrics.date);
                                 
                                 if (existingIndex >= 0) {
                                   const existing = existingProposals[existingIndex];
@@ -9167,23 +5885,25 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                     }
                   }}
                 />
+                )}
 
-                <PerformanceImportModal 
-                  isOpen={isImportModalOpen}
+                {isImportModalOpen && (
+                  <PerformanceImportModal 
+                    isOpen={isImportModalOpen}
                   onClose={() => setIsImportModalOpen(false)}
                   posts={(visibleSprints || []).flatMap(s => (s?.weeks || []).flatMap(w => w?.contents || []))}
                   activeQuarter={activeQuarter}
-                  onImport={async (importedData: AdCampaign[], dailyAggregates: AdPerformanceItem[]) => {
+                  onImport={async (importedData, dailyAggregates) => {
                     // importedData: { metrics: ImportedMetric, postId: string }[]
                     setIsImporting(true);
                     try {
                       // Group by campaign to avoid multiple updates on the same doc
-                      const updatesByCampaign: Record<string, { sprints: CalendarSprint[], dailyMetrics: DailyPerformance[] }> = {};
+                      const updatesByCampaign: Record<string, { sprints: CalendarSprint[], dailyMetrics: Record<string, ContentMetrics> }> = {};
 
                       // Find the "main" campaign for this client/quarter to store global metrics
                       const mainCampaign = (activeClientId === 'all' || !activeClientId)
-                        ? campaigns.find(c => true)
-                        : campaigns.find(c => c.clientId === activeClientId);
+                        ? campaigns.find(() => true)
+                        : campaigns.find(c => matchesCampaignClient(c, activeClientId, allClients, selectedClientObj));
 
                       if (mainCampaign) {
                         const processedDailyMetrics = { ...(mainCampaign.dailyMetrics || {}) };
@@ -9295,6 +6015,7 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                     }
                   }}
                 />
+                )}
 
                 {/* Loading Overlay for Import or Report */}
                 <AnimatePresence>
@@ -9315,6 +6036,7 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, badge, onClick }
                     </motion.div>
                   )}
                 </AnimatePresence>
+              </Suspense>
               </div>
             </DndContext>
           </div>

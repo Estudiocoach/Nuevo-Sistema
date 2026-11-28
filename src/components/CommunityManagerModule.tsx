@@ -8,7 +8,7 @@ import {
   MessageSquare, MessageCircle, SlidersHorizontal, Filter, ListFilter,
   RefreshCw, CheckSquare, Square
 } from 'lucide-react';
-import { Follower, InteractionType, Interaction } from '../types';
+import { Follower, InteractionType, Interaction, Quarter } from '../types';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { addLogoToPDF } from '../lib/pdfUtils';

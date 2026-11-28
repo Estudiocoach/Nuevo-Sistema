@@ -85,7 +85,7 @@ if (typeof window !== "undefined") {
 }
 export const messaging = messagingInstance;
 
-export const requestNotificationPermission = async () => {
+export const requestNotificationPermission = async (_userId?: string) => {
   if (typeof window === "undefined" || !("Notification" in window)) return null;
   try {
     const permission = await Notification.requestPermission();

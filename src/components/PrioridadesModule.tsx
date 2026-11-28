@@ -20,8 +20,15 @@ import {
 import { Client, Campaign, User, CampaignStatus, CalendarContent, ContentComment } from '../types';
 import { ContentPlanningModule } from './ContentPlanningModule';
 import { db } from '../services/firebase';
-import { addDoc, collection, doc, updateDoc } from 'firebase/firestore';
+import { doc, updateDoc } from 'firebase/firestore';
+import { createAndNotify } from '../lib/pushNotifications';
 import { toast } from 'sonner';
+import {
+  countCampaignContents,
+  countCampaignSprints,
+  matchesCampaignClient,
+  matchesCampaignQuarter,
+} from '../lib/campaignUtils';
 
 interface PrioridadesModuleProps {
   clients: Client[];
@@ -248,26 +255,22 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
     const list: { content: CalendarContent & { weekNumber?: number }, campaignId: string, clientId: string, clientName: string }[] = [];
     const seenClientContentKeys = new Set<string>();
 
-    // Prefer deterministic campaign documents (campaign_*) before legacy docs when deduplicating
+    // Prefer richer campaign docs first, using deterministic ID (campaign_*) only as tie-breaker
     const orderedPool = [...pool].sort((a, b) => {
+      const contentsDiff = countCampaignContents(b) - countCampaignContents(a);
+      if (contentsDiff !== 0) return contentsDiff;
+      const sprintsDiff = countCampaignSprints(b) - countCampaignSprints(a);
+      if (sprintsDiff !== 0) return sprintsDiff;
       const aDet = a.id?.startsWith('campaign_') ? 1 : 0;
       const bDet = b.id?.startsWith('campaign_') ? 1 : 0;
       return bDet - aDet;
     });
 
     orderedPool.forEach(camp => {
-      if (activeQuarter && camp.quarter !== activeQuarter) return;
+      if (activeQuarter && !matchesCampaignQuarter(camp, activeQuarter)) return;
 
       if (activeClientId !== 'all') {
-        if (selectedClient) {
-          const matchesClient =
-            camp.clientId === selectedClient.id ||
-            (selectedClient.name && camp.clientId?.toLowerCase() === selectedClient.name.toLowerCase()) ||
-            (selectedClient.fantasyName && camp.clientId?.toLowerCase() === selectedClient.fantasyName.toLowerCase());
-          if (!matchesClient) return;
-        } else if (activeClientId) {
-          if (camp.clientId !== activeClientId) return;
-        }
+        if (!matchesCampaignClient(camp, activeClientId, clients, selectedClient)) return;
       }
 
       const clientObj = clients.find(cl => cl.id === camp.clientId || cl.name?.toLowerCase() === camp.clientId?.toLowerCase() || cl.fantasyName?.toLowerCase() === camp.clientId?.toLowerCase());
@@ -321,24 +324,20 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
     const seenClientContentKeys = new Set<string>();
 
     const orderedPool = [...pool].sort((a, b) => {
+      const contentsDiff = countCampaignContents(b) - countCampaignContents(a);
+      if (contentsDiff !== 0) return contentsDiff;
+      const sprintsDiff = countCampaignSprints(b) - countCampaignSprints(a);
+      if (sprintsDiff !== 0) return sprintsDiff;
       const aDet = a.id?.startsWith('campaign_') ? 1 : 0;
       const bDet = b.id?.startsWith('campaign_') ? 1 : 0;
       return bDet - aDet;
     });
 
     orderedPool.forEach(camp => {
-      if (activeQuarter && camp.quarter !== activeQuarter) return;
+      if (activeQuarter && !matchesCampaignQuarter(camp, activeQuarter)) return;
 
       if (activeClientId !== 'all') {
-        if (selectedClient) {
-          const matchesClient =
-            camp.clientId === selectedClient.id ||
-            (selectedClient.name && camp.clientId?.toLowerCase() === selectedClient.name.toLowerCase()) ||
-            (selectedClient.fantasyName && camp.clientId?.toLowerCase() === selectedClient.fantasyName.toLowerCase());
-          if (!matchesClient) return;
-        } else if (activeClientId) {
-          if (camp.clientId !== activeClientId) return;
-        }
+        if (!matchesCampaignClient(camp, activeClientId, clients, selectedClient)) return;
       }
 
       const clientObj = clients.find(cl => cl.id === camp.clientId || cl.name?.toLowerCase() === camp.clientId?.toLowerCase() || cl.fantasyName?.toLowerCase() === camp.clientId?.toLowerCase());
@@ -380,26 +379,23 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
     const seenKeys = new Set<string>();
 
     const orderedPool = [...pool].sort((a, b) => {
+      const contentsDiff = countCampaignContents(b) - countCampaignContents(a);
+      if (contentsDiff !== 0) return contentsDiff;
+      const sprintsDiff = countCampaignSprints(b) - countCampaignSprints(a);
+      if (sprintsDiff !== 0) return sprintsDiff;
       const aDet = a.id?.startsWith('campaign_') ? 1 : 0;
       const bDet = b.id?.startsWith('campaign_') ? 1 : 0;
       return bDet - aDet;
     });
 
     orderedPool.forEach(camp => {
-      if (activeQuarter && camp.quarter !== activeQuarter) return;
+      if (activeQuarter && !matchesCampaignQuarter(camp, activeQuarter)) return;
 
       if (currentUser?.role === 'client') {
-        if (!currentUser.assignedClientIds?.includes(camp.clientId)) return;
+        const assigned = currentUser.assignedClientIds || [];
+        if (!assigned.some(id => matchesCampaignClient(camp, id, clients))) return;
       } else if (activeClientId !== 'all') {
-        if (selectedClient) {
-          const matchesClient =
-            camp.clientId === selectedClient.id ||
-            (selectedClient.name && camp.clientId?.toLowerCase() === selectedClient.name.toLowerCase()) ||
-            (selectedClient.fantasyName && camp.clientId?.toLowerCase() === selectedClient.fantasyName.toLowerCase());
-          if (!matchesClient) return;
-        } else if (activeClientId) {
-          if (camp.clientId !== activeClientId) return;
-        }
+        if (!matchesCampaignClient(camp, activeClientId, clients, selectedClient)) return;
       }
 
       const clientObj = clients.find(
@@ -433,18 +429,11 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
 
   const planningCampaigns = useMemo(() => {
     return pool.filter(camp => {
-      if (activeQuarter && camp.quarter !== activeQuarter) return false;
+      if (activeQuarter && !matchesCampaignQuarter(camp, activeQuarter)) return false;
       if (!activeClientId || activeClientId === 'all') return true;
-      if (selectedClient) {
-        return (
-          camp.clientId === selectedClient.id ||
-          (selectedClient.name && camp.clientId?.toLowerCase() === selectedClient.name.toLowerCase()) ||
-          (selectedClient.fantasyName && camp.clientId?.toLowerCase() === selectedClient.fantasyName.toLowerCase())
-        );
-      }
-      return camp.clientId === activeClientId;
+      return matchesCampaignClient(camp, activeClientId, clients, selectedClient);
     });
-  }, [pool, activeQuarter, activeClientId, selectedClient]);
+  }, [pool, activeQuarter, activeClientId, clients, selectedClient]);
 
   const applyContentUpdates = async (contentId: string, campaignId: string, updates: Partial<CalendarContent>) => {
     if (onUpdateContentFields) {
@@ -527,14 +516,13 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
 
       if (ok) {
         try {
-          await addDoc(collection(db, 'notifications'), {
+          await createAndNotify({
             title: `Nuevo comentario en ${content.title || 'Contenido'}`,
             body: `${author}: "${trimmed}"`,
             type: 'comment',
             clientId: clientId || activeClientId || '',
             target: content.id,
-            read: false,
-            createdAt: new Date().toISOString()
+            authorId: currentUser?.id,
           });
         } catch (err) {
           console.warn('Could not create notification:', err);

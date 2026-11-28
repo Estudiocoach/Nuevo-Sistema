@@ -252,3 +252,51 @@ export const getStatsUpdatedNotification = (propertyName: string): { title: stri
     roles: ['client', 'admin', 'director']
   };
 };
+
+export const parseSafeDate = (val?: any): Date | null => {
+  if (!val) return null;
+  if (val instanceof Date) return isNaN(val.getTime()) ? null : val;
+  if (typeof val === 'number') {
+    const d = new Date(val);
+    return isNaN(d.getTime()) ? null : d;
+  }
+  if (typeof val === 'string') {
+    const trimmed = val.trim();
+    if (!trimmed) return null;
+
+    const ddmmyyyyRegex = /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})(?:[,\s]+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/;
+    const match = trimmed.match(ddmmyyyyRegex);
+    if (match) {
+      const day = parseInt(match[1], 10);
+      const month = parseInt(match[2], 10) - 1;
+      let year = parseInt(match[3], 10);
+      if (year < 100) year += 2000;
+      const hours = match[4] ? parseInt(match[4], 10) : 0;
+      const minutes = match[5] ? parseInt(match[5], 10) : 0;
+      const seconds = match[6] ? parseInt(match[6], 10) : 0;
+      const d = new Date(year, month, day, hours, minutes, seconds);
+      if (!isNaN(d.getTime())) return d;
+    }
+
+    const d = new Date(trimmed);
+    if (!isNaN(d.getTime())) return d;
+  }
+  return null;
+};
+
+export const parseTimestamp = (val?: any): number => {
+  const d = parseSafeDate(val);
+  return d ? d.getTime() : 0;
+};
+
+export const isSystemAlertComment = (item: { text?: string; author?: string }): boolean => {
+  const text = (item.text || '').trim();
+  const author = (item.author || '').trim().toLowerCase();
+
+  if (author === 'sistema' || author === 'system') return true;
+  if (text.startsWith('📍') || text.includes('Tarjeta movida')) return true;
+  if (text.startsWith('📅') || text.includes('Tarjeta creada')) return true;
+  if (text.includes('movida de la Semana') || text.includes('movida a la Semana')) return true;
+  if (text.includes('creada el ') && text.includes('a las ')) return true;
+  return false;
+};

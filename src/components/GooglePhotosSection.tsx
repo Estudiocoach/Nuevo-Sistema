@@ -1,16 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Trash2, ExternalLink, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { doc, setDoc, deleteDoc, collection, query, where } from 'firebase/firestore';
+import { doc, setDoc, deleteDoc, collection, query, where, onSnapshot } from 'firebase/firestore';
 import { db } from '../services/firebase';
-import { getDocsSmart, invalidateFsCache, FS_TTL_OPERATIONAL } from '../services/firestoreCache';
+import { invalidateFsCache } from '../services/firestoreCache';
 import { GooglePhotosAlbum } from '../types';
 
 interface GooglePhotosSectionProps {
   clientId: string;
+  candidateClientIds?: string[];
 }
 
-export const GooglePhotosSection: React.FC<GooglePhotosSectionProps> = ({ clientId }) => {
+export const GooglePhotosSection: React.FC<GooglePhotosSectionProps> = ({ clientId, candidateClientIds }) => {
   const [albums, setAlbums] = useState<GooglePhotosAlbum[]>([]);
   const [isAdding, setIsAdding] = useState(false);
   const [newName, setNewName] = useState('');
@@ -18,19 +19,31 @@ export const GooglePhotosSection: React.FC<GooglePhotosSectionProps> = ({ client
   const [autodetectedCover, setAutodetectedCover] = useState('');
   const [isLoadingInfo, setIsLoadingInfo] = useState(false);
 
+  const idsKey = (candidateClientIds && candidateClientIds.length > 0 ? candidateClientIds : [clientId]).slice(0, 10).join('|');
+
   useEffect(() => {
-    let isMounted = true;
-    const q = query(collection(db, 'brand_google_photos'), where('clientId', '==', clientId));
-    getDocsSmart<GooglePhotosAlbum>(q, `brand_google_photos_${clientId}`, { ttlMs: FS_TTL_OPERATIONAL })
-      .then((docs) => {
-        if (!isMounted) return;
+    setAlbums([]);
+    if (!clientId || clientId === 'all') return;
+    const ids = idsKey.split('|').filter(Boolean);
+    if (ids.length === 0) return;
+
+    const q = ids.length === 1
+      ? query(collection(db, 'brand_google_photos'), where('clientId', '==', ids[0]))
+      : query(collection(db, 'brand_google_photos'), where('clientId', 'in', ids));
+
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const docs = snap.docs.map(d => ({ id: d.id, ...d.data() }) as GooglePhotosAlbum);
         setAlbums(docs);
-      })
-      .catch((error) => {
+      },
+      (error) => {
         console.warn("Firestore error fetching brand_google_photos:", error);
-      });
-    return () => { isMounted = false; };
-  }, [clientId]);
+      }
+    );
+
+    return () => unsub();
+  }, [clientId, idsKey]);
 
   // Autodetect metadata when URL changes
   useEffect(() => {

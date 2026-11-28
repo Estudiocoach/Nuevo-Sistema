@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { motion } from 'motion/react';
 import { Target, TrendingUp, Users, CheckCircle2, Calendar, Share2, MousePointer2, UserPlus, FileText, ChevronRight, LayoutGrid, Clock, Activity } from 'lucide-react';
 import { Campaign, CalendarContent, Task, Contact, Follower, Interaction, Quarter, OrganicFollow, Property } from '../types';
+import { matchesCampaignQuarter } from '../lib/campaignUtils';
 
 interface ObjectivesModuleProps {
   allCampaigns: Campaign[];
@@ -114,7 +115,7 @@ const ObjectivesModule: React.FC<ObjectivesModuleProps> = ({
 
   // --- Metrics Calculation ---
   const stats = useMemo(() => {
-    const currentQuarterCampaigns = (allCampaigns || []).filter(c => c.quarter === activeQuarter);
+    const currentQuarterCampaigns = (allCampaigns || []).filter(c => matchesCampaignQuarter(c, activeQuarter));
     const allContents: CalendarContent[] = currentQuarterCampaigns.flatMap(c => 
       (c?.sprints || []).flatMap(s => (s?.weeks || []).flatMap(w => w?.contents || []))
     );

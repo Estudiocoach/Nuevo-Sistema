@@ -1,10 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   Plus, 
-  Search, 
   Filter, 
   ChevronLeft, 
-  ChevronRight,
   Download, 
   Trash2, 
   ExternalLink, 
@@ -13,25 +11,26 @@ import {
   Palette, 
   FileText, 
   Link as LinkIcon, 
-  Upload, 
   Copy,
-  Layout,
-  MessageSquare,
-  Smile,
   Component,
-  Zap
+  Zap,
+  Users,
+  Building2
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { doc, setDoc, deleteDoc, collection, query, where } from 'firebase/firestore';
+import { doc, setDoc, deleteDoc, collection, query, where, onSnapshot } from 'firebase/firestore';
+import { toast } from 'sonner';
 import { db } from '../services/firebase';
-import { getDocsSmart, invalidateFsCache, FS_TTL_OPERATIONAL } from '../services/firestoreCache';
-import { BrandCategory, BrandAsset, BrandAssetType, Client } from '../types';
+import { invalidateFsCache } from '../services/firestoreCache';
+import { BrandCategory, BrandAsset, BrandAssetType, Client, User } from '../types';
 import { GooglePhotosSection } from './GooglePhotosSection';
 
 interface BrandModuleProps {
   activeClientId: string;
   clients: Client[];
   activeQuarter: string;
+  users?: User[];
+  onSelectClient?: (clientId: string) => void;
 }
 
 const CATEGORY_DEFAULTS = [
@@ -40,7 +39,12 @@ const CATEGORY_DEFAULTS = [
   { id: 'elementos_graficos', name: 'Elementos Gráficos', icon: Component, cover: 'https://images.unsplash.com/photo-1614850523296-d8c1af93d400?q=80&w=800&auto=format&fit=crop' },
 ];
 
-export const BrandModule: React.FC<BrandModuleProps> = ({ activeClientId, clients, activeQuarter }) => {
+export const BrandModule: React.FC<BrandModuleProps> = ({
+  activeClientId,
+  clients,
+  users = [],
+  onSelectClient
+}) => {
   const [categories, setCategories] = useState<BrandCategory[]>([]);
   const [assets, setAssets] = useState<BrandAsset[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<BrandCategory | null>(null);
@@ -48,111 +52,299 @@ export const BrandModule: React.FC<BrandModuleProps> = ({ activeClientId, client
   const [isAddingAsset, setIsAddingAsset] = useState(false);
   const [selectedAsset, setSelectedAsset] = useState<BrandAsset | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const seededClientsRef = useRef<Set<string>>(new Set());
 
-  // Load Categories once per activeClientId
+  const matchedClient = useMemo(() => {
+    if (!activeClientId || activeClientId === 'all') return null;
+    const lower = activeClientId.toLowerCase();
+    return (
+      clients.find(
+        c =>
+          c.id === activeClientId ||
+          (c.name && c.name.toLowerCase() === lower) ||
+          (c.fantasyName && c.fantasyName.toLowerCase() === lower)
+      ) || null
+    );
+  }, [activeClientId, clients]);
+
+  const resolvedClientId = activeClientId === 'all' ? 'all' : (matchedClient?.id || activeClientId);
+
+  const candidateClientIds = useMemo(() => {
+    if (!resolvedClientId || resolvedClientId === 'all') return [];
+    const list = [
+      resolvedClientId,
+      matchedClient?.id,
+      matchedClient?.name,
+      matchedClient?.fantasyName
+    ].filter((v): v is string => Boolean(v && v.trim()));
+    return Array.from(new Set(list)).slice(0, 10);
+  }, [resolvedClientId, matchedClient]);
+
+  const assignedTeamMembers = useMemo(() => {
+    if (!matchedClient) return [];
+    const assignedSet = new Set(matchedClient.assignedUsers || []);
+    return users.filter(u => {
+      if (u.role === 'client') return false;
+      if (assignedSet.has(u.id)) return true;
+      if (u.assignedClientIds?.includes(matchedClient.id)) return true;
+      if (matchedClient.name && u.assignedClientIds?.includes(matchedClient.name)) return true;
+      return false;
+    });
+  }, [users, matchedClient]);
+
+  // Reset UI navigation & stale state immediately whenever the selected company changes
   useEffect(() => {
-    if (!activeClientId || activeClientId === 'all') return;
-    let isMounted = true;
+    setSelectedCategory(null);
+    setSelectedAsset(null);
+    setIsAddingAsset(false);
+    setIsAddingCategory(false);
+    setAssets([]);
+    setCategories([]);
+    setIsLoading(resolvedClientId !== 'all');
+  }, [resolvedClientId]);
 
-    const loadCategories = async () => {
-      try {
-        const q = query(
-          collection(db, 'brand_categories'),
-          where('clientId', '==', activeClientId)
-        );
-        const fetched = await getDocsSmart<BrandCategory>(q, `brand_categories_${activeClientId}`, { ttlMs: FS_TTL_OPERATIONAL });
-        if (!isMounted) return;
+  // Real-time Categories listener per selected company (shared live across all assigned team members)
+  useEffect(() => {
+    if (!resolvedClientId || resolvedClientId === 'all' || candidateClientIds.length === 0) {
+      setIsLoading(false);
+      return;
+    }
 
-        const targetNames = ['Accesos directos', 'Logos, Colores y Fuentes', 'Elementos Gráficos'];
-        const filtered = fetched.filter(cat => targetNames.includes(cat.name));
+    const q = candidateClientIds.length === 1
+      ? query(collection(db, 'brand_categories'), where('clientId', '==', candidateClientIds[0]))
+      : query(collection(db, 'brand_categories'), where('clientId', 'in', candidateClientIds));
 
-        if (filtered.length < 3) {
-          const seeded: BrandCategory[] = [];
-          const seedOps = CATEGORY_DEFAULTS.map((cat, idx) => {
-            const id = `${activeClientId}_${cat.id}`;
-            const catObj: BrandCategory = {
-              id,
-              clientId: activeClientId,
-              name: cat.name,
-              coverImage: cat.cover,
-              order: idx,
-              description: `Repositorio de ${cat.name}`
-            };
-            seeded.push(catObj);
-            return setDoc(doc(db, 'brand_categories', id), catObj, { merge: true });
-          });
-          await Promise.all(seedOps);
-          invalidateFsCache(`brand_categories_${activeClientId}`);
-          if (isMounted) {
-            setCategories(seeded.sort((a, b) => a.order - b.order));
-            setIsLoading(false);
-          }
-        } else {
-          setCategories(filtered.sort((a, b) => a.order - b.order));
-          setIsLoading(false);
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const fetched = snap.docs.map(d => ({ id: d.id, ...d.data() }) as BrandCategory);
+        const defaultOrderByName = new Map(CATEGORY_DEFAULTS.map((d, idx) => [d.name.toLowerCase(), idx]));
+
+        // Check if any of the 3 core categories are missing and seed ONLY missing ones
+        const missingDefaults = CATEGORY_DEFAULTS.filter((def) => {
+          const expectedId = `${resolvedClientId}_${def.id}`;
+          return !fetched.some(
+            cat =>
+              cat.id === expectedId ||
+              (cat.name || '').trim().toLowerCase() === def.name.toLowerCase()
+          );
+        });
+
+        if (missingDefaults.length > 0 && !seededClientsRef.current.has(resolvedClientId)) {
+          seededClientsRef.current.add(resolvedClientId);
+          Promise.all(
+            missingDefaults.map((def) => {
+              const id = `${resolvedClientId}_${def.id}`;
+              const idx = CATEGORY_DEFAULTS.findIndex(d => d.id === def.id);
+              const catObj: BrandCategory = {
+                id,
+                clientId: resolvedClientId,
+                name: def.name,
+                coverImage: def.cover,
+                order: idx,
+                description: `Repositorio de ${def.name}`
+              };
+              return setDoc(doc(db, 'brand_categories', id), catObj, { merge: true });
+            })
+          )
+            .then(() => invalidateFsCache(`brand_categories_${resolvedClientId}`))
+            .catch((err) => {
+              console.warn("Firestore error seeding brand categories:", err);
+            });
         }
-      } catch (error) {
+
+        // Deduplicate by category name for the 3 defaults (prefer canonical `${resolvedClientId}_*` if duplicated), keep custom categories too
+        const deduped = new Map<string, BrandCategory>();
+        fetched.forEach((cat) => {
+          const nameKey = (cat.name || '').trim().toLowerCase();
+          if (defaultOrderByName.has(nameKey)) {
+            const existing = deduped.get(nameKey);
+            if (!existing || cat.clientId === resolvedClientId) {
+              deduped.set(nameKey, cat);
+            }
+          } else {
+            deduped.set(cat.id, cat);
+          }
+        });
+
+        // Include optimistic placeholders for missing defaults while seed write completes
+        missingDefaults.forEach((def) => {
+          const nameKey = def.name.toLowerCase();
+          if (!deduped.has(nameKey)) {
+            const idx = CATEGORY_DEFAULTS.findIndex(d => d.id === def.id);
+            deduped.set(nameKey, {
+              id: `${resolvedClientId}_${def.id}`,
+              clientId: resolvedClientId,
+              name: def.name,
+              coverImage: def.cover,
+              order: idx,
+              description: `Repositorio de ${def.name}`
+            });
+          }
+        });
+
+        const sorted = Array.from(deduped.values()).sort((a, b) => {
+          const aDef = defaultOrderByName.get((a.name || '').trim().toLowerCase());
+          const bDef = defaultOrderByName.get((b.name || '').trim().toLowerCase());
+          if (aDef !== undefined && bDef !== undefined) return aDef - bDef;
+          if (aDef !== undefined) return -1;
+          if (bDef !== undefined) return 1;
+          return (a.order ?? 99) - (b.order ?? 99);
+        });
+
+        setCategories(sorted);
+        setIsLoading(false);
+      },
+      (error) => {
         console.warn("Firestore error loading brand categories:", error);
-        if (isMounted) setIsLoading(false);
+        toast.error('No se pudieron cargar las categorías de ADN de Marca');
+        setIsLoading(false);
       }
-    };
+    );
 
-    loadCategories();
-    return () => { isMounted = false; };
-  }, [activeClientId]);
+    return () => unsub();
+  }, [resolvedClientId, candidateClientIds.join('|')]);
 
-  // Load Assets once per selectedCategory (sort in JS to avoid composite index requirement)
+  // Real-time Assets listener for the open category (live sync across all team members)
   useEffect(() => {
     if (!selectedCategory) {
       setAssets([]);
       return;
     }
-    let isMounted = true;
 
     const q = query(
       collection(db, 'brand_assets'),
       where('categoryId', '==', selectedCategory.id)
     );
 
-    getDocsSmart<BrandAsset>(q, `brand_assets_${selectedCategory.id}`, { ttlMs: FS_TTL_OPERATIONAL })
-      .then((docs) => {
-        if (!isMounted) return;
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const docs = snap.docs
+          .map(d => ({ id: d.id, ...d.data() }) as BrandAsset)
+          .filter(a => !a.clientId || candidateClientIds.length === 0 || candidateClientIds.includes(a.clientId));
         const sorted = [...docs].sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
         setAssets(sorted);
-      })
-      .catch((error) => {
+      },
+      (error) => {
         console.warn("Firestore error loading brand assets:", error);
-      });
+        toast.error('No se pudieron cargar los recursos de marca');
+      }
+    );
 
-    return () => { isMounted = false; };
-  }, [selectedCategory?.id]);
+    return () => unsub();
+  }, [selectedCategory?.id, candidateClientIds.join('|')]);
 
   const handleDeleteCategory = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
     if (confirm('¿Estás seguro de eliminar esta categoría y todos sus recursos?')) {
       setCategories(prev => prev.filter(c => c.id !== id));
       await deleteDoc(doc(db, 'brand_categories', id));
-      invalidateFsCache(`brand_categories_${activeClientId}`);
+      invalidateFsCache(`brand_categories_${resolvedClientId}`);
     }
   };
 
-  if (activeClientId === 'all') {
+  if (resolvedClientId === 'all') {
     return (
-      <div className="flex flex-col items-center justify-center p-20 bg-slate-50/50 rounded-[40px] border-2 border-dashed border-slate-200">
-        <Zap size={60} className="text-blue-200 mb-6" />
-        <h3 className="text-2xl font-black text-[#0F172A] italic uppercase tracking-tighter">Selecciona una Cuenta</h3>
-        <p className="text-slate-500 font-medium text-center max-w-sm mt-3">
-          El ADN de marca se gestiona por cliente. Selecciona una cuenta específica para ver sus lineamientos.
-        </p>
+      <div className="flex flex-col items-center justify-center p-10 md:p-16 bg-slate-50/70 rounded-[40px] border-2 border-dashed border-slate-200 space-y-6">
+        <div className="p-4 bg-blue-50 rounded-3xl text-blue-600">
+          <Zap size={40} />
+        </div>
+        <div className="text-center space-y-2">
+          <h3 className="text-2xl font-black text-[#0F172A] italic uppercase tracking-tighter">Selecciona una Empresa</h3>
+          <p className="text-slate-500 font-medium max-w-md text-sm">
+            El ADN de marca corresponde a cada empresa para que todo su equipo asignado trabaje bajo la misma línea de comunicación.
+          </p>
+        </div>
+
+        {clients.length > 0 && onSelectClient && (
+          <div className="flex flex-wrap items-center justify-center gap-3 max-w-2xl pt-2">
+            {clients.map(c => (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => onSelectClient(c.id)}
+                className="flex items-center gap-3 px-4 py-2.5 bg-white hover:bg-blue-50 border border-slate-200 hover:border-blue-300 rounded-2xl shadow-xs transition-all cursor-pointer"
+              >
+                <div className="w-7 h-7 rounded-xl bg-slate-100 overflow-hidden flex items-center justify-center shrink-0">
+                  {c.logo ? (
+                    <img src={c.logo} alt={c.name} className="w-full h-full object-cover" />
+                  ) : (
+                    <Building2 size={14} className="text-slate-400" />
+                  )}
+                </div>
+                <span className="text-xs font-black uppercase tracking-tight text-[#0F172A]">
+                  {c.fantasyName || c.name}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     );
   }
 
+  const activeCompanyName = matchedClient?.fantasyName || matchedClient?.name || 'Empresa seleccionada';
+
   return (
-    <div className="space-y-10">
+    <div className="space-y-8">
+      {/* Active Company & Assigned Team Visibility Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white px-5 py-3.5 rounded-[24px] border border-slate-200/80 shadow-xs">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
+            {matchedClient?.logo ? (
+              <img src={matchedClient.logo} alt={activeCompanyName} className="w-full h-full object-cover" />
+            ) : (
+              <Building2 size={16} className="text-slate-400" />
+            )}
+          </div>
+          <div className="min-w-0">
+            <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest block">
+              ADN Compartido de la Empresa
+            </span>
+            <h4 className="text-sm font-black text-[#0F172A] uppercase italic tracking-tight truncate">
+              {activeCompanyName}
+            </h4>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-slate-500">
+            <Users size={13} className="text-blue-600" />
+            Equipo asignado ({assignedTeamMembers.length}):
+          </span>
+          {assignedTeamMembers.length > 0 ? (
+            <div className="flex items-center -space-x-1.5">
+              {assignedTeamMembers.slice(0, 6).map(member => (
+                <div
+                  key={member.id}
+                  title={`${member.name} (${member.role})`}
+                  className="w-7 h-7 rounded-full border-2 border-white bg-blue-50 text-blue-700 flex items-center justify-center text-[10px] font-black overflow-hidden shadow-xs"
+                >
+                  {member.avatar ? (
+                    <img src={member.avatar} alt={member.name} className="w-full h-full object-cover" />
+                  ) : (
+                    (member.name || 'U')[0].toUpperCase()
+                  )}
+                </div>
+              ))}
+              {assignedTeamMembers.length > 6 && (
+                <span className="w-7 h-7 rounded-full border-2 border-white bg-slate-100 text-slate-600 flex items-center justify-center text-[9px] font-black">
+                  +{assignedTeamMembers.length - 6}
+                </span>
+              )}
+            </div>
+          ) : (
+            <span className="text-[10px] font-bold text-slate-400 italic">
+              Visible para dirección y miembros asignados
+            </span>
+          )}
+        </div>
+      </div>
+
       <AnimatePresence mode="wait">
         {!selectedCategory ? (
-          <div className="space-y-12">
+          <div className="space-y-10">
             <motion.div 
               key="grid"
               initial={{ opacity: 0, y: 20 }}
@@ -160,40 +352,46 @@ export const BrandModule: React.FC<BrandModuleProps> = ({ activeClientId, client
               exit={{ opacity: 0, y: -20 }}
               className="grid grid-cols-1 md:grid-cols-3 gap-6"
             >
-              {categories.map((cat) => (
-                <motion.div
-                  key={cat.id}
-                  layoutId={`cat-${cat.id}`}
-                  onClick={() => setSelectedCategory(cat)}
-                  className="group relative h-64 bg-white rounded-[40px] border border-slate-200 shadow-sm hover:shadow-2xl transition-all overflow-hidden cursor-pointer"
-                >
-                  {cat.coverImage?.trim() ? (
-                    <img 
-                      src={cat.coverImage} 
-                      alt={cat.name}
-                      className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
-                    />
-                  ) : (
-                    <div className="w-full h-full bg-gradient-to-br from-slate-800 to-slate-950" />
-                  )}
-                  <div className="absolute inset-0 bg-gradient-to-t from-slate-900/80 via-slate-900/20 to-transparent" />
-                  
-                  <div className="absolute bottom-6 left-8 right-8">
-                    <h3 className="text-xl font-black text-white italic uppercase tracking-tighter leading-none mb-2">
-                      {cat.name}
-                    </h3>
-                    <div className="flex items-center gap-2">
-                      <div className="h-1 w-8 bg-blue-500 rounded-full" />
-                      <p className="text-[10px] font-bold text-white/70 uppercase tracking-widest italic">Ver Repositorio</p>
+              {isLoading && categories.length === 0 ? (
+                [0, 1, 2].map((skeletonIdx) => (
+                  <div key={skeletonIdx} className="h-32 bg-slate-100 animate-pulse rounded-[28px] border border-slate-200" />
+                ))
+              ) : (
+                categories.map((cat) => (
+                  <motion.div
+                    key={cat.id}
+                    layoutId={`cat-${cat.id}`}
+                    onClick={() => setSelectedCategory(cat)}
+                    className="group relative h-32 bg-white rounded-[28px] border border-slate-200 shadow-sm hover:shadow-xl transition-all overflow-hidden cursor-pointer"
+                  >
+                    {cat.coverImage?.trim() ? (
+                      <img 
+                        src={cat.coverImage} 
+                        alt={cat.name}
+                        className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
+                      />
+                    ) : (
+                      <div className="w-full h-full bg-gradient-to-br from-slate-800 to-slate-950" />
+                    )}
+                    <div className="absolute inset-0 bg-gradient-to-t from-slate-900/85 via-slate-900/35 to-transparent" />
+                    
+                    <div className="absolute bottom-3.5 left-5 right-5">
+                      <h3 className="text-lg font-black text-white italic uppercase tracking-tighter leading-tight mb-1 truncate">
+                        {cat.name}
+                      </h3>
+                      <div className="flex items-center gap-2">
+                        <div className="h-1 w-7 bg-blue-500 rounded-full" />
+                        <p className="text-[10px] font-bold text-white/80 uppercase tracking-widest italic">Ver Repositorio</p>
+                      </div>
                     </div>
-                  </div>
-                </motion.div>
-              ))}
+                  </motion.div>
+                ))
+              )}
             </motion.div>
 
             {/* Google Photos section directly beneath categories */}
             <div className="pt-8 border-t border-slate-200/60">
-              <GooglePhotosSection clientId={activeClientId} />
+              <GooglePhotosSection clientId={resolvedClientId} candidateClientIds={candidateClientIds} />
             </div>
           </div>
         ) : (
@@ -217,7 +415,7 @@ export const BrandModule: React.FC<BrandModuleProps> = ({ activeClientId, client
                     {selectedCategory.name}
                   </h2>
                   <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-2 italic">
-                    Lineamiento • {clients.find(c => c.id === activeClientId)?.name}
+                    Lineamiento • {activeCompanyName}
                   </p>
                 </div>
               </div>
@@ -233,14 +431,14 @@ export const BrandModule: React.FC<BrandModuleProps> = ({ activeClientId, client
               </div>
             </div>
 
-            <div className="p-12 min-h-[500px]">
+            <div className="p-8 md:p-12 min-h-[420px]">
               {assets.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-20 opacity-30">
                   <Filter size={60} className="mb-6" />
                   <p className="font-black uppercase italic tracking-tighter text-xl">Sin recursos aún</p>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
                   {assets.map((asset) => (
                     <AssetCard
                       key={asset.id}
@@ -256,22 +454,22 @@ export const BrandModule: React.FC<BrandModuleProps> = ({ activeClientId, client
         )}
       </AnimatePresence>
 
-      {/* Modals for Category and Asset creation would go here */}
+      {/* Modals for Category and Asset creation */}
       <AnimatePresence>
         {isAddingCategory && (
           <CategoryModal 
             onClose={() => setIsAddingCategory(false)} 
             onCreated={(newCat) => setCategories(prev => [...prev, newCat])}
-            clientId={activeClientId}
+            clientId={resolvedClientId}
             order={categories.length}
           />
         )}
         {isAddingAsset && selectedCategory && (
           <AssetModal 
             onClose={() => setIsAddingAsset(false)} 
-            onCreated={(newAsset) => setAssets(prev => [newAsset, ...prev])}
+            onCreated={(newAsset) => setAssets(prev => (prev.some(a => a.id === newAsset.id) ? prev : [newAsset, ...prev]))}
             categoryId={selectedCategory.id}
-            clientId={activeClientId}
+            clientId={resolvedClientId}
           />
         )}
         {selectedAsset && (
@@ -289,19 +487,21 @@ const AssetCard: React.FC<{ asset: BrandAsset, onClick: () => void, onDeleted?: 
   const handleDelete = async (e: React.MouseEvent) => {
     e.stopPropagation();
     if (confirm('¿Eliminar este recurso?')) {
-      onDeleted?.(asset.id);
-      await deleteDoc(doc(db, 'brand_assets', asset.id));
-      invalidateFsCache(`brand_assets_${asset.categoryId}`);
+      try {
+        onDeleted?.(asset.id);
+        await deleteDoc(doc(db, 'brand_assets', asset.id));
+        invalidateFsCache(`brand_assets_${asset.categoryId}`);
+        toast.success('Recurso eliminado');
+      } catch (err) {
+        console.error(err);
+        toast.error('Error al eliminar recurso');
+      }
     }
-  };
-
-  const copyToClipboard = (text: string) => {
-    navigator.clipboard.writeText(text);
   };
 
   return (
     <motion.div 
-      initial={{ opacity: 0, scale: 0.9 }}
+      initial={{ opacity: 0, scale: 0.95 }}
       animate={{ opacity: 1, scale: 1 }}
       onClick={onClick}
       className="group bg-white border border-slate-200 rounded-3xl p-4 flex items-center gap-4 hover:shadow-md transition-all cursor-pointer"
@@ -332,7 +532,7 @@ const AssetCard: React.FC<{ asset: BrandAsset, onClick: () => void, onDeleted?: 
 
       <button 
         onClick={handleDelete}
-        className="p-2 text-slate-300 hover:text-red-500 transition-colors opacity-0 group-hover:opacity-100"
+        className="p-2 text-slate-300 hover:text-red-500 transition-colors opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
       >
         <Trash2 size={16} />
       </button>
@@ -343,7 +543,7 @@ const AssetCard: React.FC<{ asset: BrandAsset, onClick: () => void, onDeleted?: 
 const AssetDetailModal: React.FC<{ asset: BrandAsset, onClose: () => void }> = ({ asset, onClose }) => {
   const copyToClipboard = (text: string) => {
     navigator.clipboard.writeText(text);
-    // You could add a toast here if available
+    toast.success('Copiado al portapapeles');
   };
 
   return (

@@ -26,17 +26,6 @@ export const appDocumentation = {
       ]
     },
     {
-      "id": "tasks",
-      "title": "To Do List Operativo",
-      "icon": "ClipboardCheck",
-      "description": "Gestión de micro-objetivos diarios. Transforma la estrategia en tareas accionables para el equipo creativo.",
-      "features": [
-        "Gestión de Micro-objetivos: Desglose de producciones complejas en pasos simples y fáciles de ejecutar.",
-        "Asignación de Responsabilidades: Claridad total sobre quién es responsable de cada etapa del proceso.",
-        "Priorización de Tareas Críticas: Sistema de alertas para resolver cuellos de botella en la producción."
-      ]
-    },
-    {
       "id": "editor",
       "title": "Laboratorio de Edición",
       "icon": "MousePointerClick",

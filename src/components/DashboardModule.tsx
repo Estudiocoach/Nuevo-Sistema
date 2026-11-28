@@ -39,8 +39,10 @@ import {
 } from 'lucide-react';
 import { Client, Campaign, Task, User, CalendarContent } from '../types';
 import { requestNotificationPermission, db } from '../services/firebase';
+import { subscribeDeviceToPush } from '../lib/pushNotifications';
 import { doc, updateDoc } from 'firebase/firestore';
 import { toast } from 'sonner';
+import { matchesCampaignClient, matchesCampaignQuarter } from '../lib/campaignUtils';
 
 interface DashboardModuleProps {
   client: Client | undefined;
@@ -111,8 +113,10 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
 
   const handleRequestPush = async () => {
     if (!currentUser) return;
-    await requestNotificationPermission(currentUser.id);
-    setNotificationPermission(Notification.permission);
+    await subscribeDeviceToPush(currentUser);
+    if ('Notification' in window) {
+      setNotificationPermission(Notification.permission);
+    }
   };
 
   // --- Dynamic Dashboard Logic ---
@@ -251,8 +255,8 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
     try {
       const pool = (allCampaigns && allCampaigns.length > 0) ? allCampaigns : campaigns;
       const targetCampaign = pool.find(camp => 
-        camp.clientId === targetClientId && (camp.quarter === activeQuarter)
-      ) || pool.find(camp => camp.clientId === targetClientId);
+        matchesCampaignClient(camp, targetClientId, clients) && matchesCampaignQuarter(camp, activeQuarter)
+      ) || pool.find(camp => matchesCampaignClient(camp, targetClientId, clients));
 
       if (!targetCampaign) {
         toast.error('No se encontró campaña para este cliente');
@@ -312,9 +316,9 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
   // Helper to find campaign for any client across allCampaigns/campaigns
   const getCampaignForClient = useCallback((targetClientId: string) => {
     const pool = (allCampaigns && allCampaigns.length > 0) ? allCampaigns : campaigns;
-    return pool.find(camp => camp.clientId === targetClientId && camp.quarter === activeQuarter) 
-      || pool.find(camp => camp.clientId === targetClientId);
-  }, [allCampaigns, campaigns, activeQuarter]);
+    return pool.find(camp => matchesCampaignClient(camp, targetClientId, clients) && matchesCampaignQuarter(camp, activeQuarter))
+      || pool.find(camp => matchesCampaignClient(camp, targetClientId, clients));
+  }, [allCampaigns, campaigns, activeQuarter, clients]);
 
   // Find which client we are active on for priorities
   const activeSectionClient = useMemo(() => {
@@ -539,15 +543,15 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
   const filteredContents = useMemo(() => {
     return (campaigns || [])
       .filter(camp => {
-        if (viewMode === 'quarter') return !activeQuarter || camp.quarter === activeQuarter;
+        if (viewMode === 'quarter') return !activeQuarter || matchesCampaignQuarter(camp, activeQuarter);
         return true; // Si es mensual, no filtramos por trimestre acá, filtramos por contenido
       })
       // FILTRO POR MARCA: Si el effectiveMember es un CLIENTE, forzar su marca.
       .filter(camp => {
         if (effectiveMember?.role === 'client') {
-          return effectiveMember.assignedClientIds?.includes(camp.clientId);
+          return (effectiveMember.assignedClientIds || []).some(id => matchesCampaignClient(camp, id, clients));
         }
-        if (client) return camp.clientId === client.id;
+        if (client) return matchesCampaignClient(camp, client.id, clients, client);
         return true;
       })
       .flatMap(camp => (camp?.sprints || []).flatMap(s => (s?.weeks || []).flatMap(w => w?.contents || [])))
@@ -591,16 +595,16 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
   const brandContents = useMemo(() => {
      return (campaigns || [])
       .filter(camp => {
-        if (viewMode === 'quarter') return !activeQuarter || camp.quarter === activeQuarter;
+        if (viewMode === 'quarter') return !activeQuarter || matchesCampaignQuarter(camp, activeQuarter);
         return true;
       })
       .filter(camp => {
         // REGLA: Si el usuario logueado original es CLIENTE, forzar su marca siempre (protección de fuga)
         if (currentUser?.role === 'client') {
-          return currentUser.assignedClientIds?.includes(camp.clientId);
+          return (currentUser.assignedClientIds || []).some(id => matchesCampaignClient(camp, id, clients));
         }
         // Si hay una marca seleccionada en el prop, usarla
-        if (client) return camp.clientId === client.id;
+        if (client) return matchesCampaignClient(camp, client.id, clients, client);
         return true;
       })
       .flatMap(camp => (camp?.sprints || []).flatMap(s => (s?.weeks || []).flatMap(w => w?.contents || [])))

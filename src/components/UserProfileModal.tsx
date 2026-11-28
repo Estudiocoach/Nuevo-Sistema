@@ -5,7 +5,7 @@ import { User as UserType } from '../types';
 import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../services/firebase';
 import { invalidateFsCache } from '../services/firestoreCache';
-import { toast } from 'react-hot-toast';
+import { toast } from 'sonner';
 
 export const UserProfileModal = ({ isOpen, onClose, user, onUpdate, hasCalendar, handleConnectCalendar, isConnecting }: any) => {
   const [formData, setFormData] = useState(user);
@@ -54,11 +54,11 @@ export const UserProfileModal = ({ isOpen, onClose, user, onUpdate, hasCalendar,
         setIsSaving(true);
         // Show local preview immediately
         const localUrl = URL.createObjectURL(file);
-        setFormData(prev => ({ ...prev, avatar: localUrl }));
+        setFormData((prev: Record<string, any>) => ({ ...prev, avatar: localUrl }));
         
         const { uploadFile } = await import('../lib/storage');
         const url = await uploadFile(file, `users/${user.id}/${Date.now()}_${file.name}`, { maxWidth: 512, maxHeight: 512 });
-        setFormData(prev => ({ ...prev, avatar: url }));
+        setFormData((prev: Record<string, any>) => ({ ...prev, avatar: url }));
       } catch (error) {
         console.error("Error al subir imagen:", error);
         toast.error("Hubo un error al subir la imagen.");
@@ -136,7 +136,7 @@ export const UserProfileModal = ({ isOpen, onClose, user, onUpdate, hasCalendar,
               <input 
                 type="text"
                 value={formData.name}
-                onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
+                onChange={(e) => setFormData((prev: Record<string, any>) => ({ ...prev, name: e.target.value }))}
                 placeholder="Tu nombre completo"
                 className="w-full bg-slate-50 border-2 border-slate-100 rounded-[24px] px-6 py-4 font-bold text-sm outline-none focus:border-blue-200 transition-all shadow-inner uppercase italic"
               />

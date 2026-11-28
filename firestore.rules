@@ -10,6 +10,37 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isPrimaryAdmin() {
+      return isSignedIn() &&
+        request.auth.token.email is string &&
+        request.auth.token.email.lower() == 'administracion@estudiocoach.com' &&
+        request.auth.token.email_verified == true;
+    }
+
+    function hasUserDoc() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isAdminUser() {
+      return isPrimaryAdmin() ||
+        (hasUserDoc() && userDoc().role in ['admin', 'administrativo']);
+    }
+
+    function isFinanceStaff() {
+      return isPrimaryAdmin() ||
+        (hasUserDoc() && userDoc().role in ['admin', 'administrativo', 'director']);
+    }
+
+    function isInternalStaff() {
+      return isPrimaryAdmin() ||
+        (hasUserDoc() && userDoc().role != 'client');
+    }
+
     function isValidId(id) {
       return id is string && id.size() > 0 && id.size() <= 256;
     }
@@ -20,6 +51,17 @@ service cloud.firestore {
 
     function incoming() {
       return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidUserPayload(data) {
+      return data.keys().hasAll(['id', 'email', 'role']) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.email is string && data.email.size() > 0 && data.email.size() <= 200 &&
+        data.role is string && data.role.size() > 0 && data.role.size() <= 64;
     }
 
     function isValidPropertyLanding(data) {
@@ -38,6 +80,30 @@ service cloud.firestore {
         data.neighborhood is string && data.neighborhood.size() <= 200;
     }
 
+    function isValidPushSubscription(data) {
+      return data.keys().hasAll(['id', 'userId', 'endpoint', 'keys', 'enabled', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'userRole', 'assignedClientIds',
+          'endpoint', 'keys', 'deviceLabel', 'platform',
+          'enabled', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
+        data.endpoint is string && data.endpoint.size() > 10 && data.endpoint.size() <= 1500 &&
+        data.keys is map &&
+        data.keys.keys().hasAll(['p256dh', 'auth']) &&
+        data.keys.keys().hasOnly(['p256dh', 'auth']) &&
+        data.keys.p256dh is string && data.keys.p256dh.size() > 0 && data.keys.p256dh.size() <= 500 &&
+        data.keys.auth is string && data.keys.auth.size() > 0 && data.keys.auth.size() <= 200 &&
+        data.enabled is bool &&
+        data.updatedAt is string && data.updatedAt.size() <= 64 &&
+        (!('userRole' in data) || (data.userRole is string && data.userRole.size() <= 64)) &&
+        (!('deviceLabel' in data) || (data.deviceLabel is string && data.deviceLabel.size() <= 160)) &&
+        (!('platform' in data) || (data.platform is string && data.platform.size() <= 80)) &&
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64)) &&
+        (!('assignedClientIds' in data) || (data.assignedClientIds is list && data.assignedClientIds.size() <= 200));
+    }
+
     // Connection health check
     match /test/{docId} {
       allow read: if true;
@@ -47,62 +113,134 @@ service cloud.firestore {
     match /property_landings/{landingId} {
       allow get: if isValidStrictId(landingId);
       allow list: if true;
-      allow create, update: if isSignedIn() && isValidStrictId(landingId) && isValidPropertyLanding(incoming());
-      allow delete: if isSignedIn() && isValidStrictId(landingId);
+      allow create, update: if isInternalStaff() && isValidStrictId(landingId) && isValidPropertyLanding(incoming());
+      allow delete: if isAdminUser() && isValidStrictId(landingId);
     }
 
     match /neighborhood_pillars/{pillarId} {
       allow get: if isValidStrictId(pillarId);
       allow list: if true;
-      allow create, update: if isSignedIn() && isValidStrictId(pillarId) && isValidNeighborhoodPillar(incoming());
-      allow delete: if isSignedIn() && isValidStrictId(pillarId);
+      allow create, update: if isInternalStaff() && isValidStrictId(pillarId) && isValidNeighborhoodPillar(incoming());
+      allow delete: if isAdminUser() && isValidStrictId(pillarId);
     }
 
     // Public Agent Link-in-Bio Landings & Agency Landing Config
     match /landings/{landingId} {
       allow get, list: if true;
-      allow create, update, delete: if isSignedIn() && isValidId(landingId);
+      allow create, update: if isInternalStaff() && isValidId(landingId);
+      allow delete: if isAdminUser() && isValidId(landingId);
     }
 
     match /agency_landing_config/{docId} {
       allow get, list: if true;
-      allow create, update, delete: if isSignedIn() && isValidId(docId);
+      allow create, update, delete: if isAdminUser() && isValidId(docId);
     }
 
-    // Public Lead Submission Forms + Authenticated Management
+    // Public Lead Submission Forms + Staff Management
     match /leads/{leadId} {
       allow create: if isValidId(leadId);
-      allow read, update, delete: if isSignedIn();
+      allow read, update, delete: if isInternalStaff();
     }
 
     match /agency_contacts/{contactId} {
       allow create: if isValidId(contactId);
-      allow read, update, delete: if isSignedIn();
+      allow read, update, delete: if isAdminUser();
     }
 
-    // Authenticated Agency Workspace Collections
+    // Users: prevent role/permission self-escalation while keeping team directory & pre-created login migration working
     match /users/{userId} {
-      allow read, write: if isSignedIn();
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(userId) && isValidUserPayload(incoming()) && (
+        isAdminUser() ||
+        (
+          userId == request.auth.uid &&
+          request.auth.token.email is string &&
+          incoming().email.lower() == request.auth.token.email.lower() &&
+          !(incoming().role in ['admin', 'administrativo', 'director'])
+        )
+      );
+      allow update: if isSignedIn() && isValidId(userId) && (
+        isAdminUser() ||
+        (
+          userId == request.auth.uid &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'avatar'])
+        )
+      );
+      allow delete: if isSignedIn() && isValidId(userId) && (
+        isAdminUser() ||
+        (
+          existing().email is string &&
+          request.auth.token.email is string &&
+          existing().email.lower() == request.auth.token.email.lower()
+        )
+      );
     }
 
+    // Clients: admins manage full client docs; migrating user can add only their own UID to assignedUsers
     match /clients/{clientId} {
-      allow read, write: if isSignedIn();
+      allow get: if isSignedIn() && isValidId(clientId);
+      allow list: if isSignedIn();
+      allow create, delete: if isAdminUser() && isValidId(clientId);
+      allow update: if isSignedIn() && isValidId(clientId) && (
+        isAdminUser() ||
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['assignedUsers']) &&
+          incoming().assignedUsers is list &&
+          request.auth.uid in incoming().assignedUsers
+        )
+      );
     }
 
+    // Roles & Settings: readable by signed-in users, editable only by admins
     match /roles/{roleId} {
-      allow read, write: if isSignedIn();
+      allow get: if isSignedIn() && isValidId(roleId);
+      allow list: if isSignedIn();
+      allow create, update, delete: if isAdminUser() && isValidId(roleId);
     }
 
     match /settings/{settingId} {
-      allow read, write: if isSignedIn();
+      allow get: if isSignedIn() && isValidId(settingId);
+      allow list: if isSignedIn();
+      allow create, update, delete: if isAdminUser() && isValidId(settingId);
     }
 
+    // Restricted Finance & Admin Backups
+    match /services/{serviceId} {
+      allow read, write: if isFinanceStaff();
+    }
+
+    match /agreements/{agreementId} {
+      allow read, write: if isFinanceStaff();
+    }
+
+    match /payouts/{payoutId} {
+      allow read, write: if isFinanceStaff();
+    }
+
+    match /backups/{backupId} {
+      allow read, write: if isAdminUser();
+    }
+
+    // Internal Production Rates & Team Outputs
+    match /element_values/{valueId} {
+      allow read: if isInternalStaff();
+      allow write: if isFinanceStaff();
+    }
+
+    match /team_output/{outputId} {
+      allow read, create, update: if isInternalStaff();
+      allow delete: if isFinanceStaff();
+    }
+
+    // Authenticated Workspace Operational Collections
     match /properties/{propertyId} {
       allow read, write: if isSignedIn();
     }
 
     match /contacts/{contactId} {
-      allow read, write: if isSignedIn();
+      allow read: if isSignedIn();
+      allow write: if isInternalStaff();
     }
 
     match /campaigns/{campaignId} {
@@ -118,39 +256,40 @@ service cloud.firestore {
     }
 
     match /shootings/{shootingId} {
-      allow read, write: if isSignedIn();
-    }
-
-    match /services/{serviceId} {
-      allow read, write: if isSignedIn();
-    }
-
-    match /agreements/{agreementId} {
-      allow read, write: if isSignedIn();
-    }
-
-    match /payouts/{payoutId} {
-      allow read, write: if isSignedIn();
-    }
-
-    match /element_values/{valueId} {
-      allow read, write: if isSignedIn();
-    }
-
-    match /team_output/{outputId} {
-      allow read, write: if isSignedIn();
+      allow read: if isSignedIn();
+      allow write: if isInternalStaff();
     }
 
     match /followers/{followerId} {
-      allow read, write: if isSignedIn();
+      allow read, write: if isInternalStaff();
     }
 
     match /organic_follows/{organicFollowId} {
-      allow read, write: if isSignedIn();
+      allow read, write: if isInternalStaff();
     }
 
     match /notifications/{notificationId} {
       allow read, write: if isSignedIn();
+    }
+
+    // Registered Web Push (VAPID) subscriptions per user/device
+    match /push_subscriptions/{subscriptionId} {
+      allow get: if isSignedIn() && isValidStrictId(subscriptionId);
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() &&
+        isValidStrictId(subscriptionId) &&
+        isValidPushSubscription(incoming()) &&
+        incoming().id == subscriptionId &&
+        incoming().userId == request.auth.uid;
+      allow update: if isSignedIn() &&
+        isValidStrictId(subscriptionId) &&
+        isValidPushSubscription(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().userId == existing().userId &&
+        existing().userId == request.auth.uid;
+      allow delete: if isSignedIn() &&
+        isValidStrictId(subscriptionId) &&
+        (existing().userId == request.auth.uid || isAdminUser());
     }
 
     match /brand_categories/{categoryId} {
@@ -166,35 +305,27 @@ service cloud.firestore {
     }
 
     match /demographicOverrides/{overrideId} {
-      allow read, write: if isSignedIn();
+      allow read, write: if isInternalStaff();
     }
 
     match /adCampaigns/{campaignId} {
-      allow read, write: if isSignedIn();
+      allow read: if isSignedIn();
+      allow write: if isInternalStaff();
     }
 
     match /weeklyReports/{reportId} {
-      allow read, write: if isSignedIn();
+      allow read: if isSignedIn();
+      allow write: if isInternalStaff();
     }
 
     match /farmingLeads/{leadId} {
-      allow read, write: if isSignedIn();
+      allow read, write: if isInternalStaff();
     }
 
     match /activity_logs/{logId} {
-      allow read, write: if isSignedIn();
-    }
-
-    match /chat_rooms/{roomId} {
-      allow read, write: if isSignedIn();
-    }
-
-    match /chat_messages/{messageId} {
-      allow read, write: if isSignedIn();
-    }
-
-    match /backups/{backupId} {
-      allow read, write: if isSignedIn();
+      allow read: if isInternalStaff();
+      allow create: if isSignedIn();
+      allow update, delete: if isAdminUser();
     }
   }
 }

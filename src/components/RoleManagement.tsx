@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
-  Shield, LayoutDashboard, Calendar, ClipboardCheck, Handshake, 
+  Shield, LayoutDashboard, Calendar, Handshake, 
   Home, Video, Palette, PlayCircle, Share2, 
   Sparkles, Rocket, Camera, DollarSign, Users, TrendingUp, 
   Fingerprint, X, Plus, Trash2, Terminal, Zap, Megaphone, 
-  Compass, MessageSquare, ListTree, BookOpen, BarChart3, Bell, Globe
+  Compass, ListTree, BookOpen, BarChart3, Bell, Globe
 } from 'lucide-react';
 import { CustomRole, AppModule } from '../types';
 
@@ -23,7 +23,6 @@ export const RoleManagement: React.FC<RoleManagementProps> = ({ roles, onAddRole
 
   const allModules: { id: AppModule, label: string, icon: any }[] = [
     { id: 'prioridades', label: 'Prioridades', icon: <Zap size={14} /> },
-    { id: 'tasks', label: 'To-do List (Tareas)', icon: <ClipboardCheck size={14} /> },
     { id: 'notifications', label: 'Notificaciones', icon: <Bell size={14} /> },
     { id: 'calendar', label: 'Calendario de Contenidos', icon: <Calendar size={14} /> },
     { id: 'filmmaker', label: 'Producciones (Filmmaker)', icon: <Camera size={14} /> },
@@ -38,7 +37,6 @@ export const RoleManagement: React.FC<RoleManagementProps> = ({ roles, onAddRole
     { id: 'landing', label: 'Landing Pages', icon: <Sparkles size={14} /> },
     { id: 'pixel_guide', label: 'Guía Meta Pixel & Reseñas', icon: <Terminal size={14} /> },
     { id: 'anuncios', label: 'Meta Ads (Anuncios)', icon: <Megaphone size={14} /> },
-    { id: 'chat_cliente', label: 'Chat Cliente / Interacciones', icon: <MessageSquare size={14} /> },
     { id: 'cliente', label: 'Plan de MKT (Portal)', icon: <Rocket size={14} /> },
     { id: 'brand', label: 'ADN de Marca', icon: <Fingerprint size={14} /> },
     { id: 'properties', label: 'Cartera Activa (Propiedades)', icon: <Home size={14} /> },

@@ -450,6 +450,64 @@ export const GravityMapModule: React.FC<GravityMapModuleProps> = ({ followers })
            <LegendItem color="bg-slate-600" label="6. Espectador" range="<5 pts" />
         </div>
       </div>
+
+      {/* FILTERED CONTACTS LIST (Below Visualizer & Legend) */}
+      <div className="bg-white rounded-3xl border border-slate-100 shadow-xl p-6 md:p-8 space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
+          <div>
+            <h3 className="text-xl font-black text-[#0F172A] uppercase italic tracking-tight">Listado de Contactos Filtrados</h3>
+            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-0.5">Haz clic en cualquier contacto para ver su detalle e historial completo</p>
+          </div>
+          <span className="bg-blue-50 text-blue-700 text-xs font-black px-3 py-1.5 rounded-xl border border-blue-100">
+            {filteredFollowers.length} contactos en vista
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-h-[500px] overflow-y-auto pr-1 custom-scrollbar">
+          {filteredFollowers.map((f) => {
+            const zoneInfo = getZoneInfo(f.totalScore);
+            return (
+              <div
+                key={f.id}
+                onClick={() => setSelectedProfile(f)}
+                className="p-4 rounded-2xl bg-slate-50/80 hover:bg-blue-50/40 border border-slate-200/70 hover:border-blue-300 transition-all cursor-pointer flex items-center justify-between gap-3 group shadow-xs"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className={`w-10 h-10 rounded-xl ${zoneInfo.color} ${zoneInfo.textColor} flex items-center justify-center font-black text-xs uppercase shrink-0 shadow-sm`}>
+                    @{f.username.substring(0, 2)}
+                  </div>
+                  <div className="min-w-0">
+                    <h4 className="text-xs font-black text-[#0F172A] uppercase truncate group-hover:text-blue-600 transition-colors">
+                      @{f.username}
+                    </h4>
+                    <div className="flex items-center gap-2 mt-0.5">
+                      <span className={`text-[8px] font-black uppercase tracking-wider ${zoneInfo.textColor.replace('text-', 'text-opacity-90 text-')}`}>
+                        {zoneInfo.name}
+                      </span>
+                      {f.lastInteractionDate && (
+                        <span className="text-[8px] text-slate-400 font-medium">
+                          • {new Date(f.lastInteractionDate).toLocaleDateString()}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                <div className="text-right shrink-0">
+                  <span className="bg-white text-slate-800 border border-slate-200 text-xs font-black px-2.5 py-1 rounded-xl shadow-2xs group-hover:border-blue-400 group-hover:text-blue-600 transition-colors">
+                    {f.totalScore} pts
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {filteredFollowers.length === 0 && (
+          <div className="py-12 text-center bg-slate-50 rounded-2xl border border-slate-100 text-slate-400 text-xs font-bold uppercase tracking-wider">
+            No hay contactos que coincidan con los filtros seleccionados
+          </div>
+        )}
+      </div>
       
       {/* PROFILE DETAILS MODAL */}
       {selectedProfile && (

@@ -6,8 +6,7 @@ import {
 } from 'lucide-react';
 import { CalendarContent, Property, ContentMetrics, Shooting, ElementValue, User, CampaignStatus, ContentComment } from '../types';
 import { getStatusColor } from '../lib/statusStyles';
-import { collection, addDoc } from 'firebase/firestore';
-import { db } from '../services/firebase';
+import { createAndNotify } from '../lib/pushNotifications';
 
 interface ContentModalProps {
   selectedContent: CalendarContent;
@@ -182,14 +181,13 @@ export function ContentModal({
     setNewCommentText('');
 
     try {
-      await addDoc(collection(db, 'notifications'), {
+      await createAndNotify({
         title: `Nuevo comentario en ${localTitle || selectedContent.title}`,
         body: `${author}: "${newCommentText}"`,
         type: 'comment',
-        clientId: activeClientId,
+        clientId: activeClientId || undefined,
         target: selectedContent.id,
-        read: false,
-        createdAt: new Date().toISOString()
+        authorId: currentUser?.id,
       });
     } catch (e) {
       console.warn("Could not create notification:", e);

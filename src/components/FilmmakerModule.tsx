@@ -46,6 +46,7 @@ import { getStatusColor } from '../lib/statusStyles';
 import { googleCalendarService, GoogleCalendarEvent } from '../services/googleCalendarService';
 import { Loader2 } from 'lucide-react';
 import { exportShootingScriptsToDocx } from '../utils/docxExport';
+import { matchesCampaignClient, matchesCampaignQuarter } from '../lib/campaignUtils';
 
 import { toast } from 'sonner';
 
@@ -91,7 +92,7 @@ export const FilmmakerModule: React.FC<FilmmakerModuleProps> = ({
   // 1. Get all content that needs recording (Status: Approved/Review, Format: Reel/TikTok/YouTube)
   const pendingContent = useMemo(() => {
     return (allCampaigns || [])
-      .filter(camp => camp.quarter === activeQuarter && (!activeClientId || camp.clientId === activeClientId))
+      .filter(camp => matchesCampaignQuarter(camp, activeQuarter) && (!activeClientId || matchesCampaignClient(camp, activeClientId, clients)))
       .flatMap(camp => (camp?.sprints || []).flatMap(s => (s?.weeks || []).flatMap(w => w?.contents || [])))
       // We look for items that are approved or in review and need to be recorded
       // "Aprobado" script usually means it's ready to record
@@ -99,18 +100,18 @@ export const FilmmakerModule: React.FC<FilmmakerModuleProps> = ({
         (c.format === 'Reel' || c.format === 'TikTok' || c.format === 'YouTube') && 
         c.status === 'Pendiente'
       );
-  }, [allCampaigns, activeQuarter, activeClientId]);
+  }, [allCampaigns, activeQuarter, activeClientId, clients]);
 
   const stats = useMemo(() => {
     const total = pendingContent.length;
     const withShootings = pendingContent.filter(c => c.shootingId).length;
     const raw = (allCampaigns || [])
-      .filter(camp => camp.quarter === activeQuarter && (!activeClientId || camp.clientId === activeClientId))
+      .filter(camp => matchesCampaignQuarter(camp, activeQuarter) && (!activeClientId || matchesCampaignClient(camp, activeClientId, clients)))
       .flatMap(camp => (camp?.sprints || []).flatMap(s => (s?.weeks || []).flatMap(w => w?.contents || [])))
       .filter(c => c.status === 'Crudo').length;
 
     return { total, withShootings, raw };
-  }, [pendingContent, allCampaigns, activeQuarter, activeClientId]);
+  }, [pendingContent, allCampaigns, activeQuarter, activeClientId, clients]);
 
   const activeClient = clients.find(c => c.id === activeClientId);
 
@@ -798,10 +799,10 @@ const ShootingCommand: React.FC<{
 }> = ({ shooting, allCampaigns, clients, activeQuarter, onUpdateContent, onStatusChange }) => {
   const contents = useMemo(() => {
     return (allCampaigns || [])
-      .filter(c => c.clientId === shooting.clientId && c.quarter === activeQuarter)
+      .filter(c => matchesCampaignClient(c, shooting.clientId, clients) && matchesCampaignQuarter(c, activeQuarter))
       .flatMap(camp => (camp?.sprints || []).flatMap(s => (s?.weeks || []).flatMap(w => w?.contents || [])))
       .filter(c => (shooting.contentIds || []).includes(c.id));
-  }, [allCampaigns, shooting.clientId, shooting.contentIds, activeQuarter]);
+  }, [allCampaigns, shooting.clientId, shooting.contentIds, activeQuarter, clients]);
 
   const [expandedContent, setExpandedContent] = useState<string | null>(null);
 
@@ -980,7 +981,7 @@ const ShootingFormModal: React.FC<{
   const availableContent = useMemo(() => {
     if (!formData.clientId) return [];
     return (allCampaigns || [])
-      .filter(c => c.clientId === formData.clientId && c.quarter === activeQuarter)
+      .filter(c => matchesCampaignClient(c, formData.clientId, clients) && matchesCampaignQuarter(c, activeQuarter))
       .flatMap(camp => (camp?.sprints || []).flatMap(s => (s?.weeks || []).flatMap(w => w?.contents || [])))
       // Only show reels that are not assigned yet, OR are assigned to THIS current shooting being edited
       .filter(c => 
@@ -988,7 +989,7 @@ const ShootingFormModal: React.FC<{
         (c.status === 'Pendiente' || c.status === 'Crudo') &&
         (!c.shootingId || c.shootingId === formData.id)
       );
-  }, [formData.clientId, allCampaigns, activeQuarter, formData.id]);
+  }, [formData.clientId, allCampaigns, activeQuarter, formData.id, clients]);
 
   const toggleContent = (id: string) => {
     setFormData(prev => ({
@@ -1424,8 +1425,8 @@ const DesignsView: React.FC<DesignsViewProps> = ({
   const [searchTerm, setSearchTerm] = useState('');
 
   const campaignsForQuarter = useMemo(() => {
-    return campaigns.filter(camp => camp.quarter === activeQuarter && (!activeClientId || camp.clientId === activeClientId));
-  }, [campaigns, activeQuarter, activeClientId]);
+    return campaigns.filter(camp => matchesCampaignQuarter(camp, activeQuarter) && (!activeClientId || matchesCampaignClient(camp, activeClientId, clients)));
+  }, [campaigns, activeQuarter, activeClientId, clients]);
 
   const sprintsWithDesigns = useMemo(() => {
     const list: {

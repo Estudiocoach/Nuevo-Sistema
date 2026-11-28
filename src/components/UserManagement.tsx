@@ -154,7 +154,6 @@ export const UserManagement: React.FC<UserManagementProps> = ({
 
   const availableModules: {id: AppModule, label: string}[] = [
     { id: 'prioridades', label: 'Prioridades' },
-    { id: 'tasks', label: 'To do List (Tareas)' },
     { id: 'notifications', label: 'Notificaciones' },
     { id: 'calendar', label: 'Calendario de Contenidos' },
     { id: 'filmmaker', label: 'Producciones (Filmmaker)' },
@@ -170,7 +169,6 @@ export const UserManagement: React.FC<UserManagementProps> = ({
     { id: 'property_landings', label: 'Landings Propiedades (SEO)' },
     { id: 'pixel_guide', label: 'Guía Pixel & Reseñas' },
     { id: 'anuncios', label: 'Ads & Campañas (Meta Ads)' },
-    { id: 'chat_cliente', label: 'Chat del Cliente' },
     { id: 'cliente', label: 'Plan de MKT (Portal)' },
     { id: 'brand', label: 'ADN de Marca' },
     { id: 'properties', label: 'Cartera Activa (Propiedades)' },

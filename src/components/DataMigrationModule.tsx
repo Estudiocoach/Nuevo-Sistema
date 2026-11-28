@@ -23,6 +23,7 @@ import { db } from '../services/firebase';
 import { setDoc, doc, collection, getDocs, query, where } from 'firebase/firestore';
 import { logCalendarActivity } from '../lib/activityLogger';
 import { Property, Campaign, Client, Quarter, CalendarSprint, CalendarContent, CalendarWeek } from '../types';
+import { matchesCampaignClient, matchesCampaignQuarter, mergeDuplicateCampaigns } from '../lib/campaignUtils';
 
 interface DataMigrationModuleProps {
   clients: Client[];
@@ -137,9 +138,12 @@ export const DataMigrationModule: React.FC<DataMigrationModuleProps> = ({
     }> = [];
 
     // Filter campaigns by source quarter and client
-    const sourceCampaigns = combinedCampaigns.filter(c => 
-      c.quarter === sourceQuarter && 
-      (selectedClientId === 'all' || c.clientId === selectedClientId)
+    const sourceCampaigns = mergeDuplicateCampaigns(
+      combinedCampaigns.filter(c =>
+        matchesCampaignQuarter(c, sourceQuarter) &&
+        (selectedClientId === 'all' || matchesCampaignClient(c, selectedClientId, clients))
+      ),
+      clients
     );
 
     sourceCampaigns.forEach(camp => {
@@ -291,7 +295,10 @@ export const DataMigrationModule: React.FC<DataMigrationModuleProps> = ({
           setMigrationLogs(prev => [...prev, `Procesando campaña de: ${clientName}...`]);
 
           // 1. Locate source campaign
-          const sourceCamp = combinedCampaigns.find(c => c.clientId === clientId && c.quarter === sourceQuarter);
+          const sourceCamp = mergeDuplicateCampaigns(
+            combinedCampaigns.filter(c => matchesCampaignClient(c, clientId, clients) && matchesCampaignQuarter(c, sourceQuarter)),
+            clients
+          )[0];
           if (!sourceCamp) {
             setMigrationLogs(prev => [...prev, `⚠️ Error: No se encontró la campaña origen de ${clientName} en ${sourceQuarter}`]);
             continue;
@@ -299,7 +306,10 @@ export const DataMigrationModule: React.FC<DataMigrationModuleProps> = ({
 
           // 2. Load or create target campaign
           const deterministicId = `campaign_${clientId}_${targetQuarter.replace(/\s+/g, '_')}`;
-          let targetCamp = combinedCampaigns.find(c => c.clientId === clientId && c.quarter === targetQuarter);
+          let targetCamp = mergeDuplicateCampaigns(
+            combinedCampaigns.filter(c => matchesCampaignClient(c, clientId, clients) && matchesCampaignQuarter(c, targetQuarter)),
+            clients
+          )[0];
           
           if (!targetCamp) {
             setMigrationLogs(prev => [...prev, `✨ Creando nueva campaña para ${clientName} en ${targetQuarter}...`]);

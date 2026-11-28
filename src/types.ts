@@ -477,50 +477,7 @@ export interface CustomRole {
   createdAt: string;
 }
 
-export type AppModule = 'admin' | 'calendar' | 'users' | 'editor' | 'diseno' | 'publicador' | 'cliente' | 'stats' | 'properties' | 'tasks' | 'filmmaker' | 'help' | 'finance' | 'landing' | 'property_landings' | 'brand' | 'community_manager' | 'seguimiento_organico' | 'cercania' | 'anuncios' | 'estadisticas_organico' | 'notifications' | 'pixel_guide' | 'prioridades' | 'chat_cliente';
-
-export interface ClientChatMessage {
-  id: string;
-  roomId: string;
-  clientId: string;
-  quarter: Quarter;
-  senderId: string;
-  senderName: string;
-  senderAvatar?: string;
-  senderRole?: UserRole;
-  text: string;
-  attachments?: {
-    id: string;
-    url: string;
-    name: string;
-    type: 'image' | 'file' | 'link' | 'video';
-  }[];
-  reactions?: Record<string, string[]>; // emoji -> array of userIds
-  createdAt: string;
-  replyToId?: string;
-  replyToPreview?: {
-    senderName: string;
-    text: string;
-  };
-}
-
-export interface ClientChatRoom {
-  id: string;
-  clientId: string;
-  quarter: Quarter;
-  name: string;
-  description?: string;
-  category?: 'General' | 'Estrategia' | 'Diseño' | 'Producción' | 'Revisión' | 'Feedback' | string;
-  icon?: string;
-  createdBy: string;
-  createdAt: string;
-  isPinned?: boolean;
-  isArchived?: boolean;
-  lastMessageText?: string;
-  lastMessageAt?: string;
-  lastMessageSender?: string;
-  unreadCount?: number;
-}
+export type AppModule = 'admin' | 'calendar' | 'users' | 'editor' | 'diseno' | 'publicador' | 'cliente' | 'stats' | 'properties' | 'filmmaker' | 'help' | 'finance' | 'landing' | 'property_landings' | 'brand' | 'community_manager' | 'seguimiento_organico' | 'cercania' | 'anuncios' | 'estadisticas_organico' | 'notifications' | 'pixel_guide' | 'prioridades';
 
 export interface AppNotification {
   id: string;
@@ -536,6 +493,7 @@ export interface AppNotification {
   target?: string;
   isProperty?: boolean;
   isStatistic?: boolean;
+  isResolved?: boolean;
 }
 
 export interface User {
@@ -674,6 +632,7 @@ export interface StoryItem {
 export interface CalendarWeek {
   weekNumber: number;
   contents: CalendarContent[];
+  storyProposals?: StoryItem[];
 }
 
 export interface CalendarSprint {

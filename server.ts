@@ -2,8 +2,11 @@ import express from "express";
 import { createServer as createViteServer } from "vite";
 import path from "path";
 import fs from "fs";
+import os from "os";
 import dotenv from "dotenv";
 import nodemailer from "nodemailer";
+import * as webpush from "web-push";
+import { GoogleGenAI } from "@google/genai";
 
 dotenv.config();
 
@@ -232,6 +235,7 @@ async function sendLeadViaSmtp(recipient: string, lead: AgencyLeadPayload): Prom
 interface FirebaseAppletConfig {
   projectId: string;
   databaseId: string;
+  apiKey: string;
 }
 
 const loadFirebaseConfig = (): FirebaseAppletConfig => {
@@ -241,17 +245,63 @@ const loadFirebaseConfig = (): FirebaseAppletConfig => {
     return {
       projectId: parsed.projectId || "gen-lang-client-0987250248",
       databaseId: parsed.databaseId || "(default)",
+      apiKey: parsed.apiKey || "",
     };
   } catch {
     return {
       projectId: "gen-lang-client-0987250248",
       databaseId: "ai-studio-aa9be072-9da7-4fa9-8819-4bd17541efbe",
+      apiKey: "",
     };
   }
 };
 
 const fbConfig = loadFirebaseConfig();
 const firestoreBaseUrl = `https://firestore.googleapis.com/v1/projects/${fbConfig.projectId}/databases/${fbConfig.databaseId}/documents`;
+
+let geminiClient: GoogleGenAI | null = null;
+function getServerGeminiClient(): GoogleGenAI | null {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) return null;
+  if (!geminiClient) {
+    geminiClient = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: {
+          "User-Agent": "aistudio-build",
+        },
+      },
+    });
+  }
+  return geminiClient;
+}
+
+async function verifyFirebaseIdToken(
+  req: express.Request
+): Promise<{ uid: string; email?: string; idToken: string } | null> {
+  const authHeader = req.headers.authorization || "";
+  if (!authHeader.startsWith("Bearer ")) return null;
+  const idToken = authHeader.slice(7).trim();
+  if (!idToken || !fbConfig.apiKey) return null;
+
+  try {
+    const resp = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(fbConfig.apiKey)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ idToken }),
+      }
+    );
+    if (!resp.ok) return null;
+    const data: any = await resp.json();
+    const user = Array.isArray(data?.users) ? data.users[0] : null;
+    if (!user?.localId) return null;
+    return { uid: user.localId, email: user.email, idToken };
+  } catch {
+    return null;
+  }
+}
 
 const fromFirestoreValue = (val: any): any => {
   if (!val || typeof val !== "object") return val;
@@ -288,12 +338,16 @@ const parseFirestoreDoc = (docObj: any): Record<string, any> | null => {
   return out;
 };
 
-async function listFirestoreCollection(collectionName: string): Promise<Array<Record<string, any>>> {
+async function listFirestoreCollection(collectionName: string, idToken?: string): Promise<Array<Record<string, any>>> {
   const results: Array<Record<string, any>> = [];
   try {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (idToken) {
+      headers.Authorization = `Bearer ${idToken}`;
+    }
     const resp = await fetch(`${firestoreBaseUrl}:runQuery`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({
         structuredQuery: {
           from: [{ collectionId: collectionName }],
@@ -314,6 +368,63 @@ async function listFirestoreCollection(collectionName: string): Promise<Array<Re
     console.warn(`Firestore REST list failed for ${collectionName}:`, err);
   }
   return results;
+}
+
+async function deleteFirestoreDoc(collectionName: string, docId: string, idToken: string): Promise<void> {
+  try {
+    await fetch(`${firestoreBaseUrl}/${encodeURIComponent(collectionName)}/${encodeURIComponent(docId)}`, {
+      method: "DELETE",
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+      },
+    });
+  } catch {}
+}
+
+let cachedVapidKeys: { publicKey: string; privateKey: string; subject: string } | null = null;
+const deadPushEndpoints = new Set<string>();
+
+function getVapidConfig(): { publicKey: string; privateKey: string; subject: string } {
+  const subject = process.env.VAPID_SUBJECT?.trim() || "mailto:administracion@estudiocoach.com";
+  const envPublic = process.env.VAPID_PUBLIC_KEY?.trim();
+  const envPrivate = process.env.VAPID_PRIVATE_KEY?.trim();
+  if (envPublic && envPrivate) {
+    return { publicKey: envPublic, privateKey: envPrivate, subject };
+  }
+  if (cachedVapidKeys) {
+    return cachedVapidKeys;
+  }
+
+  const runtimeKeyPath = path.join(os.tmpdir(), "estudio-coach-vapid-keys.json");
+  try {
+    if (fs.existsSync(runtimeKeyPath)) {
+      const parsed = JSON.parse(fs.readFileSync(runtimeKeyPath, "utf8"));
+      if (parsed?.publicKey && parsed?.privateKey) {
+        cachedVapidKeys = {
+          publicKey: String(parsed.publicKey),
+          privateKey: String(parsed.privateKey),
+          subject,
+        };
+        return cachedVapidKeys;
+      }
+    }
+  } catch {}
+
+  const generated = webpush.generateVAPIDKeys();
+  try {
+    fs.writeFileSync(
+      runtimeKeyPath,
+      JSON.stringify({ publicKey: generated.publicKey, privateKey: generated.privateKey }),
+      { mode: 0o600 }
+    );
+  } catch {}
+
+  cachedVapidKeys = {
+    publicKey: generated.publicKey,
+    privateKey: generated.privateKey,
+    subject,
+  };
+  return cachedVapidKeys;
 }
 
 async function queryFirestoreSingle(
@@ -430,8 +541,209 @@ async function startServer() {
       status: "ok",
       ok: true,
       emailConfigured: hasResend || hasSmtp,
+      pushConfigured: true,
       timestamp: new Date().toISOString(),
     });
+  });
+
+  // Web Push (VAPID) public configuration for browser & PWA subscription
+  app.get("/api/push/config", (_req, res) => {
+    try {
+      const vapid = getVapidConfig();
+      res.setHeader("Cache-Control", "no-store");
+      return res.json({ ok: true, publicKey: vapid.publicKey });
+    } catch (err) {
+      console.error("Failed to load push VAPID config:", err);
+      return res.status(500).json({ ok: false, error: "No se pudo obtener la configuración push." });
+    }
+  });
+
+  // Dispatch Web Push notifications to matching subscribed devices
+  app.post("/api/push/dispatch", async (req, res) => {
+    const caller = await verifyFirebaseIdToken(req);
+    if (!caller) {
+      return res.status(401).json({ ok: false, error: "Sesión requerida." });
+    }
+
+    const body = (req.body || {}) as Record<string, unknown>;
+    const title = cleanSingleLine(body.title, 140);
+    const messageBody = cleanSingleLine(body.body, 320);
+    if (!title || !messageBody) {
+      return res.status(400).json({ ok: false, error: "Título y mensaje son obligatorios." });
+    }
+
+    const clientId = cleanSingleLine(body.clientId, 128);
+    const notificationId = cleanSingleLine(body.notificationId, 128);
+    const targetContentId = cleanSingleLine(body.targetContentId, 128);
+    const notifType = cleanSingleLine(body.type, 40) || "sistema";
+    const url = cleanSingleLine(body.url, 300) || "/";
+    const tag = cleanSingleLine(body.tag, 120) || (notificationId ? `ec-notif-${notificationId}` : "");
+    const includeSelf = Boolean(body.includeSelf);
+    const isTest = Boolean(body.isTest);
+    const roles = Array.isArray(body.roles)
+      ? body.roles.map((r) => cleanSingleLine(r, 64).toLowerCase()).filter(Boolean)
+      : [];
+    const targetUserIds = Array.isArray(body.targetUserIds)
+      ? body.targetUserIds.map((u) => cleanSingleLine(u, 128)).filter(Boolean)
+      : [];
+
+    try {
+      const vapid = getVapidConfig();
+      webpush.setVapidDetails(vapid.subject, vapid.publicKey, vapid.privateKey);
+
+      const [subscriptions, users, clients] = await Promise.all([
+        listFirestoreCollection("push_subscriptions", caller.idToken),
+        listFirestoreCollection("users", caller.idToken),
+        listFirestoreCollection("clients", caller.idToken),
+      ]);
+
+      const usersById = new Map<string, Record<string, any>>();
+      for (const u of users) {
+        if (u?.id) usersById.set(String(u.id), u);
+      }
+
+      const callerDoc = usersById.get(caller.uid);
+      const callerRole = String(callerDoc?.role || "").toLowerCase();
+      const callerIsAdmin =
+        callerRole === "admin" ||
+        callerRole === "administrativo" ||
+        (caller.email || "").toLowerCase() === DEFAULT_LEAD_RECIPIENT;
+
+      let targetClientDoc: Record<string, any> | undefined;
+      if (clientId && clientId !== "all") {
+        const lowerClient = clientId.toLowerCase();
+        targetClientDoc = clients.find(
+          (c) =>
+            String(c.id || "") === clientId ||
+            String(c.name || "").toLowerCase() === lowerClient ||
+            String(c.fantasyName || "").toLowerCase() === lowerClient
+        );
+      }
+
+      const seenEndpoints = new Set<string>();
+      const eligibleSubs: Array<Record<string, any>> = [];
+
+      for (const sub of subscriptions) {
+        if (!sub || sub.enabled === false) continue;
+        const endpoint = typeof sub.endpoint === "string" ? sub.endpoint : "";
+        const p256dh = sub.keys?.p256dh;
+        const authKey = sub.keys?.auth;
+        if (!endpoint || !p256dh || !authKey) continue;
+        if (deadPushEndpoints.has(endpoint) || seenEndpoints.has(endpoint)) continue;
+
+        const subUserId = String(sub.userId || "");
+        if (!subUserId) continue;
+
+        if (isTest) {
+          if (subUserId !== caller.uid) continue;
+          seenEndpoints.add(endpoint);
+          eligibleSubs.push(sub);
+          continue;
+        }
+
+        if (!includeSelf && subUserId === caller.uid) continue;
+        if (targetUserIds.length > 0 && !targetUserIds.includes(subUserId)) continue;
+
+        const userDoc = usersById.get(subUserId);
+        const subRole = String(userDoc?.role || sub.userRole || "").toLowerCase();
+
+        if (roles.length > 0 && !roles.includes(subRole)) {
+          continue;
+        }
+
+        if (clientId && clientId !== "all") {
+          const isElevatedRole =
+            subRole === "admin" || subRole === "director" || subRole === "administrativo";
+          if (!isElevatedRole) {
+            const assignedClients = Array.isArray(userDoc?.assignedClientIds)
+              ? userDoc.assignedClientIds.map((x: unknown) => String(x).toLowerCase())
+              : Array.isArray(sub.assignedClientIds)
+              ? sub.assignedClientIds.map((x: unknown) => String(x).toLowerCase())
+              : [];
+
+            const clientAssignedUsers = Array.isArray(targetClientDoc?.assignedUsers)
+              ? targetClientDoc.assignedUsers.map((x: unknown) => String(x))
+              : [];
+
+            const candidateClientKeys = new Set(
+              [
+                clientId,
+                targetClientDoc?.id,
+                targetClientDoc?.name,
+                targetClientDoc?.fantasyName,
+              ]
+                .filter(Boolean)
+                .map((s) => String(s).toLowerCase())
+            );
+
+            const belongsViaUserList = assignedClients.some((cid: string) =>
+              candidateClientKeys.has(cid)
+            );
+            const belongsViaClientDoc = clientAssignedUsers.includes(subUserId);
+
+            if (!belongsViaUserList && !belongsViaClientDoc) {
+              continue;
+            }
+          }
+        }
+
+        seenEndpoints.add(endpoint);
+        eligibleSubs.push(sub);
+      }
+
+      const pushPayload = JSON.stringify({
+        title,
+        body: messageBody,
+        clientId,
+        notificationId,
+        targetContentId,
+        type: notifType,
+        url,
+        tag: tag || undefined,
+        isTest,
+      });
+
+      let sent = 0;
+      let failed = 0;
+
+      await Promise.allSettled(
+        eligibleSubs.map(async (sub) => {
+          try {
+            await webpush.sendNotification(
+              {
+                endpoint: sub.endpoint,
+                keys: {
+                  p256dh: sub.keys.p256dh,
+                  auth: sub.keys.auth,
+                },
+              },
+              pushPayload,
+              { TTL: 86400 }
+            );
+            sent++;
+          } catch (err: any) {
+            failed++;
+            const statusCode = err?.statusCode;
+            if (statusCode === 404 || statusCode === 410) {
+              deadPushEndpoints.add(sub.endpoint);
+              if (sub.id && (sub.userId === caller.uid || callerIsAdmin)) {
+                deleteFirestoreDoc("push_subscriptions", String(sub.id), caller.idToken);
+              }
+            }
+          }
+        })
+      );
+
+      return res.json({
+        ok: true,
+        sent,
+        failed,
+        totalMatched: eligibleSubs.length,
+      });
+    } catch (err) {
+      console.error("Push dispatch error:", err);
+      return res.status(500).json({ ok: false, error: "Error enviando notificaciones push." });
+    }
   });
 
   // Agency website lead capture + optional email delivery
@@ -486,6 +798,94 @@ async function startServer() {
         error:
           "No pudimos enviar el correo en este momento. Por favor intenta nuevamente en unos segundos.",
       });
+    }
+  });
+
+  // Server-side Gemini AI endpoints (authenticated users only)
+  app.post("/api/ai/script-suggestion", async (req, res) => {
+    const caller = await verifyFirebaseIdToken(req);
+    if (!caller) {
+      return res.status(401).json({ ok: false, error: "Sesión requerida." });
+    }
+
+    const clientIp = `${caller.uid}:${req.ip || "unknown"}`;
+    if (isLeadRateLimited(clientIp)) {
+      return res.status(429).json({ ok: false, error: "Demasiadas solicitudes de IA. Intenta en unos minutos." });
+    }
+
+    const ai = getServerGeminiClient();
+    if (!ai) {
+      return res.status(503).json({ ok: false, error: "El servicio de IA no está configurado en el servidor." });
+    }
+
+    const body = (req.body || {}) as Record<string, unknown>;
+    const propertyName = cleanSingleLine(body.propertyName, 160) || "Propiedad Activa";
+    const category = cleanSingleLine(body.category, 80) || "Premium";
+    const strategy = cleanSingleLine(body.strategy, 1200);
+    if (!strategy) {
+      return res.status(400).json({ ok: false, error: "Ingresa una estrategia o idea inicial." });
+    }
+
+    try {
+      const response = await ai.models.generateContent({
+        model: "gemini-4-hydrogen",
+        contents: `Actúa como un estratega de contenido para Real Estate.
+Tengo una propiedad llamada "${propertyName}" del tipo "${category}".
+La estrategia general del trimestre es: "${strategy}".
+Sugiere un guion corto para un Reel de Instagram que genere curiosidad y leads.
+Devuelve la sugerencia en formato breve y profesional en español.`,
+        config: {
+          systemInstruction: "Eres el cerebro de Coach-OS, una IA experta en marketing inmobiliario de lujo.",
+        },
+      });
+      return res.json({ ok: true, text: response.text || "No se pudo generar una sugerencia en este momento." });
+    } catch (error) {
+      console.error("AI Generation Error:", error);
+      return res.status(502).json({ ok: false, error: "Error al conectar con el cerebro de IA." });
+    }
+  });
+
+  app.post("/api/ai/format-calendar", async (req, res) => {
+    const caller = await verifyFirebaseIdToken(req);
+    if (!caller) {
+      return res.status(401).json({ ok: false, error: "Sesión requerida." });
+    }
+
+    const clientIp = `${caller.uid}:${req.ip || "unknown"}`;
+    if (isLeadRateLimited(clientIp)) {
+      return res.status(429).json({ ok: false, error: "Demasiadas solicitudes de IA. Intenta en unos minutos." });
+    }
+
+    const ai = getServerGeminiClient();
+    if (!ai) {
+      return res.status(503).json({ ok: false, error: "El servicio de IA no está configurado en el servidor." });
+    }
+
+    const body = (req.body || {}) as Record<string, unknown>;
+    const rawText = typeof body.rawText === "string" ? body.rawText.trim().slice(0, 12000) : "";
+    if (!rawText) {
+      return res.status(400).json({ ok: false, error: "El texto del calendario es obligatorio." });
+    }
+
+    try {
+      const response = await ai.models.generateContent({
+        model: "gemini-4-hydrogen",
+        contents: `Convierte este texto de un calendario de contenidos en un objeto JSON estructurado.
+El JSON debe tener un array de 'sprints', cada uno con un campo 'name', 'goal' y un array 'weeks'.
+Cada semana debe tener 'weekNumber' y un array de 'contents'.
+Cada contenido debe tener 'title', 'format' (Reel, Carrusel, Foto, YouTube, TikTok) y 'script' si es relevante.
+Texto a convertir:
+"${rawText}"`,
+        config: {
+          systemInstruction: "Eres un experto en estructuración de datos para marketing. Devuelve JSON válido.",
+          responseMimeType: "application/json",
+        },
+      });
+      const text = (response.text || "{}").replace(/```json|```/g, "").trim();
+      return res.json({ ok: true, data: JSON.parse(text) });
+    } catch (error) {
+      console.error("Calendar Import AI Error:", error);
+      return res.status(502).json({ ok: false, error: "No se pudo estructurar el calendario con IA." });
     }
   });
 

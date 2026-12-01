@@ -10,7 +10,6 @@ import {
 } from "firebase/firestore";
 import { getAuth } from "firebase/auth";
 import { getStorage } from "firebase/storage";
-import { getMessaging, isSupported } from "firebase/messaging";
 import firebaseAppletConfig from "../../firebase-applet-config.json";
 
 const firebaseConfig = {
@@ -69,31 +68,3 @@ export function getColName(colName: string): string {
   }
   return colName;
 }
-
-// Safe messaging initialization (avoiding errors in browser environments without SW/Push)
-let messagingInstance: any = null;
-if (typeof window !== "undefined") {
-  isSupported().then((supported) => {
-    if (supported) {
-      try {
-        messagingInstance = getMessaging(app);
-      } catch (e) {
-        console.warn("Firebase Messaging not initialized:", e);
-      }
-    }
-  }).catch(() => {});
-}
-export const messaging = messagingInstance;
-
-export const requestNotificationPermission = async (_userId?: string) => {
-  if (typeof window === "undefined" || !("Notification" in window)) return null;
-  try {
-    const permission = await Notification.requestPermission();
-    if (permission === "granted") {
-      return true;
-    }
-  } catch (err) {
-    console.warn("Notification permission request error:", err);
-  }
-  return false;
-};

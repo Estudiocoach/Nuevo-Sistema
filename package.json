@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "main": "dist/server.cjs",
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=20.0.0"
   },
   "scripts": {
     "dev": "tsx server.ts",

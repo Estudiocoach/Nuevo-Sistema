@@ -38,7 +38,7 @@ import {
   CheckCheck
 } from 'lucide-react';
 import { Client, Campaign, Task, User, CalendarContent } from '../types';
-import { requestNotificationPermission, db } from '../services/firebase';
+import { db } from '../services/firebase';
 import { subscribeDeviceToPush } from '../lib/pushNotifications';
 import { doc, updateDoc } from 'firebase/firestore';
 import { toast } from 'sonner';
@@ -113,9 +113,18 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
 
   const handleRequestPush = async () => {
     if (!currentUser) return;
-    await subscribeDeviceToPush(currentUser);
+    const res = await subscribeDeviceToPush(currentUser);
     if ('Notification' in window) {
       setNotificationPermission(Notification.permission);
+    }
+    if (res.ok) {
+      toast.success('Notificaciones push activadas en este dispositivo');
+    } else if (res.reason === 'ios_install_required') {
+      toast.info('En iPhone/iPad agrega primero la app a la pantalla de inicio desde Safari');
+    } else if (res.reason === 'denied') {
+      toast.error('Las notificaciones están bloqueadas en tu navegador.');
+    } else if (res.reason === 'error' && res.error) {
+      toast.error(res.error);
     }
   };
 

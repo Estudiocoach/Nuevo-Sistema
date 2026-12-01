@@ -4,7 +4,6 @@ import fs from "fs";
 import os from "os";
 import dotenv from "dotenv";
 import nodemailer from "nodemailer";
-import * as webpush from "web-push";
 import { GoogleGenAI } from "@google/genai";
 
 dotenv.config();
@@ -454,47 +453,82 @@ async function deleteFirestoreDoc(collectionName: string, docId: string, idToken
   } catch {}
 }
 
-let cachedVapidKeys: { publicKey: string; privateKey: string; subject: string } | null = null;
-const deadPushEndpoints = new Set<string>();
-const PUSH_SUBS_FILE = path.join(os.tmpdir(), "estudio-coach-push-subs.json");
-const localPushSubscriptions = new Map<string, Record<string, any>>();
+let cachedWebPushModule: any = null;
+let webPushLoadFailed = false;
+const dynamicImport = new Function("specifier", "return import(specifier)") as (
+  specifier: string
+) => Promise<any>;
 
-try {
-  if (fs.existsSync(PUSH_SUBS_FILE)) {
-    const rawSubs = JSON.parse(fs.readFileSync(PUSH_SUBS_FILE, "utf8"));
-    if (Array.isArray(rawSubs)) {
-      for (const s of rawSubs) {
-        if (s?.id && s?.endpoint) {
-          localPushSubscriptions.set(String(s.id), s);
-        }
-      }
-    }
-  }
-} catch {}
-
-function persistLocalPushSubscriptions(): void {
+async function getWebPushClient(): Promise<any | null> {
+  if (cachedWebPushModule) return cachedWebPushModule;
+  if (webPushLoadFailed) return null;
   try {
-    fs.writeFileSync(
-      PUSH_SUBS_FILE,
-      JSON.stringify(Array.from(localPushSubscriptions.values())),
-      { mode: 0o600 }
-    );
-  } catch {}
+    const mod = await dynamicImport("web-push");
+    const resolved = mod?.default ?? mod;
+    if (
+      resolved &&
+      typeof resolved.generateVAPIDKeys === "function" &&
+      typeof resolved.setVapidDetails === "function" &&
+      typeof resolved.sendNotification === "function"
+    ) {
+      cachedWebPushModule = resolved;
+      return resolved;
+    }
+  } catch (err) {
+    console.warn("web-push module unavailable in this runtime:", err);
+  }
+  webPushLoadFailed = true;
+  return null;
 }
 
-function getVapidConfig(): { publicKey: string; privateKey: string; subject: string } {
+function isValidPushEndpoint(endpoint: string): boolean {
+  try {
+    const parsed = new URL(endpoint);
+    if (parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      !host ||
+      host === "localhost" ||
+      host === "127.0.0.1" ||
+      host === "::1" ||
+      host === "[::1]" ||
+      host.startsWith("10.") ||
+      host.startsWith("192.168.") ||
+      host.startsWith("169.254.") ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+      host.endsWith(".local")
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+let cachedVapidKeys: { publicKey: string; privateKey: string; subject: string; persistent: boolean } | null = null;
+const deadPushEndpoints = new Set<string>();
+const localPushSubscriptions = new Map<string, Record<string, any>>();
+
+async function getVapidConfig(): Promise<{
+  publicKey: string;
+  privateKey: string;
+  subject: string;
+  persistent: boolean;
+} | null> {
   const subject = process.env.VAPID_SUBJECT?.trim() || "mailto:administracion@estudiocoach.com";
   const envPublic = process.env.VAPID_PUBLIC_KEY?.trim();
   const envPrivate = process.env.VAPID_PRIVATE_KEY?.trim();
   if (envPublic && envPrivate) {
-    return { publicKey: envPublic, privateKey: envPrivate, subject };
+    return { publicKey: envPublic, privateKey: envPrivate, subject, persistent: true };
   }
   if (cachedVapidKeys) {
     return cachedVapidKeys;
   }
 
-  const runtimeKeyPath = path.join(os.tmpdir(), "estudio-coach-vapid-keys.json");
+  let runtimeKeyPath = "";
   try {
+    runtimeKeyPath = path.join(os.tmpdir(), "estudio-coach-vapid-keys.json");
     if (fs.existsSync(runtimeKeyPath)) {
       const parsed = JSON.parse(fs.readFileSync(runtimeKeyPath, "utf8"));
       if (parsed?.publicKey && parsed?.privateKey) {
@@ -502,25 +536,32 @@ function getVapidConfig(): { publicKey: string; privateKey: string; subject: str
           publicKey: String(parsed.publicKey),
           privateKey: String(parsed.privateKey),
           subject,
+          persistent: false,
         };
         return cachedVapidKeys;
       }
     }
   } catch {}
 
-  const generated = webpush.generateVAPIDKeys();
-  try {
-    fs.writeFileSync(
-      runtimeKeyPath,
-      JSON.stringify({ publicKey: generated.publicKey, privateKey: generated.privateKey }),
-      { mode: 0o600 }
-    );
-  } catch {}
+  const wp = await getWebPushClient();
+  if (!wp) return null;
+
+  const generated = wp.generateVAPIDKeys();
+  if (runtimeKeyPath) {
+    try {
+      fs.writeFileSync(
+        runtimeKeyPath,
+        JSON.stringify({ publicKey: generated.publicKey, privateKey: generated.privateKey }),
+        { mode: 0o600 }
+      );
+    } catch {}
+  }
 
   cachedVapidKeys = {
     publicKey: generated.publicKey,
     privateKey: generated.privateKey,
     subject,
+    persistent: false,
   };
   return cachedVapidKeys;
 }
@@ -623,7 +664,7 @@ const injectSeoIntoHtml = (
 
 async function startServer() {
   const app = express();
-  const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
+  const PORT = Number(process.env.PORT) || 3000;
 
   app.set("trust proxy", 1);
   app.use(express.json({ limit: "50mb" }));
@@ -636,28 +677,39 @@ async function startServer() {
         process.env.SMTP_USER?.trim() &&
         process.env.SMTP_PASS?.trim()
     );
+    const hasVapidEnv = Boolean(
+      process.env.VAPID_PUBLIC_KEY?.trim() && process.env.VAPID_PRIVATE_KEY?.trim()
+    );
     res.json({
       status: "ok",
       ok: true,
       emailConfigured: hasResend || hasSmtp,
-      pushConfigured: true,
+      pushConfigured: hasVapidEnv,
       timestamp: new Date().toISOString(),
     });
   });
 
   // Web Push (VAPID) public configuration for browser & PWA subscription
-  app.get("/api/push/config", (_req, res) => {
+  app.get("/api/push/config", async (_req, res) => {
     try {
-      const vapid = getVapidConfig();
       res.setHeader("Cache-Control", "no-store");
-      return res.json({ ok: true, publicKey: vapid.publicKey });
+      const vapid = await getVapidConfig();
+      if (!vapid) {
+        return res.json({ ok: true, configured: false, publicKey: "" });
+      }
+      return res.json({
+        ok: true,
+        configured: true,
+        persistent: vapid.persistent,
+        publicKey: vapid.publicKey,
+      });
     } catch (err) {
       console.error("Failed to load push VAPID config:", err);
       return res.status(500).json({ ok: false, error: "No se pudo obtener la configuración push." });
     }
   });
 
-  // Register/sync device Web Push subscription on server (works even if Firestore daily read/write quota is exceeded)
+  // Register/sync device Web Push subscription in server memory cache + Firestore
   app.post("/api/push/subscribe", async (req, res) => {
     const caller = await verifyFirebaseIdToken(req);
     if (!caller) {
@@ -670,7 +722,7 @@ async function startServer() {
     const authKey = typeof body.keys?.auth === "string" ? body.keys.auth.trim() : "";
     const subId = cleanSingleLine(body.id, 128) || `${caller.uid}_default`;
 
-    if (!endpoint || !p256dh || !authKey) {
+    if (!endpoint || !isValidPushEndpoint(endpoint) || !p256dh || !authKey) {
       return res.status(400).json({ ok: false, error: "Suscripción push inválida." });
     }
 
@@ -691,7 +743,6 @@ async function startServer() {
     };
 
     localPushSubscriptions.set(subId, record);
-    persistLocalPushSubscriptions();
     invalidateServerCollectionCache("push_subscriptions");
 
     return res.json({ ok: true, id: subId });
@@ -725,7 +776,6 @@ async function startServer() {
       }
     }
     if (removed) {
-      persistLocalPushSubscriptions();
       invalidateServerCollectionCache("push_subscriptions");
     }
 
@@ -762,8 +812,17 @@ async function startServer() {
       : [];
 
     try {
-      const vapid = getVapidConfig();
-      webpush.setVapidDetails(vapid.subject, vapid.publicKey, vapid.privateKey);
+      const [wp, vapid] = await Promise.all([getWebPushClient(), getVapidConfig()]);
+      if (!wp || !vapid) {
+        return res.json({
+          ok: false,
+          configured: false,
+          sent: 0,
+          failed: 0,
+          totalMatched: 0,
+        });
+      }
+      wp.setVapidDetails(vapid.subject, vapid.publicKey, vapid.privateKey);
 
       const [fsSubscriptions, users, clients] = await Promise.all([
         listFirestoreCollection("push_subscriptions", caller.idToken, {
@@ -911,7 +970,7 @@ async function startServer() {
       await Promise.allSettled(
         eligibleSubs.map(async (sub) => {
           try {
-            await webpush.sendNotification(
+            await wp.sendNotification(
               {
                 endpoint: sub.endpoint,
                 keys: {
@@ -928,9 +987,7 @@ async function startServer() {
             const statusCode = err?.statusCode;
             if (statusCode === 404 || statusCode === 410) {
               deadPushEndpoints.add(sub.endpoint);
-              if (sub.id && localPushSubscriptions.delete(String(sub.id))) {
-                persistLocalPushSubscriptions();
-              }
+              localPushSubscriptions.delete(String(sub.id));
               invalidateServerCollectionCache("push_subscriptions");
               if (sub.id && (sub.userId === caller.uid || callerIsAdmin)) {
                 deleteFirestoreDoc("push_subscriptions", String(sub.id), caller.idToken);

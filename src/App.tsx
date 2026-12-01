@@ -2,10 +2,9 @@ import React, { useState, useEffect, useCallback, useMemo, useRef, Suspense, laz
 import { collection, onSnapshot, setDoc, doc, query, where, updateDoc, addDoc, deleteDoc, getDoc, getDocs, getDocFromServer, getDocsFromServer, limit, writeBatch } from 'firebase/firestore';
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut, signInWithPopup, GoogleAuthProvider } from 'firebase/auth';
 import { Toaster, toast } from 'sonner';
-import { getMessaging, onMessage } from 'firebase/messaging';
 
 // Add to your existing imports
-import { app, auth, db, messaging, requestNotificationPermission, isDevEnvironment, getColName } from './services/firebase';
+import { app, auth, db, isDevEnvironment, getColName } from './services/firebase';
 import { getDocsSmart, getDocSmart, invalidateFsCache, clearAllFsCaches, FS_TTL_STATIC, FS_TTL_OPERATIONAL, FS_TTL_MEDIUM, FS_TTL_SHORT } from './services/firestoreCache';
 import { getDaysInQuarter, standardizeDate } from './lib/dateUtils';
 import {
@@ -88,7 +87,16 @@ import { applyNeighborhoodPillarSeoToDocument, applyPropertySeoToDocument } from
 import { getStatusColor } from './lib/statusStyles';
 import Logo from './components/ui/Logo';
 import { getNotificationForStatusChange, getPropertyCreatedNotification, getStatsUpdatedNotification, getPropertyChecklistItemValidatedNotification, getPropertyChecklistCompletedNotification, buildPropertySystemAlerts, isSystemAlertComment, parseTimestamp } from './lib/notificationService';
-import { createAndNotify, syncPushSubscriptionIfGranted, showLocalSystemNotification } from './lib/pushNotifications';
+import {
+  createAndNotify,
+  syncPushSubscriptionIfGranted,
+  subscribeDeviceToPush,
+  showLocalSystemNotification,
+  cleanupLegacyServiceWorkers,
+  isPushSupported,
+  isIOSDevice,
+  isStandalonePWA,
+} from './lib/pushNotifications';
 import { logCalendarActivity } from './lib/activityLogger';
 import { AGENT_LANDING_DEFAULT_CONFIG } from './constants/landingDefaults';
 import { PrioridadesModule } from './components/PrioridadesModule';
@@ -1071,13 +1079,19 @@ export default function App() {
     return () => unsub();
   }, [isAuthenticated, isAdmin, currentUser?.id, currentUser?.role, allClients, belongsToAnyClient]);
 
-  // Keep Web Push subscription synchronized whenever user already granted permission, or prompt if default
+  // Ensure legacy Workbox / FCM service workers are cleaned up on custom domains
+  useEffect(() => {
+    void cleanupLegacyServiceWorkers();
+  }, []);
+
+  // Keep Web Push subscription synchronized whenever user already granted permission, or prompt if eligible
   useEffect(() => {
     if (!isAuthenticated || !currentUser?.id) return;
-    if (typeof window === 'undefined' || !('Notification' in window)) return;
+    if (!isPushSupported()) return;
+    if (isIOSDevice() && !isStandalonePWA()) return;
 
     if (Notification.permission === 'granted') {
-      void syncPushSubscriptionIfGranted(currentUser);
+      void cleanupLegacyServiceWorkers().then(() => syncPushSubscriptionIfGranted(currentUser));
     } else if (Notification.permission === 'default') {
       const promptKey = `ec_push_prompted_${currentUser.id}`;
       const alreadyPrompted = localStorage.getItem(promptKey);
@@ -1095,6 +1109,8 @@ export default function App() {
                     toast.success('¡Notificaciones push activadas correctamente!');
                   } else if (res.reason === 'denied') {
                     toast.error('Las notificaciones están bloqueadas en tu navegador.');
+                  } else if (res.reason === 'error' && res.error) {
+                    toast.error(res.error);
                   }
                 });
               }
@@ -1816,18 +1832,6 @@ export default function App() {
 
     return () => { cancelled = true; };
   }, [isAuthenticated, currentUser.id, isDataLoaded, isClient, isAdmin, isDirector, clients, activeClientId, selectedClientObj, activeTab, activeQuarter, Boolean(selectedContent), Boolean(selectedTask)]);
-
-  useEffect(() => {
-    if (!messaging) return;
-    const unsubscribe = onMessage(messaging, (payload) => {
-      console.log('Foreground push notification:', payload);
-      toast.success(payload.notification?.title || 'Nueva Notificación', {
-        description: payload.notification?.body || '',
-        duration: 5000,
-      });
-    });
-    return () => unsubscribe();
-  }, []);
 
   useEffect(() => {
     const handlePopState = () => {

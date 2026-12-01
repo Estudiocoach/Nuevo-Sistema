@@ -37,12 +37,16 @@ export interface CreateAndNotifyInput {
 
 const DEVICE_ID_KEY = "ec_push_device_id";
 const MUTED_KEY_PREFIX = "ec_push_muted_";
+const PUSH_SW_PATH = "/sw-push.js";
 
 let cachedPublicKey: string | null = null;
+let pushBackendUnavailable = false;
+let swCleanupDone = false;
 
 export function isPushSupported(): boolean {
   return (
     typeof window !== "undefined" &&
+    window.isSecureContext !== false &&
     "Notification" in window &&
     "serviceWorker" in navigator &&
     "PushManager" in window
@@ -133,17 +137,84 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array {
   return outputArray;
 }
 
-export async function fetchVapidPublicKey(): Promise<string> {
+async function fetchJsonWithTimeout(
+  url: string,
+  init: RequestInit = {},
+  timeoutMs = 8000
+): Promise<{ ok: boolean; status: number; data: any }> {
+  const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  try {
+    const res = await fetch(url, {
+      ...init,
+      signal: controller?.signal,
+    });
+    const contentType = res.headers.get("content-type") || "";
+    if (!contentType.includes("application/json")) {
+      return { ok: false, status: res.status, data: null };
+    }
+    const data = await res.json().catch(() => null);
+    return { ok: res.ok, status: res.status, data };
+  } catch {
+    return { ok: false, status: 0, data: null };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+/**
+ * Unregisters legacy Workbox /sw.js or /firebase-messaging-sw.js registrations
+ * so custom domains never get stuck serving stale precached HTML/JS bundles.
+ */
+export async function cleanupLegacyServiceWorkers(): Promise<void> {
+  if (swCleanupDone) return;
+  swCleanupDone = true;
+  if (typeof window === "undefined") return;
+
+  try {
+    if ("serviceWorker" in navigator) {
+      const registrations = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(
+        registrations.map(async (reg) => {
+          const scriptUrl =
+            reg.active?.scriptURL || reg.waiting?.scriptURL || reg.installing?.scriptURL || "";
+          if (
+            scriptUrl.endsWith("/sw.js") ||
+            scriptUrl.endsWith("/firebase-messaging-sw.js")
+          ) {
+            try {
+              await reg.unregister();
+            } catch {}
+          }
+        })
+      );
+    }
+
+    if ("caches" in window) {
+      const cacheKeys = await caches.keys();
+      await Promise.all(
+        cacheKeys
+          .filter((key) => key.startsWith("workbox-") || key.includes("precache"))
+          .map((key) => caches.delete(key).catch(() => false))
+      );
+    }
+  } catch {}
+}
+
+export async function fetchVapidPublicKey(forceRetry = false): Promise<string | null> {
   if (cachedPublicKey) return cachedPublicKey;
-  const res = await fetch("/api/push/config", { cache: "no-store" });
-  if (!res.ok) {
-    throw new Error("No se pudo obtener la clave pública para notificaciones push.");
+  if (pushBackendUnavailable && !forceRetry) return null;
+
+  const result = await fetchJsonWithTimeout("/api/push/config", { cache: "no-store" });
+  if (!result.ok || !result.data || result.data.configured === false || !result.data.publicKey) {
+    if (result.status === 0 || result.status === 404 || result.data === null || result.data?.configured === false) {
+      pushBackendUnavailable = true;
+    }
+    return null;
   }
-  const data = await res.json();
-  if (!data?.publicKey) {
-    throw new Error("Clave pública VAPID inválida.");
-  }
-  cachedPublicKey = String(data.publicKey);
+
+  pushBackendUnavailable = false;
+  cachedPublicKey = String(result.data.publicKey);
   return cachedPublicKey;
 }
 
@@ -152,21 +223,23 @@ export async function registerPushServiceWorker(): Promise<ServiceWorkerRegistra
     return null;
   }
 
-  const candidates = import.meta.env.DEV ? ["/sw-push.js"] : ["/sw.js", "/sw-push.js"];
-  for (const swPath of candidates) {
-    try {
-      const reg = await navigator.serviceWorker.register(swPath, { scope: "/" });
-      await navigator.serviceWorker.ready;
-      return reg;
-    } catch {
-      // Try next candidate
-    }
-  }
+  await cleanupLegacyServiceWorkers();
 
   try {
-    const existing = await navigator.serviceWorker.getRegistration("/");
-    if (existing?.active) return existing;
-  } catch {}
+    const reg = await navigator.serviceWorker.register(PUSH_SW_PATH, {
+      scope: "/",
+      updateViaCache: "none",
+    });
+    await navigator.serviceWorker.ready;
+    return reg;
+  } catch {
+    try {
+      const existing = await navigator.serviceWorker.getRegistration("/");
+      if (existing?.active?.scriptURL?.endsWith(PUSH_SW_PATH)) {
+        return existing;
+      }
+    } catch {}
+  }
 
   return null;
 }
@@ -214,7 +287,7 @@ async function savePushSubscriptionToBackend(
     const fbUser = auth.currentUser;
     if (fbUser) {
       const idToken = await fbUser.getIdToken();
-      const resp = await fetch("/api/push/subscribe", {
+      const resp = await fetchJsonWithTimeout("/api/push/subscribe", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -222,7 +295,7 @@ async function savePushSubscriptionToBackend(
         },
         body: JSON.stringify(payload),
       });
-      serverOk = resp.ok;
+      serverOk = Boolean(resp.ok && resp.data?.ok);
     }
   } catch {}
 
@@ -245,7 +318,6 @@ async function obtainPushSubscriptionWithKey(
   const existing = await reg.pushManager.getSubscription();
 
   if (existing) {
-    // Check if existing subscription uses the current VAPID server key
     try {
       const existingKeyBuffer = existing.options?.applicationServerKey;
       if (existingKeyBuffer) {
@@ -303,11 +375,16 @@ export async function subscribeDeviceToPush(user: User): Promise<{
       localStorage.removeItem(`${MUTED_KEY_PREFIX}${user.id}`);
     } catch {}
 
-    const [reg, publicKey] = await Promise.all([
-      registerPushServiceWorker(),
-      fetchVapidPublicKey(),
-    ]);
+    const publicKey = await fetchVapidPublicKey(true);
+    if (!publicKey) {
+      return {
+        ok: false,
+        reason: "error",
+        error: "El servidor push no está disponible en este hosting en este momento.",
+      };
+    }
 
+    const reg = await registerPushServiceWorker();
     if (!reg || !reg.pushManager) {
       return {
         ok: false,
@@ -335,10 +412,10 @@ export async function syncPushSubscriptionIfGranted(user: User): Promise<boolean
   if (isDevicePushMuted(user.id)) return false;
 
   try {
-    const [reg, publicKey] = await Promise.all([
-      registerPushServiceWorker(),
-      fetchVapidPublicKey(),
-    ]);
+    const publicKey = await fetchVapidPublicKey();
+    if (!publicKey) return false;
+
+    const reg = await registerPushServiceWorker();
     if (!reg || !reg.pushManager) return false;
 
     const subscription = await obtainPushSubscriptionWithKey(reg, publicKey);
@@ -386,9 +463,9 @@ export async function unsubscribeDeviceFromPush(userId: string): Promise<void> {
     const subId = buildPushSubscriptionDocId(userId);
     try {
       const fbUser = auth.currentUser;
-      if (fbUser) {
+      if (fbUser && !pushBackendUnavailable) {
         const idToken = await fbUser.getIdToken();
-        await fetch("/api/push/unsubscribe", {
+        await fetchJsonWithTimeout("/api/push/unsubscribe", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -408,11 +485,12 @@ export async function dispatchPushNotification(payload: PushDispatchPayload): Pr
   ok: boolean;
   sent?: number;
 }> {
+  if (pushBackendUnavailable) return { ok: false };
   try {
     const fbUser = auth.currentUser;
     if (!fbUser) return { ok: false };
     const idToken = await fbUser.getIdToken();
-    const res = await fetch("/api/push/dispatch", {
+    const res = await fetchJsonWithTimeout("/api/push/dispatch", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -420,9 +498,13 @@ export async function dispatchPushNotification(payload: PushDispatchPayload): Pr
       },
       body: JSON.stringify(payload),
     });
-    if (!res.ok) return { ok: false };
-    const data = await res.json();
-    return { ok: Boolean(data?.ok), sent: Number(data?.sent || 0) };
+    if (!res.ok || !res.data) {
+      if (res.status === 404 || res.data === null || res.data?.configured === false) {
+        pushBackendUnavailable = true;
+      }
+      return { ok: false };
+    }
+    return { ok: Boolean(res.data?.ok), sent: Number(res.data?.sent || 0) };
   } catch (err) {
     console.warn("Push dispatch skipped:", err);
     return { ok: false };
@@ -458,7 +540,6 @@ export async function createAndNotify(input: CreateAndNotifyInput): Promise<stri
     console.warn("Could not save notification doc:", err);
   }
 
-  // Fire non-blocking Web Push to subscribed phones & desktops
   void dispatchPushNotification({
     title: input.title,
     body: input.body,
@@ -488,7 +569,7 @@ export async function showLocalSystemNotification(params: {
 
   try {
     const reg = await navigator.serviceWorker?.getRegistration("/");
-    if (reg?.showNotification) {
+    if (reg?.showNotification && reg.active?.scriptURL?.endsWith(PUSH_SW_PATH)) {
       await reg.showNotification(params.title, {
         body: params.body,
         icon: "/pwa-192x192.png",

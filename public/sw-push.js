@@ -1,4 +1,30 @@
-/* Service Worker Web Push (VAPID) handler for Estudio Coach PWA & Desktop */
+/* Service Worker Web Push (VAPID) handler for Estudio Coach (no fetch/HTML caching) */
+
+self.addEventListener('install', function () {
+  self.skipWaiting();
+});
+
+self.addEventListener('activate', function (event) {
+  event.waitUntil(
+    caches
+      .keys()
+      .then(function (keys) {
+        return Promise.all(
+          keys
+            .filter(function (key) {
+              return key.indexOf('workbox-') === 0;
+            })
+            .map(function (key) {
+              return caches.delete(key);
+            })
+        );
+      })
+      .catch(function () {})
+      .then(function () {
+        return self.clients.claim();
+      })
+  );
+});
 
 self.addEventListener('push', function (event) {
   let payload = {};
@@ -6,10 +32,17 @@ self.addEventListener('push', function (event) {
     try {
       payload = event.data.json();
     } catch (_err) {
-      payload = {
-        title: 'Estudio Coach',
-        body: event.data.text() || 'Tienes una nueva notificación.'
-      };
+      try {
+        payload = {
+          title: 'Estudio Coach',
+          body: event.data.text() || 'Tienes una nueva notificación.'
+        };
+      } catch (_e2) {
+        payload = {
+          title: 'Estudio Coach',
+          body: 'Tienes una nueva notificación.'
+        };
+      }
     }
   }
 
@@ -50,8 +83,6 @@ self.addEventListener('push', function (event) {
           }
         }
 
-        // Show native OS / Mobile push notification whenever app is in background,
-        // closed, unfocused, OR when user triggers a manual test push.
         if (!hasFocusedVisibleClient || isTest) {
           return self.registration.showNotification(title, {
             body: body,

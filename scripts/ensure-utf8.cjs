@@ -19,19 +19,34 @@ function ensureFileUtf8(filePath) {
   if (!fs.existsSync(filePath)) return;
   let buf = fs.readFileSync(filePath);
   let changed = false;
-
-  // Strip UTF-8 BOM if present
-  if (buf.length >= 3 && buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf) {
-    buf = buf.subarray(3);
-    changed = true;
-  }
-
   let decodedText;
-  try {
-    decodedText = utf8FatalDecoder.decode(buf);
-  } catch {
-    decodedText = legacyDecoder.decode(buf);
+
+  // Handle UTF-16 LE BOM (FF FE)
+  if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) {
+    decodedText = new TextDecoder('utf-16le').decode(buf.subarray(2));
     changed = true;
+  } else if (buf.length >= 2 && buf[0] === 0xfe && buf[1] === 0xff) {
+    // Handle UTF-16 BE BOM (FE FF)
+    const swapped = Buffer.allocUnsafe(buf.length - 2);
+    for (let i = 2; i + 1 < buf.length; i += 2) {
+      swapped[i - 2] = buf[i + 1];
+      swapped[i - 1] = buf[i];
+    }
+    decodedText = new TextDecoder('utf-16le').decode(swapped);
+    changed = true;
+  } else {
+    // Strip UTF-8 BOM if present
+    if (buf.length >= 3 && buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf) {
+      buf = buf.subarray(3);
+      changed = true;
+    }
+
+    try {
+      decodedText = utf8FatalDecoder.decode(buf);
+    } catch {
+      decodedText = legacyDecoder.decode(buf);
+      changed = true;
+    }
   }
 
   if (changed) {

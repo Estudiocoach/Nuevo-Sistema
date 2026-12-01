@@ -152,14 +152,6 @@ export async function registerPushServiceWorker(): Promise<ServiceWorkerRegistra
     return null;
   }
 
-  try {
-    const existing = await navigator.serviceWorker.getRegistration("/");
-    if (existing?.active) {
-      // Ensure the push script is active even if an older SW was installed before
-      return existing;
-    }
-  } catch {}
-
   const candidates = import.meta.env.DEV ? ["/sw-push.js"] : ["/sw.js", "/sw-push.js"];
   for (const swPath of candidates) {
     try {
@@ -170,6 +162,12 @@ export async function registerPushServiceWorker(): Promise<ServiceWorkerRegistra
       // Try next candidate
     }
   }
+
+  try {
+    const existing = await navigator.serviceWorker.getRegistration("/");
+    if (existing?.active) return existing;
+  } catch {}
+
   return null;
 }
 
@@ -179,10 +177,10 @@ export function buildPushSubscriptionDocId(userId: string): string {
   return `${safeUid}_${deviceId}`;
 }
 
-async function savePushSubscriptionToFirestore(
+async function savePushSubscriptionToBackend(
   user: User,
   subscription: PushSubscription
-): Promise<void> {
+): Promise<boolean> {
   const json = subscription.toJSON();
   const p256dh = json.keys?.p256dh;
   const authKey = json.keys?.auth;
@@ -192,29 +190,51 @@ async function savePushSubscriptionToFirestore(
 
   const subId = buildPushSubscriptionDocId(user.id);
   const nowIso = new Date().toISOString();
-
-  await setDoc(
-    doc(db, "push_subscriptions", subId),
-    {
-      id: subId,
-      userId: user.id,
-      userRole: String(user.role || "client"),
-      assignedClientIds: Array.isArray(user.assignedClientIds)
-        ? user.assignedClientIds.slice(0, 200)
-        : [],
-      endpoint: json.endpoint,
-      keys: {
-        p256dh,
-        auth: authKey,
-      },
-      deviceLabel: getDeviceLabel(),
-      platform: getPlatformKind(),
-      enabled: true,
-      createdAt: nowIso,
-      updatedAt: nowIso,
+  const payload = {
+    id: subId,
+    userId: user.id,
+    userRole: String(user.role || "client"),
+    assignedClientIds: Array.isArray(user.assignedClientIds)
+      ? user.assignedClientIds.slice(0, 200)
+      : [],
+    endpoint: json.endpoint,
+    keys: {
+      p256dh,
+      auth: authKey,
     },
-    { merge: false }
-  );
+    deviceLabel: getDeviceLabel(),
+    platform: getPlatformKind(),
+    enabled: true,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+
+  let serverOk = false;
+  try {
+    const fbUser = auth.currentUser;
+    if (fbUser) {
+      const idToken = await fbUser.getIdToken();
+      const resp = await fetch("/api/push/subscribe", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify(payload),
+      });
+      serverOk = resp.ok;
+    }
+  } catch {}
+
+  let firestoreOk = false;
+  try {
+    await setDoc(doc(db, "push_subscriptions", subId), payload, { merge: false });
+    firestoreOk = true;
+  } catch (err) {
+    if (!serverOk) throw err;
+  }
+
+  return serverOk || firestoreOk;
 }
 
 async function obtainPushSubscriptionWithKey(
@@ -297,7 +317,7 @@ export async function subscribeDeviceToPush(user: User): Promise<{
     }
 
     const subscription = await obtainPushSubscriptionWithKey(reg, publicKey);
-    await savePushSubscriptionToFirestore(user, subscription);
+    await savePushSubscriptionToBackend(user, subscription);
     return { ok: true };
   } catch (err: any) {
     console.warn("Error subscribing device to Web Push:", err);
@@ -322,7 +342,7 @@ export async function syncPushSubscriptionIfGranted(user: User): Promise<boolean
     if (!reg || !reg.pushManager) return false;
 
     const subscription = await obtainPushSubscriptionWithKey(reg, publicKey);
-    await savePushSubscriptionToFirestore(user, subscription);
+    await savePushSubscriptionToBackend(user, subscription);
     return true;
   } catch (err) {
     console.warn("Silent push sync skipped:", err);
@@ -350,19 +370,35 @@ export async function unsubscribeDeviceFromPush(userId: string): Promise<void> {
     } catch {}
   }
 
+  let endpoint = "";
   try {
     if ("serviceWorker" in navigator) {
       const reg = await navigator.serviceWorker.getRegistration("/");
       const sub = await reg?.pushManager?.getSubscription();
       if (sub) {
+        endpoint = sub.endpoint || "";
         await sub.unsubscribe();
       }
     }
   } catch {}
 
   if (userId) {
+    const subId = buildPushSubscriptionDocId(userId);
     try {
-      const subId = buildPushSubscriptionDocId(userId);
+      const fbUser = auth.currentUser;
+      if (fbUser) {
+        const idToken = await fbUser.getIdToken();
+        await fetch("/api/push/unsubscribe", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({ id: subId, endpoint }),
+        });
+      }
+    } catch {}
+    try {
       await deleteDoc(doc(db, "push_subscriptions", subId));
     } catch {}
   }

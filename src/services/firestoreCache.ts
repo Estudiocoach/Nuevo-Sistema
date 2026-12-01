@@ -96,6 +96,16 @@ export async function getDocsSmart<T extends DocumentData = DocumentData>(
       const items = serverSnap.docs.map((d) => ({ ...d.data(), id: d.id } as T & { id: string }));
       markCacheMeta(cacheKey, serverSnap.empty);
       return items;
+    } catch (err) {
+      try {
+        const fallbackSnap = await getDocsFromCache(q);
+        if (!fallbackSnap.empty) {
+          return fallbackSnap.docs.map((d) => ({ ...d.data(), id: d.id } as T & { id: string }));
+        }
+      } catch {
+        // Ignore secondary cache error
+      }
+      throw err;
     } finally {
       inFlightQueries.delete(flightKey);
     }
@@ -141,6 +151,16 @@ export async function getDocSmart<T extends DocumentData = DocumentData>(
       const exists = serverSnap.exists();
       markCacheMeta(cacheKey, !exists);
       return exists ? ({ ...serverSnap.data(), id: serverSnap.id } as T & { id: string }) : null;
+    } catch (err) {
+      try {
+        const fallbackSnap = await getDocFromCache(ref);
+        if (fallbackSnap.exists()) {
+          return { ...fallbackSnap.data(), id: fallbackSnap.id } as T & { id: string };
+        }
+      } catch {
+        // Ignore secondary cache error
+      }
+      throw err;
     } finally {
       inFlightQueries.delete(flightKey);
     }

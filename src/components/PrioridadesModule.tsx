@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   User as UserIcon,
   Calendar,
@@ -15,7 +15,9 @@ import {
   Send,
   X,
   TrendingUp,
-  Eye
+  Eye,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 import { Client, Campaign, User, CampaignStatus, CalendarContent, ContentComment } from '../types';
 import { ContentPlanningModule } from './ContentPlanningModule';
@@ -230,6 +232,12 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
 
   const quarterMonths = useMemo(() => getQuarterMonths(activeQuarter), [activeQuarter]);
   const [selectedMonthIndex, setSelectedMonthIndex] = useState<number | 'all'>('all');
+  const ITEMS_PER_PAGE = 12;
+  const [currentPage, setCurrentPage] = useState(1);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [activeQuarter, activeClientId, selectedMonthIndex]);
 
   const selectedClient = useMemo(() => {
     if (activeClientId === 'all') return undefined;
@@ -316,7 +324,36 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
     });
   }, [pool, clients, activeQuarter, currentUser, activeClientId, selectedClient, selectedMonthIndex]);
 
-  const visibleContents = teamContents;
+  const totalPages = Math.max(1, Math.ceil(teamContents.length / ITEMS_PER_PAGE));
+  const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
+  const pageStartIndex = (safeCurrentPage - 1) * ITEMS_PER_PAGE;
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
+  const visibleContents = useMemo(
+    () => teamContents.slice(pageStartIndex, pageStartIndex + ITEMS_PER_PAGE),
+    [teamContents, pageStartIndex]
+  );
+
+  const pageNumbers = useMemo(() => {
+    if (totalPages <= 7) {
+      return Array.from({ length: totalPages }, (_, i) => i + 1);
+    }
+    const pages: (number | 'ellipsis-left' | 'ellipsis-right')[] = [1];
+    if (safeCurrentPage > 3) pages.push('ellipsis-left');
+    const start = Math.max(2, safeCurrentPage - 1);
+    const end = Math.min(totalPages - 1, safeCurrentPage + 1);
+    for (let p = start; p <= end; p++) {
+      pages.push(p);
+    }
+    if (safeCurrentPage < totalPages - 2) pages.push('ellipsis-right');
+    pages.push(totalPages);
+    return pages;
+  }, [totalPages, safeCurrentPage]);
 
   // Previously approved contents for read-only inspection modal
   const approvedContents = useMemo(() => {
@@ -611,7 +648,7 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
     if (allVisibleSelected) {
       setSelectedContentIds(prev => prev.filter(id => !visibleIds.includes(id)));
     } else {
-      setSelectedContentIds(visibleIds);
+      setSelectedContentIds(prev => Array.from(new Set([...prev, ...visibleIds])));
     }
   };
 
@@ -750,7 +787,9 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
             </button>
           </div>
           <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
-            {teamContents.length} {teamContents.length === 1 ? 'contenido' : 'contenidos'} en total ({selectedContentIds.length} seleccionados)
+            {teamContents.length > 0
+              ? `Mostrando ${pageStartIndex + 1}–${Math.min(pageStartIndex + ITEMS_PER_PAGE, teamContents.length)} de ${teamContents.length} ${teamContents.length === 1 ? 'contenido' : 'contenidos'} (${selectedContentIds.length} seleccionados)`
+              : `0 contenidos en total (${selectedContentIds.length} seleccionados)`}
           </span>
         </div>
 
@@ -763,6 +802,7 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
             </p>
           </div>
         ) : (
+          <>
           <div className="overflow-x-auto">
             <table className="w-full table-fixed text-left border-collapse min-w-[1180px]">
               <thead>
@@ -925,6 +965,56 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
               </tbody>
             </table>
           </div>
+
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-slate-100">
+            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+              Página {safeCurrentPage} de {totalPages} · {ITEMS_PER_PAGE} por página
+            </span>
+
+            <div className="flex flex-wrap items-center justify-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
+                disabled={safeCurrentPage <= 1}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-black uppercase tracking-wider italic transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                <ChevronLeft size={14} />
+                Anterior
+              </button>
+
+              {pageNumbers.map((pageItem) =>
+                typeof pageItem === 'string' ? (
+                  <span key={pageItem} className="px-2 text-xs font-black text-slate-400 select-none">
+                    ...
+                  </span>
+                ) : (
+                  <button
+                    key={pageItem}
+                    type="button"
+                    onClick={() => setCurrentPage(pageItem)}
+                    className={`min-w-[34px] h-[34px] px-2.5 rounded-xl text-xs font-black italic transition-all cursor-pointer ${
+                      pageItem === safeCurrentPage
+                        ? 'bg-blue-600 text-white shadow-sm'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
+                  >
+                    {pageItem}
+                  </button>
+                )
+              )}
+
+              <button
+                type="button"
+                onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
+                disabled={safeCurrentPage >= totalPages}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-black uppercase tracking-wider italic transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                Siguiente
+                <ChevronRight size={14} />
+              </button>
+            </div>
+          </div>
+          </>
         )}
       </section>
 

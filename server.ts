@@ -237,9 +237,23 @@ interface FirebaseAppletConfig {
   apiKey: string;
 }
 
+const resolveAppFile = (fileName: string): string | null => {
+  const candidates = [
+    path.join(process.cwd(), fileName),
+    typeof __dirname !== "undefined" ? path.resolve(__dirname, "..", fileName) : "",
+    typeof __dirname !== "undefined" ? path.join(__dirname, fileName) : "",
+  ].filter(Boolean);
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return null;
+};
+
 const loadFirebaseConfig = (): FirebaseAppletConfig => {
   try {
-    const raw = fs.readFileSync(path.join(process.cwd(), "firebase-applet-config.json"), "utf8");
+    const configPath = resolveAppFile("firebase-applet-config.json");
+    if (!configPath) throw new Error("firebase-applet-config.json not found");
+    const raw = fs.readFileSync(configPath, "utf8");
     const parsed = JSON.parse(raw);
     return {
       projectId: parsed.projectId || "gen-lang-client-0987250248",
@@ -290,6 +304,7 @@ async function verifyFirebaseIdToken(
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ idToken }),
+        signal: AbortSignal.timeout(6000),
       }
     );
     if (!resp.ok) return null;
@@ -350,7 +365,11 @@ function invalidateServerCollectionCache(collectionName?: string): void {
     serverCollectionCache.clear();
     return;
   }
-  serverCollectionCache.delete(collectionName);
+  for (const key of Array.from(serverCollectionCache.keys())) {
+    if (key === collectionName || key.startsWith(`${collectionName}:`)) {
+      serverCollectionCache.delete(key);
+    }
+  }
 }
 
 async function listFirestoreCollection(
@@ -360,15 +379,15 @@ async function listFirestoreCollection(
 ): Promise<Array<Record<string, any>>> {
   const ttlMs = options.ttlMs ?? 0;
   const docLimit = options.limit ?? 300;
+  const cacheKey = `${collectionName}:${docLimit}:${idToken ? "auth" : "anon"}`;
   const now = Date.now();
-  const cached = serverCollectionCache.get(collectionName);
+  const cached = serverCollectionCache.get(cacheKey);
 
   if (!options.forceRefresh && ttlMs > 0 && cached && cached.expiresAt > now) {
     return cached.data;
   }
 
-  const flightKey = `${collectionName}:${docLimit}:${idToken ? "auth" : "anon"}`;
-  const existingFlight = serverInFlightLists.get(flightKey);
+  const existingFlight = serverInFlightLists.get(cacheKey);
   if (existingFlight) {
     return existingFlight;
   }
@@ -389,6 +408,7 @@ async function listFirestoreCollection(
             limit: docLimit,
           },
         }),
+        signal: AbortSignal.timeout(6000),
       });
       if (!resp.ok) {
         return cached?.data || results;
@@ -404,9 +424,10 @@ async function listFirestoreCollection(
         }
       }
       if (ttlMs > 0) {
-        serverCollectionCache.set(collectionName, {
+        const effectiveTtl = results.length > 0 ? ttlMs : Math.min(ttlMs, 30 * 1000);
+        serverCollectionCache.set(cacheKey, {
           data: results,
-          expiresAt: Date.now() + ttlMs,
+          expiresAt: Date.now() + effectiveTtl,
         });
       }
       return results;
@@ -414,11 +435,11 @@ async function listFirestoreCollection(
       console.warn(`Firestore REST list failed for ${collectionName}:`, err);
       return cached?.data || results;
     } finally {
-      serverInFlightLists.delete(flightKey);
+      serverInFlightLists.delete(cacheKey);
     }
   })();
 
-  serverInFlightLists.set(flightKey, fetchPromise);
+  serverInFlightLists.set(cacheKey, fetchPromise);
   return fetchPromise;
 }
 
@@ -526,6 +547,7 @@ async function queryFirestoreSingle(
           limit: 1,
         },
       }),
+      signal: AbortSignal.timeout(5000),
     });
     if (!resp.ok) return null;
     const rows: any = await resp.json();
@@ -1165,7 +1187,21 @@ ${urlEntries.join("\n")}
     }
   });
 
-  const isProduction = process.env.NODE_ENV === "production" || (typeof __filename !== 'undefined' && __filename.includes('dist'));
+  const resolveDistPath = (): string => {
+    const cwdDist = path.join(process.cwd(), "dist");
+    if (fs.existsSync(path.join(cwdDist, "index.html"))) {
+      return cwdDist;
+    }
+    if (typeof __dirname !== "undefined" && fs.existsSync(path.join(__dirname, "index.html"))) {
+      return __dirname;
+    }
+    return cwdDist;
+  };
+
+  const distPath = resolveDistPath();
+  const isProduction =
+    process.env.NODE_ENV === "production" ||
+    (typeof __filename !== "undefined" && __filename.includes("dist"));
   let vite: any = null;
   if (!isProduction) {
     const { createServer: createViteServer } = await import("vite");
@@ -1181,7 +1217,7 @@ ${urlEntries.join("\n")}
       const raw = fs.readFileSync(templatePath, "utf-8");
       return vite.transformIndexHtml(reqUrl, raw);
     }
-    const distTemplate = path.join(process.cwd(), "dist", "index.html");
+    const distTemplate = path.join(distPath, "index.html");
     return fs.readFileSync(distTemplate, "utf-8");
   };
 
@@ -1435,6 +1471,11 @@ ${urlEntries.join("\n")}
     }
   });
 
+  // Explicit 404 for unknown /api/* routes so they never return SPA HTML
+  app.use("/api", (_req, res) => {
+    return res.status(404).json({ ok: false, error: "Endpoint no encontrado." });
+  });
+
   // Vite middleware / Production static handler
   if (!isProduction && vite) {
     // HMR is disabled in this environment; avoid opening a dead WebSocket from /@vite/client
@@ -1455,13 +1496,57 @@ ${urlEntries.join("\n")}
 
     app.use(vite.middlewares);
   } else {
-    const distPath = path.join(process.cwd(), "dist");
-    app.use(express.static(distPath));
-    app.get("*all", (req, res) => res.sendFile(path.join(distPath, "index.html")));
+    app.use(
+      express.static(distPath, {
+        index: false,
+        setHeaders: (res, filePath) => {
+          const base = path.basename(filePath);
+          if (
+            base === "index.html" ||
+            base === "sw.js" ||
+            base === "registerSW.js" ||
+            base === "sw-push.js" ||
+            base === "firebase-messaging-sw.js" ||
+            base === "manifest.webmanifest"
+          ) {
+            res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+          } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+            res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+          }
+        },
+      })
+    );
+
+    // Missing hashed assets must return 404 (never index.html) to avoid JS module MIME-type crashes
+    app.use("/assets", (_req, res) => {
+      return res.status(404).type("text/plain").send("Asset not found");
+    });
+
+    const indexHtmlPath = path.join(distPath, "index.html");
+    app.get("*all", (_req, res) => {
+      if (!fs.existsSync(indexHtmlPath)) {
+        return res
+          .status(503)
+          .type("text/plain")
+          .send("Build de producción no encontrado (ejecuta npm run build).");
+      }
+      res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+      return res.sendFile(indexHtmlPath);
+    });
   }
 
+  app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    console.error("Unhandled Express error:", err);
+    if (res.headersSent) return;
+    const status = typeof err?.status === "number" ? err.status : 500;
+    return res.status(status).json({
+      ok: false,
+      error: status === 400 ? "Solicitud mal formada." : "Error interno del servidor.",
+    });
+  });
+
   app.listen(PORT, "0.0.0.0", () => {
-    console.log(`Server running on http://localhost:${PORT}`);
+    console.log(`Server running on http://localhost:${PORT} (mode: ${isProduction ? "production" : "dev"})`);
   });
 }
 startServer();

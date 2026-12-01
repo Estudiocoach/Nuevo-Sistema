@@ -1,11 +1,21 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, User, Mail, Shield, Camera, Save, LogOut, Upload, CheckCircle2, Calendar, Loader2 } from 'lucide-react';
+import { X, User, Mail, Shield, Camera, Save, LogOut, Upload, CheckCircle2, Calendar, Loader2, Bell, BellOff } from 'lucide-react';
 import { User as UserType } from '../types';
 import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../services/firebase';
 import { invalidateFsCache } from '../services/firestoreCache';
 import { toast } from 'sonner';
+import {
+  isPushSupported,
+  isIOSDevice,
+  isStandalonePWA,
+  getNotificationPermissionSafe,
+  isCurrentDevicePushSubscribed,
+  subscribeDeviceToPush,
+  unsubscribeDeviceFromPush,
+  dispatchPushNotification,
+} from '../lib/pushNotifications';
 
 export const UserProfileModal = ({ isOpen, onClose, user, onUpdate, hasCalendar, handleConnectCalendar, isConnecting }: any) => {
   const [formData, setFormData] = useState(user);
@@ -13,12 +23,86 @@ export const UserProfileModal = ({ isOpen, onClose, user, onUpdate, hasCalendar,
   const [saveSuccess, setSaveSuccess] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const [pushSubscribed, setPushSubscribed] = useState(false);
+  const [pushLoading, setPushLoading] = useState(false);
+  const [pushTesting, setPushTesting] = useState(false);
+  const [pushPermission, setPushPermission] = useState<NotificationPermission | 'unsupported'>(() =>
+    getNotificationPermissionSafe()
+  );
+  const pushSupported = isPushSupported();
+  const isIOS = isIOSDevice();
+  const isStandalone = isStandalonePWA();
+
   // Sync formData whenever the modal opens or the active authenticated user changes
   useEffect(() => {
     if (user) {
       setFormData(user);
     }
   }, [user, isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || !user?.id) return;
+    let mounted = true;
+    const refresh = async () => {
+      setPushPermission(getNotificationPermissionSafe());
+      const active = await isCurrentDevicePushSubscribed(user.id);
+      if (mounted) setPushSubscribed(active);
+    };
+    void refresh();
+    return () => {
+      mounted = false;
+    };
+  }, [user?.id, isOpen]);
+
+  const handleTogglePush = async () => {
+    if (!user?.id) return;
+    setPushLoading(true);
+    try {
+      if (pushSubscribed) {
+        await unsubscribeDeviceFromPush(user.id);
+        setPushSubscribed(false);
+        toast.info('Notificaciones push desactivadas en este dispositivo');
+      } else {
+        const res = await subscribeDeviceToPush(user);
+        setPushPermission(getNotificationPermissionSafe());
+        if (res.ok) {
+          setPushSubscribed(true);
+          toast.success('Notificaciones push activadas en este dispositivo');
+        } else if (res.reason === 'ios_install_required') {
+          toast.info('En iPhone/iPad agrega la app a la pantalla de inicio desde Safari primero.');
+        } else if (res.reason === 'denied') {
+          toast.error('Las notificaciones están bloqueadas en el navegador. Habilítalas en configuración.');
+        } else if (res.reason === 'unsupported') {
+          toast.error('Este navegador no soporta notificaciones push.');
+        } else if (res.reason === 'error') {
+          toast.error(res.error || 'No se pudieron activar las notificaciones push.');
+        }
+      }
+    } finally {
+      setPushLoading(false);
+    }
+  };
+
+  const handleTestPush = async () => {
+    setPushTesting(true);
+    try {
+      const res = await dispatchPushNotification({
+        title: 'Estudio Coach • Prueba de Push',
+        body: 'Las notificaciones push están funcionando en este dispositivo.',
+        type: 'sistema',
+        includeSelf: true,
+        isTest: true,
+        tag: `ec-test-push-${Date.now()}`,
+      });
+      if (res.ok && (res.sent || 0) > 0) {
+        toast.success('Notificación de prueba enviada');
+      } else {
+        toast.info('Activa primero las notificaciones en este dispositivo.');
+      }
+    } finally {
+      setPushTesting(false);
+    }
+  };
 
   const handleSave = async () => {
     if (!user?.id) return;
@@ -198,6 +282,63 @@ export const UserProfileModal = ({ isOpen, onClose, user, onUpdate, hasCalendar,
                   Sincroniza tus jornadas de grabación, reuniones y tareas automáticamente.
                 </p>
               )}
+            </div>
+
+            {/* Push Notifications Section */}
+            <div className="pt-4 space-y-3 border-t border-slate-100">
+              <div className="flex items-center justify-between px-4">
+                <div className="flex items-center gap-2">
+                  <Bell size={14} className={pushSubscribed ? "text-emerald-500" : "text-slate-400"} />
+                  <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Notificaciones Push</span>
+                </div>
+                {pushSubscribed && (
+                  <span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded-full text-[8px] font-black uppercase tracking-widest">
+                    Activadas
+                  </span>
+                )}
+              </div>
+
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={handleTogglePush}
+                  disabled={pushLoading || !pushSupported}
+                  className={`flex-1 py-4 rounded-[20px] font-black uppercase text-[9px] tracking-widest italic flex items-center justify-center gap-3 transition-all border-2 disabled:opacity-50 ${
+                    pushSubscribed
+                      ? "border-emerald-100 bg-white text-emerald-600 hover:bg-emerald-50"
+                      : "border-blue-100 bg-blue-50 text-blue-700 hover:bg-blue-100"
+                  }`}
+                >
+                  {pushLoading ? (
+                    <Loader2 size={14} className="animate-spin" />
+                  ) : pushSubscribed ? (
+                    <BellOff size={14} />
+                  ) : (
+                    <Bell size={14} />
+                  )}
+                  {pushSubscribed ? 'Desactivar Push' : 'Activar Push en este Dispositivo'}
+                </button>
+                {pushSubscribed && (
+                  <button
+                    type="button"
+                    onClick={handleTestPush}
+                    disabled={pushTesting}
+                    className="px-4 py-4 rounded-[20px] border-2 border-slate-100 bg-slate-50 text-[#0F172A] font-black uppercase text-[9px] tracking-widest hover:bg-slate-100 transition-all disabled:opacity-50"
+                  >
+                    {pushTesting ? '...' : 'Probar'}
+                  </button>
+                )}
+              </div>
+
+              <p className="text-[9px] font-medium text-slate-400 text-center px-6 leading-relaxed">
+                {!pushSupported
+                  ? 'Este navegador no soporta notificaciones push.'
+                  : isIOS && !isStandalone
+                  ? 'En iPhone/iPad agrega la app a la pantalla de inicio desde Safari primero.'
+                  : pushPermission === 'denied'
+                  ? 'Las notificaciones están bloqueadas en el navegador.'
+                  : 'Recibe alertas instantáneas en tu celular o PC incluso con la app cerrada.'}
+              </p>
             </div>
           </div>
         </div>

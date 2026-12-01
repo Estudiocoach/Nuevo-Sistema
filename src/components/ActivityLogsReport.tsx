@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { collection, query, orderBy, limit } from 'firebase/firestore';
 import { db } from '../services/firebase';
-import { getDocsSmart, FS_TTL_SHORT } from '../services/firestoreCache';
+import { getDocsSmart, FS_TTL_OPERATIONAL } from '../services/firestoreCache';
 import { Clock, RefreshCcw, Edit3, AlertCircle, CheckCircle2 } from 'lucide-react';
 
 interface ActivityLog {
@@ -18,7 +18,8 @@ interface ActivityLog {
 
 export const ActivityLogsReport = () => {
   const [logs, setLogs] = useState<ActivityLog[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const [hasLoaded, setHasLoaded] = useState(false);
 
   const loadLogs = async (forceRefresh = false) => {
     setLoading(true);
@@ -26,43 +27,20 @@ export const ActivityLogsReport = () => {
       const q = query(
         collection(db, 'activity_logs'),
         orderBy('timestamp', 'desc'),
-        limit(120)
+        limit(40)
       );
-      const rawDocs = await getDocsSmart<ActivityLog>(q, 'activity_logs_120', {
-        ttlMs: FS_TTL_SHORT,
+      const rawDocs = await getDocsSmart<ActivityLog>(q, 'activity_logs_40', {
+        ttlMs: FS_TTL_OPERATIONAL,
         forceRefresh,
       });
       setLogs([...rawDocs].reverse());
+      setHasLoaded(true);
     } catch (error) {
       console.error("Error fetching activity logs:", error);
     } finally {
       setLoading(false);
     }
   };
-
-  // Fetch bounded Activity Logs once on mount using IndexedDB cache
-  useEffect(() => {
-    let active = true;
-    const init = async () => {
-      try {
-        const q = query(
-          collection(db, 'activity_logs'),
-          orderBy('timestamp', 'desc'),
-          limit(120)
-        );
-        const rawDocs = await getDocsSmart<ActivityLog>(q, 'activity_logs_120', {
-          ttlMs: FS_TTL_SHORT,
-        });
-        if (active) setLogs([...rawDocs].reverse());
-      } catch (error) {
-        console.error("Error fetching activity logs:", error);
-      } finally {
-        if (active) setLoading(false);
-      }
-    };
-    init();
-    return () => { active = false; };
-  }, []);
 
   const metrics = useMemo(() => {
     const contentLogs = new Map<string, ActivityLog[]>();
@@ -263,21 +241,35 @@ export const ActivityLogsReport = () => {
 
        <div className="mt-8">
          <div className="flex items-center justify-between mb-4">
-           <h5 className="text-xs font-black text-slate-400 uppercase tracking-widest">Registro Histórico Detallado (Últimos 120)</h5>
+           <h5 className="text-xs font-black text-slate-400 uppercase tracking-widest">Registro Histórico Detallado (Últimos 40)</h5>
            <button
              type="button"
-             onClick={() => loadLogs(true)}
+             onClick={() => loadLogs(hasLoaded)}
              disabled={loading}
-             className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all disabled:opacity-50"
+             className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all disabled:opacity-50 cursor-pointer"
            >
              <RefreshCcw size={12} className={loading ? 'animate-spin' : ''} />
-             Actualizar
+             {hasLoaded ? 'Actualizar' : 'Cargar Últimos 40 Logs'}
            </button>
          </div>
-         <div className="h-64 overflow-y-auto pr-2 space-y-2 custom-scrollbar">
-           {loading ? <p className="text-xs text-slate-400">Cargando logs...</p> : 
-            displayLogs.length === 0 ? <p className="text-xs text-slate-400">No hay registros aún.</p> :
-            displayLogs.map(log => (
+         {!hasLoaded && !loading ? (
+           <div className="p-6 bg-slate-50 border border-slate-200 rounded-xl text-center space-y-2">
+             <p className="text-xs font-bold text-slate-600">
+               Para optimizar el consumo de Firebase, los logs de actividad se cargan bajo demanda.
+             </p>
+             <button
+               type="button"
+               onClick={() => loadLogs(false)}
+               className="px-4 py-2 bg-[#0F172A] text-white rounded-lg text-[10px] font-black uppercase tracking-wider hover:bg-slate-800 transition-colors cursor-pointer"
+             >
+               Cargar Métricas y Últimos 40 Logs
+             </button>
+           </div>
+         ) : (
+           <div className="h-64 overflow-y-auto pr-2 space-y-2 custom-scrollbar">
+             {loading ? <p className="text-xs text-slate-400">Cargando logs...</p> : 
+              displayLogs.length === 0 ? <p className="text-xs text-slate-400">No hay registros aún.</p> :
+              displayLogs.map(log => (
              <div key={log.id} className="p-4 bg-white border border-slate-100 rounded-xl flex flex-col md:flex-row md:items-center justify-between text-xs gap-3">
                <div className="flex flex-col">
                   <span className="font-bold text-[#0F172A] uppercase tracking-wide mb-1">
@@ -296,7 +288,8 @@ export const ActivityLogsReport = () => {
                </div>
              </div>
            ))}
-         </div>
+           </div>
+         )}
        </div>
     </div>
   );

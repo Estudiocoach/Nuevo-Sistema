@@ -9,6 +9,7 @@ import { Campaign, Client, Property, Quarter, QuarterSettings, User } from '../t
 import { StatCard } from './CalendarPrimitives';
 import { DataMigrationModule } from './DataMigrationModule';
 import { ActivityLogsReport } from './ActivityLogsReport';
+import { CampaignAuditRecoveryPanel } from './CampaignAuditRecoveryPanel';
 
 interface AdminDashboardViewProps {
   isAdmin: boolean;
@@ -26,6 +27,7 @@ interface AdminDashboardViewProps {
   setQuarterSettings: (qs: QuarterSettings) => void;
   onResetAllTeamsLocal: () => void;
   onSelectProperty: (p: Property) => void;
+  onCampaignsReloaded?: (rawCampaigns: Campaign[]) => void;
 }
 
 export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
@@ -44,6 +46,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   setQuarterSettings,
   onResetAllTeamsLocal,
   onSelectProperty,
+  onCampaignsReloaded,
 }) => {
   const activeScopedProps = properties.filter(
     (p) => !p.isDecommissioned && (!activeClientId || activeClientId === 'all' || p.clientId === activeClientId)
@@ -187,6 +190,19 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           </div>
         </div>
       </div>
+
+      {isAdmin && (
+        <div className="pt-4">
+          <CampaignAuditRecoveryPanel
+            isAdmin={isAdmin}
+            clients={allClients}
+            allCampaigns={allCampaigns}
+            activeClientId={activeClientId}
+            activeQuarter={activeQuarter}
+            onCampaignsReloaded={onCampaignsReloaded}
+          />
+        </div>
+      )}
 
       <div className="pt-8">
         <DataMigrationModule

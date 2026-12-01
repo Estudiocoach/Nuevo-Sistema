@@ -9,8 +9,9 @@ import {
 } from 'firebase/firestore';
 
 export const FS_TTL_STATIC = 6 * 60 * 60 * 1000; // 6 hours for reference/catalog collections
-export const FS_TTL_OPERATIONAL = 15 * 60 * 1000; // 15 minutes for operational collections
-export const FS_TTL_SHORT = 5 * 60 * 1000; // 5 minutes for logs & user self-profile
+export const FS_TTL_OPERATIONAL = 60 * 60 * 1000; // 60 minutes for operational collections (invalidated immediately on local writes)
+export const FS_TTL_MEDIUM = 30 * 60 * 1000; // 30 minutes for campaigns/shared feeds
+export const FS_TTL_SHORT = 15 * 60 * 1000; // 15 minutes for logs & user self-profile
 
 const TTL_PREFIX = 'fs_ttl_';
 const EMPTY_PREFIX = 'fs_empty_';

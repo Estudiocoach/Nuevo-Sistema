@@ -1,13 +1,27 @@
 import { CalendarContent, CalendarSprint, Campaign, Client, Quarter } from '../types';
 import { standardizeDate } from './dateUtils';
 
+const normalizeClientText = (raw?: string | null): string => {
+  if (!raw || typeof raw !== 'string') return '';
+  return raw
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ');
+};
+
 export const normalizeQuarter = (raw?: string | null): Quarter | null => {
   if (!raw || typeof raw !== 'string') return null;
   const upper = raw.trim().toUpperCase();
   if (upper === 'Q1' || upper === 'Q2' || upper === 'Q3' || upper === 'Q4') {
     return upper as Quarter;
   }
-  const match = upper.match(/(?:^|[^A-Z0-9])Q([1-4])(?:[^0-9]|$)/) || upper.match(/Q([1-4])/);
+  const match =
+    upper.match(/(?:^|[^A-Z0-9])Q([1-4])(?:[^0-9]|$)/) ||
+    upper.match(/Q([1-4])/) ||
+    upper.match(/TRIMESTRE\s*([1-4])/) ||
+    upper.match(/^([1-4])$/);
   if (match) {
     return `Q${match[1]}` as Quarter;
   }
@@ -19,13 +33,29 @@ export const inferQuarterFromSprints = (sprints?: CalendarSprint[]): Quarter | n
   const counts: Record<Quarter, number> = { Q1: 0, Q2: 0, Q3: 0, Q4: 0 };
 
   const addDate = (rawDate?: string) => {
-    if (!rawDate) return;
+    if (!rawDate || typeof rawDate !== 'string') return;
+    let month: number | null = null;
     const iso = standardizeDate(rawDate);
-    if (!iso) return;
-    const parts = iso.split('-');
-    if (parts.length < 2) return;
-    const month = parseInt(parts[1], 10);
-    if (isNaN(month) || month < 1 || month > 12) return;
+    if (iso) {
+      const parts = iso.split('-');
+      if (parts.length >= 2) {
+        const parsedMonth = parseInt(parts[1], 10);
+        if (!isNaN(parsedMonth) && parsedMonth >= 1 && parsedMonth <= 12) {
+          month = parsedMonth;
+        }
+      }
+    } else {
+      // Fallback for short DD/MM dates without year
+      const shortMatch = rawDate.trim().match(/^(\d{1,2})[\/\-](\d{1,2})$/);
+      if (shortMatch) {
+        const parsedMonth = parseInt(shortMatch[2], 10);
+        if (!isNaN(parsedMonth) && parsedMonth >= 1 && parsedMonth <= 12) {
+          month = parsedMonth;
+        }
+      }
+    }
+
+    if (!month) return;
     if (month <= 3) counts.Q1 += 1;
     else if (month <= 6) counts.Q2 += 1;
     else if (month <= 9) counts.Q3 += 1;
@@ -73,7 +103,17 @@ export const resolveCampaignQuarter = (camp?: Partial<Campaign> | null): Quarter
     }
   }
 
-  return inferQuarterFromSprints(camp.sprints);
+  const fromDates = inferQuarterFromSprints(camp.sprints);
+  if (fromDates) return fromDates;
+
+  // Final fallback: check sprint titles/goals for explicit Q1-Q4 mention
+  for (const sp of camp.sprints || []) {
+    const text = `${sp?.name || ''} ${sp?.goal || ''}`;
+    const spMatch = text.match(/\b(Q[1-4])\b/i);
+    if (spMatch) return spMatch[1].toUpperCase() as Quarter;
+  }
+
+  return null;
 };
 
 export const matchesCampaignQuarter = (camp?: Partial<Campaign> | null, activeQuarter?: Quarter | string | null): boolean => {
@@ -84,9 +124,14 @@ export const matchesCampaignQuarter = (camp?: Partial<Campaign> | null, activeQu
 };
 
 const extractClientHintFromCampaignId = (campId?: string): string => {
-  if (!campId || !campId.startsWith('campaign_')) return '';
-  const withoutPrefix = campId.slice('campaign_'.length);
-  return withoutPrefix.replace(/_Q[1-4]$/i, '').trim();
+  if (!campId) return '';
+  if (campId.startsWith('campaign_')) {
+    const withoutPrefix = campId.slice('campaign_'.length);
+    return withoutPrefix.replace(/_Q[1-4]$/i, '').trim();
+  }
+  const qSuffixMatch = campId.match(/^(.+?)_Q[1-4]$/i);
+  if (qSuffixMatch) return qSuffixMatch[1].trim();
+  return '';
 };
 
 export const resolveClientForCampaign = (camp: Partial<Campaign> | undefined | null, clients: Client[]): Client | undefined => {
@@ -96,16 +141,35 @@ export const resolveClientForCampaign = (camp: Partial<Campaign> | undefined | n
     extractClientHintFromCampaignId(camp.id),
   ].filter(Boolean);
 
+  // First pass: exact ID match takes top priority
   for (const raw of candidates) {
-    const lower = raw.toLowerCase();
+    const exactIdMatch = clients.find((c) => c.id === raw);
+    if (exactIdMatch) return exactIdMatch;
+  }
+
+  // Second pass: normalized name / fantasyName match
+  for (const raw of candidates) {
+    const norm = normalizeClientText(raw);
+    if (!norm) continue;
     const matched = clients.find(
       (c) =>
-        c.id === raw ||
-        (c.name && c.name.trim().toLowerCase() === lower) ||
-        (c.fantasyName && c.fantasyName.trim().toLowerCase() === lower)
+        normalizeClientText(c.name) === norm ||
+        normalizeClientText(c.fantasyName) === norm
     );
     if (matched) return matched;
   }
+
+  // Third pass: check if campaign name mentions a client name explicitly
+  const normCampName = normalizeClientText(camp.name);
+  if (normCampName) {
+    const byCampName = clients.find((c) => {
+      const n1 = normalizeClientText(c.name);
+      const n2 = normalizeClientText(c.fantasyName);
+      return (n1 && normCampName.includes(n1)) || (n2 && normCampName.includes(n2));
+    });
+    if (byCampName) return byCampName;
+  }
+
   return undefined;
 };
 
@@ -125,37 +189,48 @@ export const matchesCampaignClient = (
   if (!targetClientId || targetClientId === 'all') return true;
 
   const trimmedTarget = targetClientId.trim();
-  const lowerTarget = trimmedTarget.toLowerCase();
+  const normTarget = normalizeClientText(trimmedTarget);
+
+  if ((camp.clientId || '').trim() === trimmedTarget) return true;
 
   const resolvedTarget =
     targetClientObj ||
     clients.find(
       (c) =>
         c.id === trimmedTarget ||
-        (c.name && c.name.trim().toLowerCase() === lowerTarget) ||
-        (c.fantasyName && c.fantasyName.trim().toLowerCase() === lowerTarget)
+        normalizeClientText(c.name) === normTarget ||
+        normalizeClientText(c.fantasyName) === normTarget
     );
 
   const resolvedCampClient = resolveClientForCampaign(camp, clients);
   if (resolvedTarget && resolvedCampClient) {
-    return resolvedTarget.id === resolvedCampClient.id;
+    if (resolvedTarget.id === resolvedCampClient.id) return true;
+    // Also match across duplicate client records sharing identical normalized name/fantasyName
+    const targetNames = [normalizeClientText(resolvedTarget.name), normalizeClientText(resolvedTarget.fantasyName)].filter(Boolean);
+    const campNames = [normalizeClientText(resolvedCampClient.name), normalizeClientText(resolvedCampClient.fantasyName)].filter(Boolean);
+    if (targetNames.some((n) => campNames.includes(n))) return true;
   }
 
   const rawCampClient = (camp.clientId || '').trim();
-  const lowerCampClient = rawCampClient.toLowerCase();
+  const normCampClient = normalizeClientText(rawCampClient);
 
-  if (rawCampClient === trimmedTarget || lowerCampClient === lowerTarget) return true;
+  if (rawCampClient === trimmedTarget || (normCampClient && normCampClient === normTarget)) return true;
   if (resolvedTarget) {
     if (rawCampClient === resolvedTarget.id) return true;
-    if (resolvedTarget.name && lowerCampClient === resolvedTarget.name.trim().toLowerCase()) return true;
-    if (resolvedTarget.fantasyName && lowerCampClient === resolvedTarget.fantasyName.trim().toLowerCase()) return true;
+    if (resolvedTarget.name && normCampClient === normalizeClientText(resolvedTarget.name)) return true;
+    if (resolvedTarget.fantasyName && normCampClient === normalizeClientText(resolvedTarget.fantasyName)) return true;
   }
 
   const hint = extractClientHintFromCampaignId(camp.id);
   if (hint) {
-    const lowerHint = hint.toLowerCase();
-    if (lowerHint === lowerTarget) return true;
-    if (resolvedTarget && (hint === resolvedTarget.id || lowerHint === resolvedTarget.name?.trim().toLowerCase() || lowerHint === resolvedTarget.fantasyName?.trim().toLowerCase())) {
+    const normHint = normalizeClientText(hint);
+    if (normHint === normTarget) return true;
+    if (
+      resolvedTarget &&
+      (hint === resolvedTarget.id ||
+        normHint === normalizeClientText(resolvedTarget.name) ||
+        normHint === normalizeClientText(resolvedTarget.fantasyName))
+    ) {
       return true;
     }
   }
@@ -210,9 +285,10 @@ export const mergeDuplicateCampaigns = (campaignsList: Campaign[], clients: Clie
   campaignsList.forEach((camp) => {
     if (!camp) return;
     const canonicalClient = getCanonicalCampaignClientId(camp, clients);
-    if (!canonicalClient) return;
+    if (!canonicalClient && countCampaignSprints(camp) === 0) return;
+    const clientBucketKey = canonicalClient ? canonicalClient.toLowerCase() : `__orphan_${camp.id}`;
     const resolvedQ = resolveCampaignQuarter(camp);
-    const key = `${canonicalClient.toLowerCase()}::${resolvedQ || camp.id}`;
+    const key = `${clientBucketKey}::${resolvedQ || camp.id}`;
     const bucket = grouped.get(key);
     if (bucket) {
       bucket.push(camp);

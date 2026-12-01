@@ -6,7 +6,7 @@ import { getMessaging, onMessage } from 'firebase/messaging';
 
 // Add to your existing imports
 import { app, auth, db, messaging, requestNotificationPermission, isDevEnvironment, getColName } from './services/firebase';
-import { getDocsSmart, getDocSmart, invalidateFsCache, clearAllFsCaches, FS_TTL_STATIC, FS_TTL_OPERATIONAL, FS_TTL_SHORT } from './services/firestoreCache';
+import { getDocsSmart, getDocSmart, invalidateFsCache, clearAllFsCaches, FS_TTL_STATIC, FS_TTL_OPERATIONAL, FS_TTL_MEDIUM, FS_TTL_SHORT } from './services/firestoreCache';
 import { getDaysInQuarter, standardizeDate } from './lib/dateUtils';
 import {
   deduplicateSprintsList,
@@ -57,7 +57,6 @@ import {
   Fingerprint,
   Compass,
   Megaphone,
-  RefreshCw,
   BookOpen,
   AlertTriangle,
   ExternalLink
@@ -784,6 +783,7 @@ export default function App() {
       });
 
       await Promise.all(updatePromises);
+      invalidateFsCache('campaigns');
       
       toast.success('Datos reiniciados correctamente para el trimestre');
     } catch (error) {
@@ -974,17 +974,6 @@ export default function App() {
   const cleanedOldNotifsRef = useRef(false);
   const cleanedTestCommentsRef = useRef(false);
   const loadedModulesRef = useRef<Set<string>>(new Set());
-  const [syncTick, setSyncTick] = useState(0);
-  const [isSyncingDb, setIsSyncingDb] = useState(false);
-
-  const handleForceSyncAll = useCallback(() => {
-    setIsSyncingDb(true);
-    clearAllFsCaches();
-    loadedModulesRef.current.clear();
-    setSyncTick(t => t + 1);
-    toast.success('Sincronizando datos actualizados con la base de datos...');
-    setTimeout(() => setIsSyncingDb(false), 1200);
-  }, []);
 
   const initialNotifLoadDoneRef = useRef(false);
   const knownNotifIdsRef = useRef<Set<string>>(new Set());
@@ -1005,7 +994,7 @@ export default function App() {
     if (!isAuthenticated) return;
 
     const cutoffDate = new Date('2026-10-15T00:00:00Z').getTime();
-    const q = query(collection(db, 'notifications'), where('read', '==', false), limit(150));
+    const q = query(collection(db, 'notifications'), where('read', '==', false), limit(40));
 
     const unsub = onSnapshot(q, (snap) => {
       const toCleanupIds: string[] = [];
@@ -1469,7 +1458,7 @@ export default function App() {
 
     loadUserAndDirectory();
     return () => { cancelled = true; };
-  }, [isAuthenticated, authUser, syncTick, resolveAuthUserDocument]);
+  }, [isAuthenticated, authUser, resolveAuthUserDocument]);
 
   // Keep Equipo y Roles fresh from Firestore whenever entering the users tab
   useEffect(() => {
@@ -1500,10 +1489,10 @@ export default function App() {
     const loadReferenceData = async () => {
       try {
         const [allC, rolesList, quartersData, rolePermsData] = await Promise.all([
-          getDocsSmart<Client>(collection(db, 'clients'), 'clients', { ttlMs: FS_TTL_SHORT }),
-          getDocsSmart<CustomRole>(collection(db, 'roles'), 'roles', { ttlMs: FS_TTL_SHORT }),
+          getDocsSmart<Client>(collection(db, 'clients'), 'clients', { ttlMs: FS_TTL_OPERATIONAL }),
+          getDocsSmart<CustomRole>(collection(db, 'roles'), 'roles', { ttlMs: FS_TTL_OPERATIONAL }),
           getDocSmart<QuarterSettings>(doc(db, 'settings', 'quarters'), 'settings_quarters', { ttlMs: FS_TTL_STATIC }),
-          getDocSmart<Record<string, any>>(doc(db, 'settings', 'rolePermissions'), 'settings_rolePermissions', { ttlMs: FS_TTL_SHORT })
+          getDocSmart<Record<string, any>>(doc(db, 'settings', 'rolePermissions'), 'settings_rolePermissions', { ttlMs: FS_TTL_OPERATIONAL })
         ]);
 
         if (cancelled) return;
@@ -1575,49 +1564,57 @@ export default function App() {
 
     loadReferenceData();
     return () => { cancelled = true; };
-  }, [isAuthenticated, currentUser.id, isAdmin, syncTick]);
+  }, [isAuthenticated, currentUser.id, isAdmin]);
 
-  // Realtime listener for workspace campaigns (load all quarters so legacy/untagged docs and instant Q-switching never drop campaigns)
+  // Cache-first load for workspace campaigns (scoped by assigned clients for non-admin/director roles)
   useEffect(() => {
-    if (!isAuthenticated || !currentUser.id) return;
+    if (!isAuthenticated || !currentUser.id || !isDataLoaded) return;
+    let cancelled = false;
 
-    const campaignsQ = query(collection(db, 'campaigns'));
-    const unsubCamps = onSnapshot(campaignsQ, (snap) => {
-      campaignsSnapshotReadyRef.current = true;
-      setAllCampaigns(snap.docs.map(d => ({ id: d.id, ...d.data() }) as Campaign));
-    }, (error) => handleFirestoreError(error, OperationType.GET, 'campaigns'));
+    const loadCampaigns = async () => {
+      try {
+        let q: any = collection(db, 'campaigns');
+        let cacheKey = 'campaigns_all';
 
-    return () => {
-      unsubCamps();
+        if (!isAdmin && !isDirector) {
+          const allowedKeys = Array.from(
+            new Set(
+              clients
+                .flatMap((c) => [c.id, c.name, c.fantasyName])
+                .filter((v): v is string => Boolean(v && String(v).trim()))
+                .map((v) => String(v).trim())
+            )
+          );
+          if (allowedKeys.length === 0) {
+            if (!cancelled) {
+              campaignsSnapshotReadyRef.current = true;
+              setAllCampaigns([]);
+            }
+            return;
+          }
+          if (allowedKeys.length <= 10) {
+            q = query(collection(db, 'campaigns'), where('clientId', 'in', allowedKeys));
+            cacheKey = `campaigns_scoped_${currentUser.id}`;
+          }
+        }
+
+        const docs = await getDocsSmart<Campaign>(q, cacheKey, { ttlMs: FS_TTL_MEDIUM });
+        if (!cancelled) {
+          campaignsSnapshotReadyRef.current = true;
+          setAllCampaigns(docs);
+        }
+      } catch (error) {
+        handleFirestoreError(error, OperationType.GET, 'campaigns');
+      }
     };
-  }, [isAuthenticated, currentUser.id]);
 
-  // Tab-scoped realtime listeners for organic/follower tabs (staff only)
+    loadCampaigns();
+    return () => { cancelled = true; };
+  }, [isAuthenticated, currentUser.id, isDataLoaded, isAdmin, isDirector, clients]);
+
+  // Lazy-load secondary collections ONLY when the user opens a tab/modal that consumes them (client-scoped where safe)
   useEffect(() => {
-    if (!isAuthenticated || !currentUser.id || isClient) return;
-    if (!['crm', 'community_manager', 'estadisticas_organico', 'cercania', 'seguimiento_organico'].includes(activeTab)) {
-      return;
-    }
-
-    const followersQ = query(collection(db, 'followers'));
-    const unsubFollowers = onSnapshot(followersQ, (snap) => {
-      setAllFollowers(snap.docs.map(d => ({ id: d.id, ...d.data() }) as Follower));
-    }, (error) => handleFirestoreError(error, OperationType.GET, 'followers'));
-
-    const organicFollowsQ = query(collection(db, 'organic_follows'));
-    const unsubOrganic = onSnapshot(organicFollowsQ, (snap) => {
-      setAllOrganicFollows(snap.docs.map(d => ({ id: d.id, ...d.data() }) as OrganicFollow));
-    }, (error) => handleFirestoreError(error, OperationType.GET, 'organic_follows'));
-
-    return () => {
-      unsubFollowers();
-      unsubOrganic();
-    };
-  }, [isAuthenticated, currentUser.id, isClient, activeTab]);
-
-  // Lazy-load secondary collections ONLY when the user opens a tab/modal that consumes them
-  useEffect(() => {
-    if (!isAuthenticated || !currentUser.id) return;
+    if (!isAuthenticated || !currentUser.id || !isDataLoaded) return;
     let cancelled = false;
 
     const ensureCollection = async (
@@ -1634,16 +1631,97 @@ export default function App() {
       }
     };
 
-    ensureCollection('properties', async () => {
-      const allProps = await getDocsSmart<Property>(
-        collection(db, 'properties'),
-        'properties',
-        { ttlMs: FS_TTL_OPERATIONAL }
+    const mergeClientScopedList = <T extends { id: string; clientId?: string }>(
+      prev: T[],
+      nextDocs: T[],
+      keys: string[]
+    ): T[] => {
+      if (keys.length === 0) return nextDocs;
+      const keySet = new Set(keys.map((k) => k.toLowerCase()));
+      const nextIds = new Set(nextDocs.map((d) => d.id));
+      const kept = prev.filter(
+        (item) => !nextIds.has(item.id) && (!item.clientId || !keySet.has(item.clientId.toLowerCase()))
       );
-      if (!cancelled) {
-        setAllProperties(allProps);
+      return [...kept, ...nextDocs];
+    };
+
+    const activeClientKeys =
+      activeClientId && activeClientId !== 'all'
+        ? Array.from(
+            new Set(
+              [activeClientId, selectedClientObj?.id, selectedClientObj?.name, selectedClientObj?.fantasyName]
+                .filter((v): v is string => Boolean(v && String(v).trim()))
+                .map((v) => String(v).trim())
+            )
+          ).slice(0, 10)
+        : [];
+    const clientScopeId = selectedClientObj?.id || activeClientId || 'all';
+
+    // Load followers only in modules that consume them, scoped to active client when selected
+    if (!isClient && ['crm', 'community_manager', 'estadisticas_organico', 'cercania', 'seguimiento_organico'].includes(activeTab)) {
+      const fCacheKey = activeClientKeys.length > 0 ? `followers_client_${clientScopeId}` : 'followers_all';
+      ensureCollection(fCacheKey, async () => {
+        const fQuery =
+          activeClientKeys.length > 0
+            ? query(collection(db, 'followers'), where('clientId', 'in', activeClientKeys))
+            : collection(db, 'followers');
+        const docs = await getDocsSmart<Follower>(fQuery, fCacheKey, { ttlMs: FS_TTL_OPERATIONAL });
+        if (!cancelled) {
+          setAllFollowers((prev) => mergeClientScopedList(prev, docs, activeClientKeys));
+        }
+      });
+    }
+
+    // Load organic_follows only in organic tracking/stats tabs, scoped to active client
+    if (!isClient && ['estadisticas_organico', 'seguimiento_organico'].includes(activeTab)) {
+      const oCacheKey = activeClientKeys.length > 0 ? `organic_follows_client_${clientScopeId}` : 'organic_follows_all';
+      ensureCollection(oCacheKey, async () => {
+        const oQuery =
+          activeClientKeys.length > 0
+            ? query(collection(db, 'organic_follows'), where('clientId', 'in', activeClientKeys))
+            : collection(db, 'organic_follows');
+        const docs = await getDocsSmart<OrganicFollow>(oQuery, oCacheKey, { ttlMs: FS_TTL_OPERATIONAL });
+        if (!cancelled) {
+          setAllOrganicFollows((prev) => mergeClientScopedList(prev, docs, activeClientKeys));
+        }
+      });
+    }
+
+    // Lazy-load properties only in modules that consume property catalog/alerts
+    if (
+      ['properties', 'crm', 'appointments', 'anuncios', 'filmmaker', 'calendar', 'cliente', 'landing', 'admin', 'stats', 'property_landings'].includes(activeTab) ||
+      Boolean(selectedContent)
+    ) {
+      let propQuery: any = collection(db, 'properties');
+      let propCacheKey = 'properties_all';
+
+      if (!isAdmin && !isDirector) {
+        const allowedKeys = Array.from(
+          new Set(
+            clients
+              .flatMap((c) => [c.id, c.name, c.fantasyName])
+              .filter((v): v is string => Boolean(v && String(v).trim()))
+              .map((v) => String(v).trim())
+          )
+        );
+        if (allowedKeys.length === 0) {
+          setAllProperties([]);
+          propCacheKey = '';
+        } else if (allowedKeys.length <= 10) {
+          propQuery = query(collection(db, 'properties'), where('clientId', 'in', allowedKeys));
+          propCacheKey = `properties_scoped_${currentUser.id}`;
+        }
       }
-    });
+
+      if (propCacheKey) {
+        ensureCollection(propCacheKey, async () => {
+          const allProps = await getDocsSmart<Property>(propQuery, propCacheKey, { ttlMs: FS_TTL_OPERATIONAL });
+          if (!cancelled) {
+            setAllProperties(allProps);
+          }
+        });
+      }
+    }
 
     if (activeTab === 'notifications') {
       ensureCollection(`tasks_${activeQuarter}`, async () => {
@@ -1673,9 +1751,18 @@ export default function App() {
     }
 
     if (['filmmaker', 'admin', 'calendar'].includes(activeTab) || Boolean(selectedContent)) {
-      ensureCollection('shootings', async () => {
-        const docs = await getDocsSmart<Shooting>(collection(db, 'shootings'), 'shootings', { ttlMs: FS_TTL_OPERATIONAL });
-        if (!cancelled) setAllShootings(docs);
+      const useAllShootings = activeTab === 'admin' || activeClientKeys.length === 0;
+      const shootCacheKey = useAllShootings ? 'shootings_all' : `shootings_client_${clientScopeId}`;
+      ensureCollection(shootCacheKey, async () => {
+        const shootQuery = useAllShootings
+          ? collection(db, 'shootings')
+          : query(collection(db, 'shootings'), where('clientId', 'in', activeClientKeys));
+        const docs = await getDocsSmart<Shooting>(shootQuery, shootCacheKey, { ttlMs: FS_TTL_OPERATIONAL });
+        if (!cancelled) {
+          setAllShootings((prev) =>
+            useAllShootings ? docs : mergeClientScopedList(prev, docs, activeClientKeys)
+          );
+        }
       });
     }
 
@@ -1706,11 +1793,16 @@ export default function App() {
     }
 
     if (['crm', 'appointments', 'anuncios', 'properties'].includes(activeTab)) {
-      ensureCollection('contacts', async () => {
-        const allC = await getDocsSmart<Contact>(collection(db, 'contacts'), 'contacts', { ttlMs: FS_TTL_OPERATIONAL });
+      const contactsCacheKey = activeClientKeys.length > 0 ? `contacts_client_${clientScopeId}` : 'contacts_all';
+      ensureCollection(contactsCacheKey, async () => {
+        const contactsQuery =
+          activeClientKeys.length > 0
+            ? query(collection(db, 'contacts'), where('clientId', 'in', activeClientKeys))
+            : collection(db, 'contacts');
+        const allC = await getDocsSmart<Contact>(contactsQuery, contactsCacheKey, { ttlMs: FS_TTL_OPERATIONAL });
         if (!cancelled) {
-          setAllContacts(allC);
-          setMatrizDeDatos(allC);
+          setAllContacts((prev) => mergeClientScopedList(prev, allC, activeClientKeys));
+          setMatrizDeDatos((prev) => mergeClientScopedList(prev, allC, activeClientKeys));
         }
       });
     }
@@ -1723,7 +1815,7 @@ export default function App() {
     }
 
     return () => { cancelled = true; };
-  }, [isAuthenticated, currentUser.id, isClient, activeTab, activeQuarter, Boolean(selectedContent), Boolean(selectedTask), syncTick]);
+  }, [isAuthenticated, currentUser.id, isDataLoaded, isClient, isAdmin, isDirector, clients, activeClientId, selectedClientObj, activeTab, activeQuarter, Boolean(selectedContent), Boolean(selectedTask)]);
 
   useEffect(() => {
     if (!messaging) return;
@@ -1843,21 +1935,35 @@ export default function App() {
     sprintsRef.current = sprints;
   }, [sprints]);
 
+  const activeClientIdRef = React.useRef(activeClientId);
+  const activeQuarterRef = React.useRef(activeQuarter);
+  useEffect(() => {
+    activeClientIdRef.current = activeClientId;
+    activeQuarterRef.current = activeQuarter;
+  }, [activeClientId, activeQuarter]);
+
   // Only runs every 30 minutes and strictly for admin users
   useEffect(() => {
     if (!isAuthenticated || currentUser.role !== 'admin' || sprints.length === 0) return;
 
     const performBackup = async () => {
       const currentSprints = sprintsRef.current;
+      const cid = activeClientIdRef.current;
+      const q = activeQuarterRef.current;
       if (!currentSprints || currentSprints.length === 0) return;
 
       try {
-        const backupRef = doc(db, 'backups', 'latest_calendar_backup');
-        await setDoc(backupRef, {
+        const payload = cleanObject({
           data: currentSprints,
+          clientId: cid || undefined,
+          quarter: q,
           updatedAt: new Date().toISOString(),
           backupBy: currentUser.email || 'system'
         });
+        await setDoc(doc(db, 'backups', 'latest_calendar_backup'), payload);
+        if (cid && cid !== 'all') {
+          await setDoc(doc(db, 'backups', `cal_${cid}_${q}`), payload);
+        }
       } catch (error) {
         if (!(error instanceof Error && (error.message.includes('quota') || error.message.includes('resource-exhausted')))) {
           console.error('❌ Error en copia de seguridad:', error);
@@ -2184,7 +2290,7 @@ export default function App() {
     try {
       localStorage.removeItem('activeClientId');
       localStorage.removeItem('activeTab');
-      invalidateFsCache(['users', 'user_self_', 'settings_rolePermissions', 'roles', 'clients', 'properties']);
+      clearAllFsCaches();
       setActiveClientId(null);
       await signOut(auth);
     } catch (err) {
@@ -2232,6 +2338,20 @@ export default function App() {
     });
 
     try {
+      const prevSprintsCount = mergedExisting?.sprints?.length || 0;
+      if (isAdmin && prevSprintsCount > 0 && cleanedSprints.length < prevSprintsCount) {
+        await setDoc(
+          doc(db, 'backups', `pre_sync_${canonicalClientId}_${activeQuarter}`),
+          cleanObject({
+            clientId: canonicalClientId,
+            quarter: activeQuarter,
+            data: mergedExisting!.sprints,
+            updatedAt: new Date().toISOString(),
+            backupBy: currentUser.email || 'auto_guard'
+          })
+        ).catch(() => {});
+      }
+
       await setDoc(doc(db, 'campaigns', targetDocId), cleanObject(campaignData), { merge: true });
       // Keep any duplicate docs for this exact client+quarter in sync so deletions don't resurrect stale items
       const secondaryDocs = matchingExistingDocs.filter(d => d.id !== targetDocId);
@@ -2242,6 +2362,7 @@ export default function App() {
           sprints: cleanedSprints
         })).catch(() => {});
       }
+      invalidateFsCache('campaigns');
       toast.success("Datos guardados correctamente");
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, `campaigns/${targetDocId}`);
@@ -3221,6 +3342,7 @@ export default function App() {
       for (const updatedCamp of updatedCampaignsToPersist) {
         try {
           await setDoc(doc(db, 'campaigns', updatedCamp.id), cleanObject(updatedCamp), { merge: true });
+          invalidateFsCache('campaigns');
           toast.success("Datos guardados correctamente");
         } catch (error) {
           handleFirestoreError(error, OperationType.UPDATE, `campaigns/${updatedCamp.id}`);
@@ -3356,6 +3478,7 @@ export default function App() {
       for (const updatedCamp of affectedCampaigns) {
         try {
           await setDoc(doc(db, 'campaigns', updatedCamp.id), cleanObject(updatedCamp), { merge: true });
+          invalidateFsCache('campaigns');
           toast.success("Datos guardados correctamente");
         } catch (error) {
           handleFirestoreError(error, OperationType.UPDATE, `campaigns/${updatedCamp.id}`);
@@ -3663,6 +3786,7 @@ export default function App() {
       await updateDoc(doc(db, 'campaigns', campaign.id), {
         sprints: updatedSprints
       });
+      invalidateFsCache('campaigns');
 
       setAllCampaigns(prev => prev.map(c => c.id === campaign.id ? { ...c, sprints: updatedSprints } : c));
       if (matchesCampaignClient(campaign, activeClientId, allClients, selectedClientObj) && matchesCampaignQuarter(campaign, activeQuarter)) {
@@ -3743,6 +3867,7 @@ export default function App() {
       }
 
       if (updatedCampaignsMap.size > 0) {
+        invalidateFsCache('campaigns');
         setAllCampaigns(prev => prev.map(c => {
           const updatedSprints = updatedCampaignsMap.get(c.id);
           return updatedSprints ? { ...c, sprints: updatedSprints } : c;
@@ -3839,6 +3964,7 @@ export default function App() {
       await updateDoc(doc(db, 'campaigns', campaign.id), {
         sprints: updatedSprints
       });
+      invalidateFsCache('campaigns');
 
       await createAndNotify({
         title: `Respuesta en ${cardTitle}`,
@@ -4540,16 +4666,6 @@ export default function App() {
                 </button>
               )}
 
-              <button
-                type="button"
-                onClick={handleForceSyncAll}
-                disabled={isSyncingDb}
-                title="Sincronizar"
-                className="p-2 bg-slate-50 hover:bg-blue-50 text-slate-500 hover:text-blue-600 border border-slate-200 rounded-xl transition-all disabled:opacity-60"
-              >
-                <RefreshCw size={15} className={isSyncingDb ? 'animate-spin text-blue-600' : ''} />
-              </button>
-
               <button 
                 onClick={() => { setActiveTab('notifications'); }}
                 title="Notificaciones"
@@ -4648,17 +4764,6 @@ export default function App() {
                 </div>
               );
             })()}
-
-            <button
-              type="button"
-              onClick={handleForceSyncAll}
-              disabled={isSyncingDb}
-              title="Actualizar datos desde el servidor (limpiar caché local)"
-              className="flex items-center gap-2 px-3 py-2 bg-slate-50 hover:bg-blue-50 text-slate-500 hover:text-blue-600 border border-slate-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer disabled:opacity-60"
-            >
-              <RefreshCw size={14} className={isSyncingDb ? 'animate-spin text-blue-600' : ''} />
-              <span className="hidden xl:inline">{isSyncingDb ? 'Sincronizando...' : 'Sincronizar'}</span>
-            </button>
 
             <button 
               onClick={() => {
@@ -5346,6 +5451,7 @@ export default function App() {
                 setQuarterSettings={setQuarterSettings}
                 onResetAllTeamsLocal={() => setAllClients(prev => prev.map(c => ({ ...c, assignedUsers: [] })))}
                 onSelectProperty={setSelectedProperty}
+                onCampaignsReloaded={(rawCamps) => { setAllCampaigns(rawCamps); invalidateFsCache('campaigns'); }}
               />
             )}
 
@@ -5870,6 +5976,7 @@ export default function App() {
                         })
                       );
                       await Promise.all(updatePromises);
+                      invalidateFsCache('campaigns');
                       setAllCampaigns(prev => prev.map(c => {
                         const updated = updatesByCampaign[c.id];
                         return updated ? { ...c, sprints: updated.sprints, dailyMetrics: updated.dailyMetrics } : c;
@@ -5998,6 +6105,7 @@ export default function App() {
                       );
 
                       await Promise.all(updatePromises);
+                      invalidateFsCache('campaigns');
                       setAllCampaigns(prev => prev.map(c => {
                         const updated = updatesByCampaign[c.id];
                         return updated ? { ...c, sprints: updated.sprints, dailyMetrics: updated.dailyMetrics } : c;

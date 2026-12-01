@@ -338,36 +338,89 @@ const parseFirestoreDoc = (docObj: any): Record<string, any> | null => {
   return out;
 };
 
-async function listFirestoreCollection(collectionName: string, idToken?: string): Promise<Array<Record<string, any>>> {
-  const results: Array<Record<string, any>> = [];
-  try {
-    const headers: Record<string, string> = { "Content-Type": "application/json" };
-    if (idToken) {
-      headers.Authorization = `Bearer ${idToken}`;
-    }
-    const resp = await fetch(`${firestoreBaseUrl}:runQuery`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        structuredQuery: {
-          from: [{ collectionId: collectionName }],
-          limit: 500,
-        },
-      }),
-    });
-    if (!resp.ok) return results;
-    const rows: any = await resp.json();
-    if (!Array.isArray(rows)) return results;
-    for (const row of rows) {
-      if (row.document) {
-        const parsed = parseFirestoreDoc(row.document);
-        if (parsed) results.push(parsed);
-      }
-    }
-  } catch (err) {
-    console.warn(`Firestore REST list failed for ${collectionName}:`, err);
+interface ServerCollectionCacheEntry {
+  data: Array<Record<string, any>>;
+  expiresAt: number;
+}
+const SERVER_COLLECTION_CACHE_TTL_MS = 15 * 60 * 1000;
+const serverCollectionCache = new Map<string, ServerCollectionCacheEntry>();
+const serverInFlightLists = new Map<string, Promise<Array<Record<string, any>>>>();
+
+function invalidateServerCollectionCache(collectionName?: string): void {
+  if (!collectionName) {
+    serverCollectionCache.clear();
+    return;
   }
-  return results;
+  serverCollectionCache.delete(collectionName);
+}
+
+async function listFirestoreCollection(
+  collectionName: string,
+  idToken?: string,
+  options: { ttlMs?: number; limit?: number; forceRefresh?: boolean } = {}
+): Promise<Array<Record<string, any>>> {
+  const ttlMs = options.ttlMs ?? 0;
+  const docLimit = options.limit ?? 300;
+  const now = Date.now();
+  const cached = serverCollectionCache.get(collectionName);
+
+  if (!options.forceRefresh && ttlMs > 0 && cached && cached.expiresAt > now) {
+    return cached.data;
+  }
+
+  const flightKey = `${collectionName}:${docLimit}:${idToken ? "auth" : "anon"}`;
+  const existingFlight = serverInFlightLists.get(flightKey);
+  if (existingFlight) {
+    return existingFlight;
+  }
+
+  const fetchPromise = (async () => {
+    const results: Array<Record<string, any>> = [];
+    try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (idToken) {
+        headers.Authorization = `Bearer ${idToken}`;
+      }
+      const resp = await fetch(`${firestoreBaseUrl}:runQuery`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          structuredQuery: {
+            from: [{ collectionId: collectionName }],
+            limit: docLimit,
+          },
+        }),
+      });
+      if (!resp.ok) {
+        return cached?.data || results;
+      }
+      const rows: any = await resp.json();
+      if (!Array.isArray(rows)) {
+        return cached?.data || results;
+      }
+      for (const row of rows) {
+        if (row.document) {
+          const parsed = parseFirestoreDoc(row.document);
+          if (parsed) results.push(parsed);
+        }
+      }
+      if (ttlMs > 0) {
+        serverCollectionCache.set(collectionName, {
+          data: results,
+          expiresAt: Date.now() + ttlMs,
+        });
+      }
+      return results;
+    } catch (err) {
+      console.warn(`Firestore REST list failed for ${collectionName}:`, err);
+      return cached?.data || results;
+    } finally {
+      serverInFlightLists.delete(flightKey);
+    }
+  })();
+
+  serverInFlightLists.set(flightKey, fetchPromise);
+  return fetchPromise;
 }
 
 async function deleteFirestoreDoc(collectionName: string, docId: string, idToken: string): Promise<void> {
@@ -383,6 +436,31 @@ async function deleteFirestoreDoc(collectionName: string, docId: string, idToken
 
 let cachedVapidKeys: { publicKey: string; privateKey: string; subject: string } | null = null;
 const deadPushEndpoints = new Set<string>();
+const PUSH_SUBS_FILE = path.join(os.tmpdir(), "estudio-coach-push-subs.json");
+const localPushSubscriptions = new Map<string, Record<string, any>>();
+
+try {
+  if (fs.existsSync(PUSH_SUBS_FILE)) {
+    const rawSubs = JSON.parse(fs.readFileSync(PUSH_SUBS_FILE, "utf8"));
+    if (Array.isArray(rawSubs)) {
+      for (const s of rawSubs) {
+        if (s?.id && s?.endpoint) {
+          localPushSubscriptions.set(String(s.id), s);
+        }
+      }
+    }
+  }
+} catch {}
+
+function persistLocalPushSubscriptions(): void {
+  try {
+    fs.writeFileSync(
+      PUSH_SUBS_FILE,
+      JSON.stringify(Array.from(localPushSubscriptions.values())),
+      { mode: 0o600 }
+    );
+  } catch {}
+}
 
 function getVapidConfig(): { publicKey: string; privateKey: string; subject: string } {
   const subject = process.env.VAPID_SUBJECT?.trim() || "mailto:administracion@estudiocoach.com";
@@ -558,6 +636,81 @@ async function startServer() {
     }
   });
 
+  // Register/sync device Web Push subscription on server (works even if Firestore daily read/write quota is exceeded)
+  app.post("/api/push/subscribe", async (req, res) => {
+    const caller = await verifyFirebaseIdToken(req);
+    if (!caller) {
+      return res.status(401).json({ ok: false, error: "Sesión requerida." });
+    }
+
+    const body = (req.body || {}) as Record<string, any>;
+    const endpoint = typeof body.endpoint === "string" ? body.endpoint.trim() : "";
+    const p256dh = typeof body.keys?.p256dh === "string" ? body.keys.p256dh.trim() : "";
+    const authKey = typeof body.keys?.auth === "string" ? body.keys.auth.trim() : "";
+    const subId = cleanSingleLine(body.id, 128) || `${caller.uid}_default`;
+
+    if (!endpoint || !p256dh || !authKey) {
+      return res.status(400).json({ ok: false, error: "Suscripción push inválida." });
+    }
+
+    deadPushEndpoints.delete(endpoint);
+    const record = {
+      id: subId,
+      userId: caller.uid,
+      userRole: cleanSingleLine(body.userRole, 64) || "client",
+      assignedClientIds: Array.isArray(body.assignedClientIds)
+        ? body.assignedClientIds.map((x: unknown) => cleanSingleLine(x, 128)).filter(Boolean).slice(0, 200)
+        : [],
+      endpoint,
+      keys: { p256dh, auth: authKey },
+      deviceLabel: cleanSingleLine(body.deviceLabel, 160) || "Dispositivo",
+      platform: cleanSingleLine(body.platform, 80) || "web",
+      enabled: true,
+      updatedAt: new Date().toISOString(),
+    };
+
+    localPushSubscriptions.set(subId, record);
+    persistLocalPushSubscriptions();
+    invalidateServerCollectionCache("push_subscriptions");
+
+    return res.json({ ok: true, id: subId });
+  });
+
+  // Unsubscribe current device from server push cache
+  app.post("/api/push/unsubscribe", async (req, res) => {
+    const caller = await verifyFirebaseIdToken(req);
+    if (!caller) {
+      return res.status(401).json({ ok: false, error: "Sesión requerida." });
+    }
+
+    const body = (req.body || {}) as Record<string, any>;
+    const subId = cleanSingleLine(body.id, 128);
+    const endpoint = typeof body.endpoint === "string" ? body.endpoint.trim() : "";
+
+    let removed = false;
+    if (subId) {
+      const existing = localPushSubscriptions.get(subId);
+      if (existing && existing.userId === caller.uid) {
+        localPushSubscriptions.delete(subId);
+        removed = true;
+      }
+    }
+    if (endpoint) {
+      for (const [key, val] of localPushSubscriptions.entries()) {
+        if (val.userId === caller.uid && val.endpoint === endpoint) {
+          localPushSubscriptions.delete(key);
+          removed = true;
+        }
+      }
+    }
+    if (removed) {
+      persistLocalPushSubscriptions();
+      invalidateServerCollectionCache("push_subscriptions");
+    }
+
+    return res.json({ ok: true, removed });
+  });
+
   // Dispatch Web Push notifications to matching subscribed devices
   app.post("/api/push/dispatch", async (req, res) => {
     const caller = await verifyFirebaseIdToken(req);
@@ -591,11 +744,39 @@ async function startServer() {
       const vapid = getVapidConfig();
       webpush.setVapidDetails(vapid.subject, vapid.publicKey, vapid.privateKey);
 
-      const [subscriptions, users, clients] = await Promise.all([
-        listFirestoreCollection("push_subscriptions", caller.idToken),
-        listFirestoreCollection("users", caller.idToken),
-        listFirestoreCollection("clients", caller.idToken),
+      const [fsSubscriptions, users, clients] = await Promise.all([
+        listFirestoreCollection("push_subscriptions", caller.idToken, {
+          ttlMs: SERVER_COLLECTION_CACHE_TTL_MS,
+          limit: 250,
+        }),
+        isTest
+          ? Promise.resolve([])
+          : listFirestoreCollection("users", caller.idToken, {
+              ttlMs: SERVER_COLLECTION_CACHE_TTL_MS,
+              limit: 200,
+            }),
+        isTest
+          ? Promise.resolve([])
+          : listFirestoreCollection("clients", caller.idToken, {
+              ttlMs: SERVER_COLLECTION_CACHE_TTL_MS,
+              limit: 200,
+            }),
       ]);
+
+      // Merge Firestore subscriptions + local server cache so push works even during Firestore quota throttling
+      const mergedSubMap = new Map<string, Record<string, any>>();
+      for (const ls of localPushSubscriptions.values()) {
+        if (ls?.endpoint) mergedSubMap.set(String(ls.endpoint), ls);
+      }
+      for (const fsSub of fsSubscriptions) {
+        if (fsSub?.endpoint) {
+          mergedSubMap.set(String(fsSub.endpoint), fsSub);
+          if (fsSub.id && !localPushSubscriptions.has(String(fsSub.id))) {
+            localPushSubscriptions.set(String(fsSub.id), fsSub);
+          }
+        }
+      }
+      const subscriptions = Array.from(mergedSubMap.values());
 
       const usersById = new Map<string, Record<string, any>>();
       for (const u of users) {
@@ -726,6 +907,10 @@ async function startServer() {
             const statusCode = err?.statusCode;
             if (statusCode === 404 || statusCode === 410) {
               deadPushEndpoints.add(sub.endpoint);
+              if (sub.id && localPushSubscriptions.delete(String(sub.id))) {
+                persistLocalPushSubscriptions();
+              }
+              invalidateServerCollectionCache("push_subscriptions");
               if (sub.id && (sub.userId === caller.uid || callerIsAdmin)) {
                 deleteFirestoreDoc("push_subscriptions", String(sub.id), caller.idToken);
               }
@@ -933,8 +1118,8 @@ Texto a convertir:
     try {
       const origin = getRequestOrigin(req);
       const [props, pillars] = await Promise.all([
-        listFirestoreCollection("property_landings"),
-        listFirestoreCollection("neighborhood_pillars"),
+        listFirestoreCollection("property_landings", undefined, { ttlMs: SERVER_COLLECTION_CACHE_TTL_MS, limit: 250 }),
+        listFirestoreCollection("neighborhood_pillars", undefined, { ttlMs: SERVER_COLLECTION_CACHE_TTL_MS, limit: 200 }),
       ]);
 
       const urlEntries: string[] = [];

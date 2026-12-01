@@ -1,14 +1,14 @@
 {
   "name": "applet",
   "version": "1.0.0",
-  "main": "dist/server.cjs",
+  "main": "server.js",
   "engines": {
     "node": ">=20.0.0"
   },
   "scripts": {
     "dev": "tsx server.ts",
     "build": "node scripts/ensure-utf8.cjs && vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
-    "start": "node dist/server.cjs"
+    "start": "node server.js"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

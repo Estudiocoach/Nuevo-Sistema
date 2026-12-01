@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { CalendarContent, Property, ContentMetrics, Shooting, ElementValue, User, CampaignStatus, ContentComment } from '../types';
 import { getStatusColor } from '../lib/statusStyles';
-import { createAndNotify } from '../lib/pushNotifications';
+import { createAndNotify } from '../lib/notificationService';
 
 interface ContentModalProps {
   selectedContent: CalendarContent;

@@ -6,6 +6,29 @@ import { initGoogleAnalytics } from './lib/analytics';
 
 initGoogleAnalytics();
 
+if (typeof window !== 'undefined') {
+  try {
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker
+        .getRegistrations()
+        .then((regs) => Promise.all(regs.map((r) => r.unregister().catch(() => false))))
+        .catch(() => {});
+    }
+    if ('caches' in window) {
+      caches
+        .keys()
+        .then((keys) =>
+          Promise.all(
+            keys
+              .filter((k) => k.startsWith('workbox-') || k.includes('precache'))
+              .map((k) => caches.delete(k).catch(() => false))
+          )
+        )
+        .catch(() => {});
+    }
+  } catch {}
+}
+
 interface ErrorBoundaryState {
   hasError: boolean;
   errorMessage: string;

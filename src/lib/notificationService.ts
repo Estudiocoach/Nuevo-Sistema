@@ -1,4 +1,54 @@
+import { addDoc, collection } from "firebase/firestore";
+import { db } from "../services/firebase";
 import { CalendarContent, Client, Property } from "../types";
+
+export interface CreateAndNotifyInput {
+  title: string;
+  body: string;
+  type?: string;
+  roles?: string[];
+  clientId?: string;
+  target?: string;
+  propertyId?: string;
+  isProperty?: boolean;
+  isStatistic?: boolean;
+  isContent?: boolean;
+  quarter?: string;
+  userId?: string;
+  authorId?: string;
+  includeSelf?: boolean;
+  targetUserIds?: string[];
+}
+
+export async function createAndNotify(input: CreateAndNotifyInput): Promise<string | null> {
+  const nowIso = new Date().toISOString();
+  const payloadDoc: Record<string, any> = {
+    title: input.title,
+    body: input.body,
+    type: input.type || "sistema",
+    read: false,
+    createdAt: nowIso,
+  };
+
+  if (input.roles && input.roles.length > 0) payloadDoc.roles = input.roles;
+  if (input.clientId) payloadDoc.clientId = input.clientId;
+  if (input.target) payloadDoc.target = input.target;
+  if (input.propertyId) payloadDoc.propertyId = input.propertyId;
+  if (input.isProperty !== undefined) payloadDoc.isProperty = input.isProperty;
+  if (input.isStatistic !== undefined) payloadDoc.isStatistic = input.isStatistic;
+  if (input.isContent !== undefined) payloadDoc.isContent = input.isContent;
+  if (input.quarter) payloadDoc.quarter = input.quarter;
+  if (input.userId) payloadDoc.userId = input.userId;
+  if (input.authorId) payloadDoc.authorId = input.authorId;
+
+  try {
+    const docRef = await addDoc(collection(db, "notifications"), payloadDoc);
+    return docRef.id;
+  } catch (err) {
+    console.warn("Could not save notification doc:", err);
+    return null;
+  }
+}
 
 export const parsePropertyCalendarDate = (dateStr?: string): Date => {
   if (dateStr) {

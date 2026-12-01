@@ -2,9 +2,6 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   Bell, 
-  BellRing,
-  BellOff,
-  Smartphone,
   MessageSquare, 
   CheckCircle2, 
   CheckCircle, 
@@ -37,18 +34,6 @@ import {
   parseTimestamp,
   isSystemAlertComment
 } from '../lib/notificationService';
-import {
-  isPushSupported,
-  isIOSDevice,
-  isStandalonePWA,
-  getNotificationPermissionSafe,
-  getDeviceLabel,
-  isCurrentDevicePushSubscribed,
-  subscribeDeviceToPush,
-  unsubscribeDeviceFromPush,
-  dispatchPushNotification,
-} from '../lib/pushNotifications';
-import { PWAInstallButton } from './PWAInstallButton';
 import { matchesCampaignClient, matchesCampaignQuarter } from '../lib/campaignUtils';
 export { parseSafeDate, parseTimestamp, isSystemAlertComment };
 
@@ -173,88 +158,6 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
   const [activeReplyId, setActiveReplyId] = useState<string | null>(null);
   const [replyText, setReplyText] = useState('');
   const [isSubmittingReply, setIsSubmittingReply] = useState(false);
-
-  // Mobile & Desktop Push Notification state for this device
-  const [pushSubscribed, setPushSubscribed] = useState(false);
-  const [pushLoading, setPushLoading] = useState(false);
-  const [pushTesting, setPushTesting] = useState(false);
-  const [pushPermission, setPushPermission] = useState<NotificationPermission | 'unsupported'>(() =>
-    getNotificationPermissionSafe()
-  );
-
-  const pushSupported = isPushSupported();
-  const isIOS = isIOSDevice();
-  const isStandalone = isStandalonePWA();
-  const deviceLabel = useMemo(() => getDeviceLabel(), []);
-
-  useEffect(() => {
-    let mounted = true;
-    const refreshPushState = async () => {
-      setPushPermission(getNotificationPermissionSafe());
-      const active = await isCurrentDevicePushSubscribed(currentUser?.id);
-      if (mounted) setPushSubscribed(active);
-    };
-    void refreshPushState();
-    return () => {
-      mounted = false;
-    };
-  }, [currentUser?.id]);
-
-  const handleActivatePush = async () => {
-    if (!currentUser?.id) return;
-    setPushLoading(true);
-    try {
-      const result = await subscribeDeviceToPush(currentUser);
-      setPushPermission(getNotificationPermissionSafe());
-      if (result.ok) {
-        setPushSubscribed(true);
-        toast.success('Notificaciones push activadas en este dispositivo');
-      } else if (result.reason === 'ios_install_required') {
-        toast.info('En iPhone/iPad primero agrega la app a la pantalla de inicio desde Safari');
-      } else if (result.reason === 'denied') {
-        toast.error('Las notificaciones están bloqueadas en la configuración del navegador o teléfono');
-      } else if (result.reason === 'unsupported') {
-        toast.error('Este navegador no soporta notificaciones push');
-      } else if (result.reason === 'error') {
-        toast.error(result.error || 'No se pudieron activar las notificaciones push');
-      }
-    } finally {
-      setPushLoading(false);
-    }
-  };
-
-  const handleDisablePush = async () => {
-    if (!currentUser?.id) return;
-    setPushLoading(true);
-    try {
-      await unsubscribeDeviceFromPush(currentUser.id);
-      setPushSubscribed(false);
-      toast.info('Notificaciones push desactivadas en este dispositivo');
-    } finally {
-      setPushLoading(false);
-    }
-  };
-
-  const handleSendTestPush = async () => {
-    setPushTesting(true);
-    try {
-      const res = await dispatchPushNotification({
-        title: 'Estudio Coach • Prueba de Push',
-        body: 'Las notificaciones push ya están listas en tu celular y PC.',
-        type: 'sistema',
-        includeSelf: true,
-        isTest: true,
-        tag: `ec-test-push-${Date.now()}`,
-      });
-      if (res.ok && (res.sent || 0) > 0) {
-        toast.success('Notificación de prueba enviada a este dispositivo');
-      } else {
-        toast.info('Asegúrate de tener las notificaciones activadas en este dispositivo');
-      }
-    } finally {
-      setPushTesting(false);
-    }
-  };
 
   // Filter campaigns strictly by selected Client and selected Quarter (Q)
   const filteredCampaigns = useMemo(() => {
@@ -896,108 +799,6 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
             )}
             <span>Marcar todo como resuelto</span>
           </button>
-        </div>
-      </div>
-
-      {/* Push Notifications Device Activation Card */}
-      <div
-        className={`rounded-[28px] border-2 p-5 sm:p-6 shadow-sm transition-all flex flex-col md:flex-row md:items-center justify-between gap-4 ${
-          pushSubscribed
-            ? 'bg-emerald-50/60 border-emerald-200/80'
-            : isIOS && !isStandalone
-            ? 'bg-amber-50/70 border-amber-200/80'
-            : pushPermission === 'denied'
-            ? 'bg-rose-50/60 border-rose-200/80'
-            : 'bg-gradient-to-r from-blue-50 via-indigo-50/60 to-white border-blue-200/80'
-        }`}
-      >
-        <div className="flex items-start sm:items-center gap-3.5">
-          <div
-            className={`p-3 rounded-2xl shrink-0 shadow-xs ${
-              pushSubscribed
-                ? 'bg-emerald-600 text-white'
-                : isIOS && !isStandalone
-                ? 'bg-amber-500 text-white'
-                : pushPermission === 'denied'
-                ? 'bg-rose-600 text-white'
-                : 'bg-blue-600 text-white'
-            }`}
-          >
-            {pushSubscribed ? (
-              <BellRing size={20} />
-            ) : pushPermission === 'denied' ? (
-              <BellOff size={20} />
-            ) : (
-              <Smartphone size={20} />
-            )}
-          </div>
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-sm font-black text-[#0F172A] uppercase tracking-tight">
-                {pushSubscribed
-                  ? 'Notificaciones Push Activas'
-                  : isIOS && !isStandalone
-                  ? 'Instala la App en tu iPhone para recibir Push'
-                  : pushPermission === 'denied'
-                  ? 'Notificaciones bloqueadas en este dispositivo'
-                  : 'Activar Notificaciones Push en Celular y PC'}
-              </h3>
-              <span className="px-2 py-0.5 rounded-full bg-white/90 border border-slate-200 text-slate-600 font-bold text-[10px]">
-                {deviceLabel}
-              </span>
-            </div>
-            <p className="text-xs font-medium text-slate-600 leading-relaxed">
-              {pushSubscribed
-                ? 'Cada nueva notificación, comentario o cambio de estado llegará directo como alerta push a este dispositivo.'
-                : isIOS && !isStandalone
-                ? 'En iPhone/iPad, abre Compartir → "Agregar a pantalla de inicio" y entra desde el ícono instalado para activar alertas push.'
-                : pushPermission === 'denied'
-                ? 'Habilita el permiso de notificaciones en la configuración de tu navegador o sistema operativo y recarga la app.'
-                : !pushSupported
-                ? 'Tu navegador actual no soporta alertas push en segundo plano.'
-                : 'Recibe avisos instantáneos en la pantalla de tu celular o computadora aunque la app esté cerrada.'}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          {pushSubscribed ? (
-            <>
-              <button
-                type="button"
-                onClick={handleSendTestPush}
-                disabled={pushTesting}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-black uppercase tracking-wider transition-all cursor-pointer shadow-xs disabled:opacity-50"
-              >
-                {pushTesting ? <Loader2 size={14} className="animate-spin" /> : <BellRing size={14} />}
-                <span>Probar Push</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleDisablePush}
-                disabled={pushLoading}
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/80 hover:bg-slate-100 text-slate-600 border border-slate-200 text-xs font-bold transition-all cursor-pointer disabled:opacity-50"
-              >
-                <BellOff size={14} />
-                <span>Desactivar</span>
-              </button>
-            </>
-          ) : isIOS && !isStandalone ? (
-            <PWAInstallButton variant="button" />
-          ) : (
-            pushSupported &&
-            pushPermission !== 'denied' && (
-              <button
-                type="button"
-                onClick={handleActivatePush}
-                disabled={pushLoading}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white text-xs font-black uppercase tracking-wider transition-all shadow-md cursor-pointer disabled:opacity-50"
-              >
-                {pushLoading ? <Loader2 size={15} className="animate-spin" /> : <BellRing size={15} />}
-                <span>{pushLoading ? 'Activando...' : 'Activar Push aquí'}</span>
-              </button>
-            )
-          )}
         </div>
       </div>
 

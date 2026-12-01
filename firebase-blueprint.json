@@ -508,31 +508,6 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["title", "body", "read", "createdAt"]
-    },
-    "PushSubscription": {
-      "title": "Push Subscription",
-      "description": "Web Push (VAPID) browser and PWA device subscription records per user",
-      "type": "object",
-      "properties": {
-        "id": { "type": "string" },
-        "userId": { "type": "string" },
-        "userRole": { "type": "string" },
-        "assignedClientIds": { "type": "array", "items": { "type": "string" } },
-        "endpoint": { "type": "string" },
-        "keys": {
-          "type": "object",
-          "properties": {
-            "p256dh": { "type": "string" },
-            "auth": { "type": "string" }
-          }
-        },
-        "deviceLabel": { "type": "string" },
-        "platform": { "type": "string" },
-        "enabled": { "type": "boolean" },
-        "createdAt": { "type": "string", "format": "date-time" },
-        "updatedAt": { "type": "string", "format": "date-time" }
-      },
-      "required": ["id", "userId", "endpoint", "keys", "enabled", "updatedAt"]
     }
   },
   "firestore": {
@@ -651,10 +626,6 @@
     "/notifications/{notificationId}": {
       "schema": { "$ref": "#/entities/AppNotification" },
       "description": "Notification center feed records for system and card alerts"
-    },
-    "/push_subscriptions/{subscriptionId}": {
-      "schema": { "$ref": "#/entities/PushSubscription" },
-      "description": "Registered Web Push (VAPID) device endpoints per user"
     }
   }
 }

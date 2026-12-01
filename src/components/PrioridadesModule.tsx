@@ -23,7 +23,7 @@ import { Client, Campaign, User, CampaignStatus, CalendarContent, ContentComment
 import { ContentPlanningModule } from './ContentPlanningModule';
 import { db } from '../services/firebase';
 import { doc, updateDoc } from 'firebase/firestore';
-import { createAndNotify } from '../lib/pushNotifications';
+import { createAndNotify } from '../lib/notificationService';
 import { toast } from 'sonner';
 import {
   countCampaignContents,

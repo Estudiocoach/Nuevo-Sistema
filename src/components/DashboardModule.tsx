@@ -25,7 +25,6 @@ import {
   ExternalLink,
   Send,
   Trello,
-  BellRing,
   Settings,
   Search,
   Building2,
@@ -39,7 +38,6 @@ import {
 } from 'lucide-react';
 import { Client, Campaign, Task, User, CalendarContent } from '../types';
 import { db } from '../services/firebase';
-import { subscribeDeviceToPush } from '../lib/pushNotifications';
 import { doc, updateDoc } from 'firebase/firestore';
 import { toast } from 'sonner';
 import { matchesCampaignClient, matchesCampaignQuarter } from '../lib/campaignUtils';
@@ -103,30 +101,6 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
   const [notifModalViewMode, setNotifModalViewMode] = useState<'cards' | 'list'>('cards');
 
   const [selectedMemberId, setSelectedMemberId] = useState<string | 'all'>('all');
-  const [notificationPermission, setNotificationPermission] = useState<NotificationPermission>('default');
-
-  React.useEffect(() => {
-    if ('Notification' in window) {
-      setNotificationPermission(Notification.permission);
-    }
-  }, []);
-
-  const handleRequestPush = async () => {
-    if (!currentUser) return;
-    const res = await subscribeDeviceToPush(currentUser);
-    if ('Notification' in window) {
-      setNotificationPermission(Notification.permission);
-    }
-    if (res.ok) {
-      toast.success('Notificaciones push activadas en este dispositivo');
-    } else if (res.reason === 'ios_install_required') {
-      toast.info('En iPhone/iPad agrega primero la app a la pantalla de inicio desde Safari');
-    } else if (res.reason === 'denied') {
-      toast.error('Las notificaciones están bloqueadas en tu navegador.');
-    } else if (res.reason === 'error' && res.error) {
-      toast.error(res.error);
-    }
-  };
 
   // --- Dynamic Dashboard Logic ---
 
@@ -807,29 +781,6 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
           </button>
         </div>
       </div>
-
-      {notificationPermission !== 'granted' && notificationPermission !== 'denied' && (
-        <div className="bg-blue-50 border border-blue-100 rounded-[24px] p-6 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-sm animate-in fade-in slide-in-from-bottom-4 duration-500">
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 bg-white rounded-2xl flex items-center justify-center text-blue-600 shadow-sm shrink-0">
-              <BellRing size={24} />
-            </div>
-            <div>
-              <h4 className="font-bold text-[#0F172A] text-sm">Activa las notificaciones</h4>
-              <p className="text-xs text-blue-800 font-medium opacity-80">
-                Recibe alertas Push para no perderte ninguna corrección de contenido.
-              </p>
-            </div>
-          </div>
-          <button 
-            type="button"
-            onClick={handleRequestPush}
-            className="w-full sm:w-auto px-6 py-3 bg-blue-600 text-white font-bold text-[10px] uppercase tracking-widest rounded-xl hover:bg-blue-700 transition"
-          >
-            Activar Push
-          </button>
-        </div>
-      )}
 
       <section className="grid grid-cols-1 md:grid-cols-2 gap-10">
         <AccessCard 

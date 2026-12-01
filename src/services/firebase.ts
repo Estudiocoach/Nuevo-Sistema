@@ -2,8 +2,8 @@ import { initializeApp, getApps, getApp } from "firebase/app";
 import {
   getFirestore,
   initializeFirestore,
-  persistentLocalCache,
-  persistentMultipleTabManager,
+  memoryLocalCache,
+  memoryLruGarbageCollector,
   doc,
   getDocFromServer,
   Firestore
@@ -23,15 +23,19 @@ const firebaseConfig = {
 
 export const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
 
-const databaseId = import.meta.env.VITE_FIREBASE_DATABASE_ID || firebaseAppletConfig.databaseId || "ai-studio-aa9be072-9da7-4fa9-8819-4bd17541efbe";
+const databaseId =
+  import.meta.env.VITE_FIREBASE_DATABASE_ID ||
+  firebaseAppletConfig.firestoreDatabaseId ||
+  firebaseAppletConfig.databaseId ||
+  "ai-studio-aa9be072-9da7-4fa9-8819-4bd17541efbe";
 
 let dbInstance: Firestore;
 try {
   dbInstance = initializeFirestore(
     app,
     {
-      localCache: persistentLocalCache({
-        tabManager: persistentMultipleTabManager(),
+      localCache: memoryLocalCache({
+        garbageCollector: memoryLruGarbageCollector(),
       }),
     },
     databaseId
@@ -50,7 +54,7 @@ if (typeof window !== "undefined" && !sessionStorage.getItem("fb_conn_checked"))
   sessionStorage.setItem("fb_conn_checked", "1");
   getDocFromServer(doc(db, "test", "connection")).catch((error) => {
     if (error instanceof Error && error.message.includes("the client is offline")) {
-      console.warn("Firebase offline or unreachable. Serving from local IndexedDB cache.");
+      console.warn("Firebase offline or unreachable. Check your network connection or Firebase configuration.");
     }
   });
 }

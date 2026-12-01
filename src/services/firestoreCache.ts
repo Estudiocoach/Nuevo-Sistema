@@ -17,40 +17,37 @@ const TTL_PREFIX = 'fs_ttl_';
 const EMPTY_PREFIX = 'fs_empty_';
 
 const inFlightQueries = new Map<string, Promise<unknown>>();
+const sessionCacheMeta = new Map<string, { ts: number; empty: boolean }>();
+
+if (typeof window !== 'undefined') {
+  try {
+    const legacyKeys: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && (key.startsWith(TTL_PREFIX) || key.startsWith(EMPTY_PREFIX))) {
+        legacyKeys.push(key);
+      }
+    }
+    legacyKeys.forEach((k) => localStorage.removeItem(k));
+  } catch {
+    // Ignore storage cleanup errors
+  }
+}
 
 function isCacheFresh(cacheKey: string, ttlMs: number): boolean {
-  if (typeof window === 'undefined' || ttlMs <= 0) return false;
-  try {
-    const rawTs = localStorage.getItem(TTL_PREFIX + cacheKey);
-    if (!rawTs) return false;
-    const age = Date.now() - Number(rawTs);
-    return Number.isFinite(age) && age >= 0 && age < ttlMs;
-  } catch {
-    return false;
-  }
+  if (ttlMs <= 0) return false;
+  const meta = sessionCacheMeta.get(cacheKey);
+  if (!meta) return false;
+  const age = Date.now() - meta.ts;
+  return Number.isFinite(age) && age >= 0 && age < ttlMs;
 }
 
 function markCacheMeta(cacheKey: string, isEmpty: boolean): void {
-  if (typeof window === 'undefined') return;
-  try {
-    localStorage.setItem(TTL_PREFIX + cacheKey, String(Date.now()));
-    if (isEmpty) {
-      localStorage.setItem(EMPTY_PREFIX + cacheKey, '1');
-    } else {
-      localStorage.removeItem(EMPTY_PREFIX + cacheKey);
-    }
-  } catch {
-    // Ignore storage quota errors cleanly
-  }
+  sessionCacheMeta.set(cacheKey, { ts: Date.now(), empty: isEmpty });
 }
 
 function isMarkedEmpty(cacheKey: string): boolean {
-  if (typeof window === 'undefined') return false;
-  try {
-    return localStorage.getItem(EMPTY_PREFIX + cacheKey) === '1';
-  } catch {
-    return false;
-  }
+  return sessionCacheMeta.get(cacheKey)?.empty === true;
 }
 
 export interface SmartReadOptions {
@@ -59,9 +56,9 @@ export interface SmartReadOptions {
 }
 
 /**
- * Cache-first collection/query reader using Firestore's IndexedDB persistentLocalCache
- * paired with localStorage TTL tracking and single-flight Promise deduplication.
- * Avoids repeated server reads on browser reloads and tab switches.
+ * Cache-first collection/query reader using Firestore's in-memory LRU localCache
+ * paired with session TTL tracking and single-flight Promise deduplication.
+ * Avoids repeated server reads on tab switches without IndexedDB primary-lease contention.
  */
 export async function getDocsSmart<T extends DocumentData = DocumentData>(
   q: Query<DocumentData>,
@@ -80,7 +77,7 @@ export async function getDocsSmart<T extends DocumentData = DocumentData>(
         return cachedSnap.docs.map((d) => ({ ...d.data(), id: d.id } as T & { id: string }));
       }
     } catch {
-      // Cache miss in IndexedDB -> fall through to deduplicated server read
+      // Cache miss -> fall through to deduplicated server read
     }
   }
 
@@ -116,7 +113,7 @@ export async function getDocsSmart<T extends DocumentData = DocumentData>(
 }
 
 /**
- * Cache-first single-document reader using Firestore's IndexedDB cache + TTL + single-flight dedupe.
+ * Cache-first single-document reader using Firestore's in-memory cache + TTL + single-flight dedupe.
  */
 export async function getDocSmart<T extends DocumentData = DocumentData>(
   ref: DocumentReference<DocumentData>,
@@ -175,22 +172,10 @@ export async function getDocSmart<T extends DocumentData = DocumentData>(
  */
 export function invalidateFsCache(prefixes: string | string[]): void {
   const list = Array.isArray(prefixes) ? prefixes : [prefixes];
-  if (typeof window !== 'undefined') {
-    try {
-      const keysToRemove: string[] = [];
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (!key) continue;
-        for (const p of list) {
-          if (key.startsWith(TTL_PREFIX + p) || key.startsWith(EMPTY_PREFIX + p)) {
-            keysToRemove.push(key);
-            break;
-          }
-        }
-      }
-      keysToRemove.forEach((k) => localStorage.removeItem(k));
-    } catch {
-      // Ignore storage errors
+
+  for (const key of Array.from(sessionCacheMeta.keys())) {
+    if (list.some((p) => key.startsWith(p))) {
+      sessionCacheMeta.delete(key);
     }
   }
 
@@ -205,19 +190,6 @@ export function invalidateFsCache(prefixes: string | string[]): void {
  * Clear all Firestore TTL metadata to force a full fresh sync on user request.
  */
 export function clearAllFsCaches(): void {
-  if (typeof window !== 'undefined') {
-    try {
-      const keysToRemove: string[] = [];
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (key && (key.startsWith(TTL_PREFIX) || key.startsWith(EMPTY_PREFIX))) {
-          keysToRemove.push(key);
-        }
-      }
-      keysToRemove.forEach((k) => localStorage.removeItem(k));
-    } catch {
-      // Ignore
-    }
-  }
+  sessionCacheMeta.clear();
   inFlightQueries.clear();
 }

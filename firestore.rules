@@ -80,30 +80,6 @@ service cloud.firestore {
         data.neighborhood is string && data.neighborhood.size() <= 200;
     }
 
-    function isValidPushSubscription(data) {
-      return data.keys().hasAll(['id', 'userId', 'endpoint', 'keys', 'enabled', 'updatedAt']) &&
-        data.keys().hasOnly([
-          'id', 'userId', 'userRole', 'assignedClientIds',
-          'endpoint', 'keys', 'deviceLabel', 'platform',
-          'enabled', 'createdAt', 'updatedAt'
-        ]) &&
-        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
-        data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
-        data.endpoint is string && data.endpoint.size() > 10 && data.endpoint.size() <= 1500 &&
-        data.keys is map &&
-        data.keys.keys().hasAll(['p256dh', 'auth']) &&
-        data.keys.keys().hasOnly(['p256dh', 'auth']) &&
-        data.keys.p256dh is string && data.keys.p256dh.size() > 0 && data.keys.p256dh.size() <= 500 &&
-        data.keys.auth is string && data.keys.auth.size() > 0 && data.keys.auth.size() <= 200 &&
-        data.enabled is bool &&
-        data.updatedAt is string && data.updatedAt.size() <= 64 &&
-        (!('userRole' in data) || (data.userRole is string && data.userRole.size() <= 64)) &&
-        (!('deviceLabel' in data) || (data.deviceLabel is string && data.deviceLabel.size() <= 160)) &&
-        (!('platform' in data) || (data.platform is string && data.platform.size() <= 80)) &&
-        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64)) &&
-        (!('assignedClientIds' in data) || (data.assignedClientIds is list && data.assignedClientIds.size() <= 200));
-    }
-
     // Connection health check
     match /test/{docId} {
       allow read: if true;
@@ -270,26 +246,6 @@ service cloud.firestore {
 
     match /notifications/{notificationId} {
       allow read, write: if isSignedIn();
-    }
-
-    // Registered Web Push (VAPID) subscriptions per user/device
-    match /push_subscriptions/{subscriptionId} {
-      allow get: if isSignedIn() && isValidStrictId(subscriptionId);
-      allow list: if isSignedIn();
-      allow create: if isSignedIn() &&
-        isValidStrictId(subscriptionId) &&
-        isValidPushSubscription(incoming()) &&
-        incoming().id == subscriptionId &&
-        incoming().userId == request.auth.uid;
-      allow update: if isSignedIn() &&
-        isValidStrictId(subscriptionId) &&
-        isValidPushSubscription(incoming()) &&
-        incoming().id == existing().id &&
-        incoming().userId == existing().userId &&
-        existing().userId == request.auth.uid;
-      allow delete: if isSignedIn() &&
-        isValidStrictId(subscriptionId) &&
-        (existing().userId == request.auth.uid || isAdminUser());
     }
 
     match /brand_categories/{categoryId} {

@@ -1,5 +1,4 @@
 import express from "express";
-import { createServer as createViteServer } from "vite";
 import path from "path";
 import fs from "fs";
 import os from "os";
@@ -1167,12 +1166,14 @@ ${urlEntries.join("\n")}
   });
 
   const isProduction = process.env.NODE_ENV === "production" || (typeof __filename !== 'undefined' && __filename.includes('dist'));
-  const vite = !isProduction
-    ? await createViteServer({
-        server: { middlewareMode: true, hmr: false, ws: false },
-        appType: "spa",
-      })
-    : null;
+  let vite: any = null;
+  if (!isProduction) {
+    const { createServer: createViteServer } = await import("vite");
+    vite = await createViteServer({
+      server: { middlewareMode: true, hmr: false, ws: false },
+      appType: "spa",
+    });
+  }
 
   const getIndexTemplate = async (reqUrl: string): Promise<string> => {
     if (!isProduction && vite) {

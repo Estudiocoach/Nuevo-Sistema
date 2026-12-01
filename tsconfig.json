@@ -22,5 +22,7 @@
     },
     "allowImportingTsExtensions": true,
     "noEmit": true
-  }
+  },
+  "include": ["src", "server.ts", "vite.config.mts"],
+  "exclude": ["node_modules", "dist", "app", "objectivos_export", "export_firestore.ts", "migrar_firestore_a_mysql.ts"]
 }

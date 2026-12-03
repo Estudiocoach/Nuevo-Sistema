@@ -13,6 +13,9 @@ import { Follower, OrganicFollow, InteractionType, Quarter } from '../types';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { addLogoToPDF } from '../lib/pdfUtils';
+import { PaginationControls } from './PaginationControls';
+
+const ITEMS_PER_PAGE = 25;
 
 interface OrganicFollowUpModuleProps {
   followers: Follower[];
@@ -72,6 +75,7 @@ export const OrganicFollowUpModule: React.FC<OrganicFollowUpModuleProps> = ({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [modalInteractionType, setModalInteractionType] = useState<InteractionType>('dm');
   const [viewMode, setViewMode] = useState<'list' | 'trash'>('list');
+  const [currentPage, setCurrentPage] = useState<number>(1);
 
 // Select first month of the quarter or 'all' when quarter changes
   React.useEffect(() => {
@@ -147,6 +151,7 @@ export const OrganicFollowUpModule: React.FC<OrganicFollowUpModuleProps> = ({
 
     const payload: Omit<OrganicFollow, 'id' | 'clientId'> = {
       username: cleanUser,
+      followDate: new Date().toISOString().split('T')[0],
       month: loadMonth,
       week: selectedWeek,
       status: type === '+1' ? 'converted' : 'followed',
@@ -332,6 +337,17 @@ export const OrganicFollowUpModule: React.FC<OrganicFollowUpModuleProps> = ({
       return true;
     });
   }, [currentMonthData, searchQuery, activeWeekFilter, statusFilter, followers, viewMode]);
+
+  React.useEffect(() => {
+    setCurrentPage(1);
+  }, [selectedMonth, activeWeekFilter, statusFilter, searchQuery, viewMode, activeQuarter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredList.length / ITEMS_PER_PAGE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedList = useMemo(() => {
+    const start = (safePage - 1) * ITEMS_PER_PAGE;
+    return filteredList.slice(start, start + ITEMS_PER_PAGE);
+  }, [filteredList, safePage]);
 
   // Multi-selection management helpers
   const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -885,7 +901,8 @@ export const OrganicFollowUpModule: React.FC<OrganicFollowUpModuleProps> = ({
           </div>
 
           {filteredList.length > 0 ? (
-            filteredList.map((item, index) => {
+            paginatedList.map((item, index) => {
+              const globalIndex = (safePage - 1) * ITEMS_PER_PAGE + index;
               const match = followers.find(f => f.username.toLowerCase() === item.username.toLowerCase());
               const isConverted = match && match.totalScore > 0;
               const score = match ? match.totalScore : (item.isTrash ? -1 : 0);
@@ -894,16 +911,16 @@ export const OrganicFollowUpModule: React.FC<OrganicFollowUpModuleProps> = ({
               return (
                 <div key={item.id} className="bg-slate-50 border border-slate-100/60 rounded-2xl p-4 flex items-center gap-4 hover:shadow-md transition-all">
                   <div className={`w-12 h-12 flex items-center justify-center rounded-2xl text-lg font-black text-white shrink-0 shadow-inner ${
-                      index === 0 ? 'bg-amber-400 shadow-amber-200' :
-                      index === 1 ? 'bg-slate-400 shadow-slate-200' :
-                      index === 2 ? 'bg-orange-700 shadow-orange-900/50' : 'bg-slate-200 text-slate-500 shadow-slate-100'
+                      globalIndex === 0 ? 'bg-amber-400 shadow-amber-200' :
+                      globalIndex === 1 ? 'bg-slate-400 shadow-slate-200' :
+                      globalIndex === 2 ? 'bg-orange-700 shadow-orange-900/50' : 'bg-slate-200 text-slate-500 shadow-slate-100'
                     }`}>
-                    {index + 1}
+                    {globalIndex + 1}
                   </div>
                   
                   <div className="flex-1">
                     <h4 className="text-base font-black text-slate-800 flex items-center gap-2">
-                      @{item.username} {(isConverted || index < 3) && <Flame size={14} className="text-amber-500 text-opacity-80" />}
+                      @{item.username} {(isConverted || globalIndex < 3) && <Flame size={14} className="text-amber-500 text-opacity-80" />}
                     </h4>
                     <p className="text-[10px] text-slate-400 uppercase tracking-widest mt-1 font-bold">
                        Semana {item.week} • {isConverted ? <span className="text-emerald-500">CONVERTIDO</span> : 'PENDIENTE'}
@@ -982,6 +999,14 @@ export const OrganicFollowUpModule: React.FC<OrganicFollowUpModuleProps> = ({
                No hay nuevos seguidores registrados con los filtros seleccionados.
             </div>
           )}
+
+          <PaginationControls
+            currentPage={safePage}
+            totalItems={filteredList.length}
+            itemsPerPage={ITEMS_PER_PAGE}
+            onPageChange={setCurrentPage}
+            itemLabel="personas"
+          />
         </div>
       </div>
 

@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Trash2, ExternalLink, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { doc, setDoc, deleteDoc, collection, query, where, onSnapshot } from 'firebase/firestore';
+import { doc, setDoc, deleteDoc, collection, query, where } from 'firebase/firestore';
 import { db } from '../services/firebase';
-import { invalidateFsCache } from '../services/firestoreCache';
+import { getDocsSmart, invalidateFsCache, FS_TTL_OPERATIONAL } from '../services/firestoreCache';
 import { GooglePhotosAlbum } from '../types';
 
 interface GooglePhotosSectionProps {
@@ -26,23 +26,21 @@ export const GooglePhotosSection: React.FC<GooglePhotosSectionProps> = ({ client
     if (!clientId || clientId === 'all') return;
     const ids = idsKey.split('|').filter(Boolean);
     if (ids.length === 0) return;
+    let cancelled = false;
 
     const q = ids.length === 1
       ? query(collection(db, 'brand_google_photos'), where('clientId', '==', ids[0]))
       : query(collection(db, 'brand_google_photos'), where('clientId', 'in', ids));
 
-    const unsub = onSnapshot(
-      q,
-      (snap) => {
-        const docs = snap.docs.map(d => ({ id: d.id, ...d.data() }) as GooglePhotosAlbum);
-        setAlbums(docs);
-      },
-      (error) => {
+    getDocsSmart<GooglePhotosAlbum>(q, `brand_google_photos_${clientId}`, { ttlMs: FS_TTL_OPERATIONAL })
+      .then((docs) => {
+        if (!cancelled) setAlbums(docs);
+      })
+      .catch((error) => {
         console.warn("Firestore error fetching brand_google_photos:", error);
-      }
-    );
+      });
 
-    return () => unsub();
+    return () => { cancelled = true; };
   }, [clientId, idsKey]);
 
   // Autodetect metadata when URL changes
@@ -81,7 +79,7 @@ export const GooglePhotosSection: React.FC<GooglePhotosSectionProps> = ({ client
     if (confirm('¿Eliminar álbum?')) {
       setAlbums(prev => prev.filter(a => a.id !== id));
       await deleteDoc(doc(db, 'brand_google_photos', id));
-      invalidateFsCache(`brand_google_photos_${clientId}`);
+      invalidateFsCache('brand_google_photos_');
     }
   };
 
@@ -127,7 +125,7 @@ export const GooglePhotosSection: React.FC<GooglePhotosSectionProps> = ({ client
 
     setAlbums(prev => [...prev, newAlbum]);
     await setDoc(doc(db, 'brand_google_photos', id), newAlbum);
-    invalidateFsCache(`brand_google_photos_${clientId}`);
+    invalidateFsCache('brand_google_photos_');
 
     setNewName('');
     setNewAlbumUrl('');

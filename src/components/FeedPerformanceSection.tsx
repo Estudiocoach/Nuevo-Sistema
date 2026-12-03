@@ -6,7 +6,7 @@ import {
   Eye, Activity, Heart, Share2, Bookmark, MessageCircle, 
   TrendingUp, Upload, Target 
 } from 'lucide-react';
-import { DailyPerformance, CalendarContent } from '../types';
+import { DailyPerformance, CalendarContent, ContentMetrics } from '../types';
 
 interface FeedPerformanceSectionProps {
   data: DailyPerformance[];
@@ -70,7 +70,7 @@ export const FeedPerformanceSection: React.FC<FeedPerformanceSectionProps> = ({ 
 
     // Map each post as a distinct unit on the chart X-axis
     return sourcePosts.map((p, idx) => {
-      const m = p.metrics || {};
+      const m: Partial<ContentMetrics> = p.metrics || {};
       let value = 0;
       switch(activeMetric) {
         case 'views': value = m.views || 0; break;

@@ -4,9 +4,10 @@ import {
   X, Plus, CheckCircle2, Clock, MessageSquare, 
   TrendingUp, ExternalLink, ClipboardCheck, Layers, FolderPlus, Folder, Send 
 } from 'lucide-react';
-import { CalendarContent, Property, ContentMetrics, Shooting, ElementValue, User, CampaignStatus, ContentComment } from '../types';
+import { CalendarContent, Property, ContentMetrics, Shooting, ElementValue, User, CampaignStatus, ContentComment, Client } from '../types';
 import { getStatusColor } from '../lib/statusStyles';
 import { createAndNotify } from '../lib/notificationService';
+import { getFilteredUsersForContent } from '../lib/campaignUtils';
 
 interface ContentModalProps {
   selectedContent: CalendarContent;
@@ -29,6 +30,7 @@ interface ContentModalProps {
   setIsFeedbackModalOpen: (open: boolean) => void;
   currentUser?: User | null;
   activeClientId?: string | null;
+  clients?: Client[];
 }
 
 export function ContentModal({
@@ -51,7 +53,8 @@ export function ContentModal({
   shootings,
   setIsFeedbackModalOpen,
   currentUser,
-  activeClientId
+  activeClientId,
+  clients
 }: ContentModalProps) {
   // Local state for ALL editable fields (buffered until the modal is closed)
   const [localTitle, setLocalTitle] = React.useState(selectedContent.title);
@@ -546,7 +549,7 @@ export function ContentModal({
                      className="w-full text-[10px] font-black text-[#0F172A] bg-white outline-none cursor-pointer uppercase italic"
                    >
                      <option value="" className="bg-white text-[#0F172A]">Sin Asignar (Genérico)</option>
-                     {users.map(u => (
+                     {getFilteredUsersForContent(localFormat, selectedContent.clientId || activeClientId || undefined, clients || [], users).map(u => (
                        <option key={u.id} value={u.id} className="bg-white text-[#0F172A]">{u.name || u.email} ({u.role})</option>
                      ))}
                    </select>

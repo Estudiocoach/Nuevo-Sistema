@@ -404,7 +404,7 @@ const ObjectivesModule: React.FC<ObjectivesModuleProps> = ({
                   ) : (
                     <h2 className="text-3xl font-black italic uppercase tracking-tighter text-[#0F172A]">{currentQData.title}</h2>
                   )}
-                  <p className="text-slate-400 text-[10px] font-black uppercase tracking-[0.3em]">Horizonte: {activeQuarter?.name || activeQuarter?.id}</p>
+                  <p className="text-slate-400 text-[10px] font-black uppercase tracking-[0.3em]">Horizonte: {activeQuarter}</p>
                 </div>
                 <div className="flex gap-2">
                   <button 
@@ -490,7 +490,7 @@ const ObjectivesModule: React.FC<ObjectivesModuleProps> = ({
               <div>
                 <div className="flex items-center justify-between mb-8">
                   <div className={`w-16 h-16 rounded-[24px] flex items-center justify-center transition-transform group-hover:rotate-6 bg-${kr.color}-50 text-${kr.color}-600`}>
-                    {React.cloneElement(kr.icon as React.ReactElement, { size: 32 })}
+                    {React.cloneElement(kr.icon as React.ReactElement<{ size?: number }>, { size: 32 })}
                   </div>
                   <div className="text-right">
                     <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1 block">Estado Actual</span>
@@ -711,7 +711,11 @@ const ObjectivesModule: React.FC<ObjectivesModuleProps> = ({
                   <button
                     key={m.id}
                     disabled={isDisabled}
-                    onClick={() => toggleSelection(m.id, isSelectorOpen)}
+                    onClick={() => {
+                      if (isSelectorOpen === 'kr' || isSelectorOpen === 'tracking') {
+                        toggleSelection(m.id, isSelectorOpen);
+                      }
+                    }}
                     className={`flex items-center gap-4 p-5 rounded-[24px] border-2 transition-all text-left group ${
                       isSelected 
                         ? `bg-${m.color}-50 border-${m.color}-200` 

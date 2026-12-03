@@ -12,6 +12,9 @@ import { getDocsSmart, invalidateFsCache, FS_TTL_STATIC } from '../services/fire
 import { collection, doc, setDoc } from 'firebase/firestore';
 import { toast } from 'sonner';
 import { OrganicReportModal } from './OrganicReportModal';
+import { PaginationControls } from './PaginationControls';
+
+const ITEMS_PER_PAGE = 25;
 
 interface OrganicStatsModuleProps {
   followers: Follower[];
@@ -30,6 +33,9 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [activeActionTab, setActiveActionTab] = useState<string>('dm');
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
+  const [paso1Page, setPaso1Page] = useState<number>(1);
+  const [paso2Page, setPaso2Page] = useState<number>(1);
+  const [paso4Page, setPaso4Page] = useState<number>(1);
 
   // Quarter months definition
   const quarterMonths: Record<Quarter, { key: string; label: string; num: string }[]> = {
@@ -393,6 +399,18 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({
   // Selected sub-tab in Demographic section
   const [selectedDemoTab, setSelectedDemoTab] = useState<number>(0);
 
+  useEffect(() => {
+    setPaso1Page(1);
+  }, [activeActionTab, selectedMonth, activeQuarter]);
+
+  useEffect(() => {
+    setPaso2Page(1);
+  }, [searchQuery, onlyMultipleActions, selectedStages, selectedMonth, activeQuarter]);
+
+  useEffect(() => {
+    setPaso4Page(1);
+  }, [selectedDemoTab, selectedMonth, activeQuarter]);
+
   return (
     <div className="min-h-screen bg-[#F8FAFC] pb-24">
       {/* Premium Header */}
@@ -577,6 +595,12 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({
                   {(() => {
                     const activeMeta = actionListMeta.find(a => a.id === activeActionTab);
                     const list = actionDataGroups[activeActionTab] || [];
+                    const totalPaso1Pages = Math.max(1, Math.ceil(list.length / ITEMS_PER_PAGE));
+                    const safePaso1Page = Math.min(paso1Page, totalPaso1Pages);
+                    const paginatedPaso1 = list.slice(
+                      (safePaso1Page - 1) * ITEMS_PER_PAGE,
+                      safePaso1Page * ITEMS_PER_PAGE
+                    );
                     return (
                       <>
                         <div className="p-8 border-b border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 bg-slate-50/55">
@@ -598,34 +622,45 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({
                             <p className="text-xs text-slate-400 mt-1 font-bold uppercase tracking-wider">La CM todavía no ha cargado interacciones de este tipo.</p>
                           </div>
                         ) : (
-                          <div className="overflow-x-auto">
-                            <table className="w-full text-left border-collapse">
-                              <thead>
-                                <tr className="bg-slate-50/50 border-b border-slate-100">
-                                  <th className="py-4 px-8 text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] italic">Nombre de Usuario</th>
-                                  <th className="py-4 px-8 text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] italic text-right">Puntaje / Score</th>
-                                  <th className="py-4 px-8 text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] italic text-right">Acciones</th>
-                                </tr>
-                              </thead>
-                              <tbody className="divide-y divide-slate-100">
-                                {list.map((u, i) => (
-                                  <tr key={`${u.id}_${i}`} className="hover:bg-slate-50/50 transition-colors">
-                                    <td className="py-4 px-8 font-black text-slate-900 text-sm italic">
-                                      @{u.username.replace(/^@/, '')}
-                                    </td>
-                                    <td className="py-4 px-8 text-right font-black text-slate-900 text-sm">
-                                      <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-indigo-50 text-indigo-700 rounded-full text-xs font-black italic">
-                                        {u.totalScore} pts
-                                      </span>
-                                    </td>
-                                    <td className="py-4 px-8 text-right">
-                                      <span className="text-[9px] font-black uppercase text-slate-400 tracking-wider">Activo</span>
-                                    </td>
+                          <>
+                            <div className="overflow-x-auto">
+                              <table className="w-full text-left border-collapse">
+                                <thead>
+                                  <tr className="bg-slate-50/50 border-b border-slate-100">
+                                    <th className="py-4 px-8 text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] italic">Nombre de Usuario</th>
+                                    <th className="py-4 px-8 text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] italic text-right">Puntaje / Score</th>
+                                    <th className="py-4 px-8 text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] italic text-right">Acciones</th>
                                   </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                  {paginatedPaso1.map((u, i) => (
+                                    <tr key={`${u.id}_${i}`} className="hover:bg-slate-50/50 transition-colors">
+                                      <td className="py-4 px-8 font-black text-slate-900 text-sm italic">
+                                        @{u.username.replace(/^@/, '')}
+                                      </td>
+                                      <td className="py-4 px-8 text-right font-black text-slate-900 text-sm">
+                                        <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-indigo-50 text-indigo-700 rounded-full text-xs font-black italic">
+                                          {u.totalScore} pts
+                                        </span>
+                                      </td>
+                                      <td className="py-4 px-8 text-right">
+                                        <span className="text-[9px] font-black uppercase text-slate-400 tracking-wider">Activo</span>
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                            <div className="px-8 pb-6">
+                              <PaginationControls
+                                currentPage={safePaso1Page}
+                                totalItems={list.length}
+                                itemsPerPage={ITEMS_PER_PAGE}
+                                onPageChange={setPaso1Page}
+                                itemLabel="personas"
+                              />
+                            </div>
+                          </>
                         )}
                       </>
                     );
@@ -737,54 +772,73 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({
                     <p className="text-base font-black text-slate-400 uppercase italic tracking-widest">No se encontraron contactos</p>
                     <p className="text-xs text-slate-400 mt-1 font-bold uppercase tracking-wider">Intente con otro término de búsqueda o asegúrese de que el CM haya cargado interacciones en "Sobre la audiencia".</p>
                   </div>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse min-w-[1000px]">
-                      <thead>
-                        <tr className="bg-slate-50/75 border-b border-slate-100">
-                          <th className="py-5 px-6 text-[9px] font-black text-slate-400 uppercase tracking-[0.25em] italic">Usuario</th>
-                          <th className="py-5 px-4 text-[9px] font-black text-slate-400 uppercase tracking-[0.25em] italic text-center">Score</th>
-                          <th className="py-5 px-4 text-[9px] font-black text-slate-400 uppercase tracking-[0.25em] italic text-center">Enviar Mensaje</th>
-                          <th className="py-5 px-4 text-[9px] font-black text-slate-400 uppercase tracking-[0.25em] italic text-center">Resp. Bienv.</th>
-                          <th className="py-5 px-4 text-[9px] font-black text-slate-400 uppercase tracking-[0.25em] italic text-center">Consultó Serv.</th>
-                          <th className="py-5 px-4 text-[9px] font-black text-slate-400 uppercase tracking-[0.25em] italic text-center">Dejó Celular</th>
-                          <th className="py-5 px-4 text-[9px] font-black text-slate-400 uppercase tracking-[0.25em] italic text-center">Reacc. Hist.</th>
-                          <th className="py-5 px-4 text-[9px] font-black text-slate-400 uppercase tracking-[0.25em] italic text-center">Comentó Post</th>
-                          <th className="py-5 px-4 text-[9px] font-black text-slate-400 uppercase tracking-[0.25em] italic text-center">Sticker/Preg.</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {filteredConsolidatedUsers.map((u, i) => (
-                          <tr key={`${u.id}_${i}`} className="hover:bg-slate-50/40 transition-colors">
-                            <td className="py-4 px-6 font-black text-slate-900 text-sm italic">
-                              @{u.username.replace(/^@/, '')}
-                            </td>
-                            <td className="py-4 px-4 text-center">
-                              <span className="inline-flex items-center px-2.5 py-1 bg-slate-950 text-white rounded-lg text-[10px] font-black italic tracking-wide">
-                                {u.totalScore}
-                              </span>
-                            </td>
-                            {/* Actions Checklist mapping */}
-                            {['dm', 'responded_welcome', 'service_inquiry', 'phoneShare', 'storyReaction', 'comment', 'engagement'].map(type => {
-                              const match = hasAction(u, type);
-                              return (
-                                <td key={type} className="py-4 px-4 text-center">
-                                  {match ? (
-                                    <div className="inline-flex items-center justify-center w-7 h-7 bg-indigo-50 border border-indigo-100 text-indigo-600 rounded-lg shadow-sm">
-                                      <Check size={14} className="stroke-[3]" />
-                                    </div>
-                                  ) : (
-                                    <span className="text-slate-200 font-bold">—</span>
-                                  )}
+                ) : (() => {
+                  const totalPaso2Pages = Math.max(1, Math.ceil(filteredConsolidatedUsers.length / ITEMS_PER_PAGE));
+                  const safePaso2Page = Math.min(paso2Page, totalPaso2Pages);
+                  const paginatedPaso2 = filteredConsolidatedUsers.slice(
+                    (safePaso2Page - 1) * ITEMS_PER_PAGE,
+                    safePaso2Page * ITEMS_PER_PAGE
+                  );
+                  return (
+                    <>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse min-w-[1000px]">
+                          <thead>
+                            <tr className="bg-slate-50/75 border-b border-slate-100">
+                              <th className="py-5 px-6 text-[9px] font-black text-slate-400 uppercase tracking-[0.25em] italic">Usuario</th>
+                              <th className="py-5 px-4 text-[9px] font-black text-slate-400 uppercase tracking-[0.25em] italic text-center">Score</th>
+                              <th className="py-5 px-4 text-[9px] font-black text-slate-400 uppercase tracking-[0.25em] italic text-center">Enviar Mensaje</th>
+                              <th className="py-5 px-4 text-[9px] font-black text-slate-400 uppercase tracking-[0.25em] italic text-center">Resp. Bienv.</th>
+                              <th className="py-5 px-4 text-[9px] font-black text-slate-400 uppercase tracking-[0.25em] italic text-center">Consultó Serv.</th>
+                              <th className="py-5 px-4 text-[9px] font-black text-slate-400 uppercase tracking-[0.25em] italic text-center">Dejó Celular</th>
+                              <th className="py-5 px-4 text-[9px] font-black text-slate-400 uppercase tracking-[0.25em] italic text-center">Reacc. Hist.</th>
+                              <th className="py-5 px-4 text-[9px] font-black text-slate-400 uppercase tracking-[0.25em] italic text-center">Comentó Post</th>
+                              <th className="py-5 px-4 text-[9px] font-black text-slate-400 uppercase tracking-[0.25em] italic text-center">Sticker/Preg.</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {paginatedPaso2.map((u, i) => (
+                              <tr key={`${u.id}_${i}`} className="hover:bg-slate-50/40 transition-colors">
+                                <td className="py-4 px-6 font-black text-slate-900 text-sm italic">
+                                  @{u.username.replace(/^@/, '')}
                                 </td>
-                              );
-                            })}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
+                                <td className="py-4 px-4 text-center">
+                                  <span className="inline-flex items-center px-2.5 py-1 bg-slate-950 text-white rounded-lg text-[10px] font-black italic tracking-wide">
+                                    {u.totalScore}
+                                  </span>
+                                </td>
+                                {/* Actions Checklist mapping */}
+                                {['dm', 'responded_welcome', 'service_inquiry', 'phoneShare', 'storyReaction', 'comment', 'engagement'].map(type => {
+                                  const match = hasAction(u, type);
+                                  return (
+                                    <td key={type} className="py-4 px-4 text-center">
+                                      {match ? (
+                                        <div className="inline-flex items-center justify-center w-7 h-7 bg-indigo-50 border border-indigo-100 text-indigo-600 rounded-lg shadow-sm">
+                                          <Check size={14} className="stroke-[3]" />
+                                        </div>
+                                      ) : (
+                                        <span className="text-slate-200 font-bold">—</span>
+                                      )}
+                                    </td>
+                                  );
+                                })}
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                      <div className="px-8 pb-6">
+                        <PaginationControls
+                          currentPage={safePaso2Page}
+                          totalItems={filteredConsolidatedUsers.length}
+                          itemsPerPage={ITEMS_PER_PAGE}
+                          onPageChange={setPaso2Page}
+                          itemLabel="personas"
+                        />
+                      </div>
+                    </>
+                  );
+                })()}
               </div>
             )}
 
@@ -940,66 +994,86 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({
                       <User size={36} className="mx-auto text-slate-200 mb-2" />
                       <p className="text-xs font-black uppercase tracking-widest">No hay contactos en esta categoría</p>
                     </div>
-                  ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left border-collapse">
-                        <thead>
-                          <tr className="bg-slate-50/25 border-b border-slate-100">
-                            <th className="py-4 px-8 text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] italic">Nombre de Usuario</th>
-                            <th className="py-4 px-8 text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] italic">Criterio de Inferencia Semántica</th>
-                            <th className="py-4 px-8 text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] italic text-right">Puntaje / Score</th>
-                            {selectedDemoTab === 3 && (
-                              <th className="py-4 px-8 text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] italic text-center w-48">Asignar Manualmente</th>
-                            )}
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                          {demographyMetrics.categories[selectedDemoTab]?.list.map((u, i) => (
-                            <tr key={`${u.username}_${i}`} className="hover:bg-slate-50/50 transition-colors">
-                              <td className="py-4 px-8 font-black text-slate-900 text-sm italic">
-                                @{u.username.replace(/^@/, '')}
-                              </td>
-                              <td className="py-4 px-8 text-xs font-bold uppercase tracking-wider text-slate-400">
-                                {u.reason}
-                              </td>
-                              <td className="py-4 px-8 text-right font-black text-slate-900 text-sm">
-                                <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-indigo-50 text-indigo-700 rounded-full text-xs font-black italic">
-                                  {u.score} pts
-                                </span>
-                              </td>
-                              {selectedDemoTab === 3 && (
-                                <td className="py-4 px-8 text-center whitespace-nowrap">
-                                  <div className="inline-flex items-center gap-1 bg-slate-50 p-1 rounded-xl border border-slate-200">
-                                    <button
-                                      onClick={() => handleSaveOverride(u.username, 'Hombre')}
-                                      title="Marcar como Masculino (Hombre)"
-                                      className="w-8 h-8 rounded-lg text-[10px] font-black bg-white border border-slate-200 text-blue-600 hover:bg-blue-600 hover:text-white transition-all shadow-sm active:scale-95"
-                                    >
-                                      M
-                                    </button>
-                                    <button
-                                      onClick={() => handleSaveOverride(u.username, 'Mujer')}
-                                      title="Marcar como Femenino (Mujer)"
-                                      className="w-8 h-8 rounded-lg text-[10px] font-black bg-white border border-slate-200 text-pink-600 hover:bg-pink-600 hover:text-white transition-all shadow-sm active:scale-95"
-                                    >
-                                      F
-                                    </button>
-                                    <button
-                                      onClick={() => handleSaveOverride(u.username, 'B2B')}
-                                      title="Marcar como Empresa (E)"
-                                      className="w-8 h-8 rounded-lg text-[10px] font-black bg-white border border-slate-200 text-indigo-600 hover:bg-indigo-600 hover:text-white transition-all shadow-sm active:scale-95"
-                                    >
-                                      E
-                                    </button>
-                                  </div>
-                                </td>
-                              )}
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
+                  ) : (() => {
+                    const demoList = demographyMetrics.categories[selectedDemoTab]?.list || [];
+                    const totalPaso4Pages = Math.max(1, Math.ceil(demoList.length / ITEMS_PER_PAGE));
+                    const safePaso4Page = Math.min(paso4Page, totalPaso4Pages);
+                    const paginatedDemo = demoList.slice(
+                      (safePaso4Page - 1) * ITEMS_PER_PAGE,
+                      safePaso4Page * ITEMS_PER_PAGE
+                    );
+                    return (
+                      <>
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left border-collapse">
+                            <thead>
+                              <tr className="bg-slate-50/25 border-b border-slate-100">
+                                <th className="py-4 px-8 text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] italic">Nombre de Usuario</th>
+                                <th className="py-4 px-8 text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] italic">Criterio de Inferencia Semántica</th>
+                                <th className="py-4 px-8 text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] italic text-right">Puntaje / Score</th>
+                                {selectedDemoTab === 3 && (
+                                  <th className="py-4 px-8 text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] italic text-center w-48">Asignar Manualmente</th>
+                                )}
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                              {paginatedDemo.map((u, i) => (
+                                <tr key={`${u.username}_${i}`} className="hover:bg-slate-50/50 transition-colors">
+                                  <td className="py-4 px-8 font-black text-slate-900 text-sm italic">
+                                    @{u.username.replace(/^@/, '')}
+                                  </td>
+                                  <td className="py-4 px-8 text-xs font-bold uppercase tracking-wider text-slate-400">
+                                    {u.reason}
+                                  </td>
+                                  <td className="py-4 px-8 text-right font-black text-slate-900 text-sm">
+                                    <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-indigo-50 text-indigo-700 rounded-full text-xs font-black italic">
+                                      {u.score} pts
+                                    </span>
+                                  </td>
+                                  {selectedDemoTab === 3 && (
+                                    <td className="py-4 px-8 text-center whitespace-nowrap">
+                                      <div className="inline-flex items-center gap-1 bg-slate-50 p-1 rounded-xl border border-slate-200">
+                                        <button
+                                          onClick={() => handleSaveOverride(u.username, 'Hombre')}
+                                          title="Marcar como Masculino (Hombre)"
+                                          className="w-8 h-8 rounded-lg text-[10px] font-black bg-white border border-slate-200 text-blue-600 hover:bg-blue-600 hover:text-white transition-all shadow-sm active:scale-95"
+                                        >
+                                          M
+                                        </button>
+                                        <button
+                                          onClick={() => handleSaveOverride(u.username, 'Mujer')}
+                                          title="Marcar como Femenino (Mujer)"
+                                          className="w-8 h-8 rounded-lg text-[10px] font-black bg-white border border-slate-200 text-pink-600 hover:bg-pink-600 hover:text-white transition-all shadow-sm active:scale-95"
+                                        >
+                                          F
+                                        </button>
+                                        <button
+                                          onClick={() => handleSaveOverride(u.username, 'B2B')}
+                                          title="Marcar como Empresa (E)"
+                                          className="w-8 h-8 rounded-lg text-[10px] font-black bg-white border border-slate-200 text-indigo-600 hover:bg-indigo-600 hover:text-white transition-all shadow-sm active:scale-95"
+                                        >
+                                          E
+                                        </button>
+                                      </div>
+                                    </td>
+                                  )}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                        <div className="px-8 pb-6">
+                          <PaginationControls
+                            currentPage={safePaso4Page}
+                            totalItems={demoList.length}
+                            itemsPerPage={ITEMS_PER_PAGE}
+                            onPageChange={setPaso4Page}
+                            itemLabel="personas"
+                          />
+                        </div>
+                      </>
+                    );
+                  })()}
                 </div>
 
               </div>

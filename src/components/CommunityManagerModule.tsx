@@ -12,6 +12,9 @@ import { Follower, InteractionType, Interaction, Quarter } from '../types';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { addLogoToPDF } from '../lib/pdfUtils';
+import { PaginationControls } from './PaginationControls';
+
+const ITEMS_PER_PAGE = 25;
 
 interface CommunityManagerModuleProps {
   followers: Follower[];
@@ -75,6 +78,7 @@ export const CommunityManagerModule: React.FC<CommunityManagerModuleProps> = ({
   const [filterByActionType, setFilterByActionType] = useState<'all' | InteractionType>('all');
   const [sortBy, setSortBy] = useState<'score_desc' | 'score_asc' | 'date' | 'date_asc' | 'alphabetical'>('score_desc');
   const [selectedRankingMonth, setSelectedRankingMonth] = useState<string>('all');
+  const [currentPage, setCurrentPage] = useState<number>(1);
   
   // Quarter months definition (e.g., Q3 has Julio, Agosto, Septiembre)
   const quarterMonthsMap: Record<Quarter, { key: string; label: string; num: string }[]> = {
@@ -339,6 +343,17 @@ export const CommunityManagerModule: React.FC<CommunityManagerModuleProps> = ({
 
     return result;
   }, [followers, searchForUsername, filterScoreRange, filterByActionType, audienceMonthFilter, currentQuarterMonths, sortBy]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchForUsername, filterScoreRange, filterByActionType, audienceMonthFilter, sortBy, activeQuarter, rankingMode]);
+
+  const totalAudiencePages = Math.max(1, Math.ceil(formattedAudience.length / ITEMS_PER_PAGE));
+  const safePage = Math.min(currentPage, totalAudiencePages);
+  const paginatedAudience = useMemo(() => {
+    const start = (safePage - 1) * ITEMS_PER_PAGE;
+    return formattedAudience.slice(start, start + ITEMS_PER_PAGE);
+  }, [formattedAudience, safePage]);
 
   // Handle single manual registration immediately
   const handleSingleRegisterSubmit = () => {
@@ -1249,7 +1264,7 @@ export const CommunityManagerModule: React.FC<CommunityManagerModuleProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-bold">
-                  {formattedAudience.map((f) => {
+                  {paginatedAudience.map((f) => {
                     const superUser = f.totalScore >= 30;
                     return (
                       <tr key={f.id} className="hover:bg-slate-50/70 transition-colors">
@@ -1300,6 +1315,14 @@ export const CommunityManagerModule: React.FC<CommunityManagerModuleProps> = ({
                 </tbody>
               </table>
             </div>
+
+            <PaginationControls
+              currentPage={safePage}
+              totalItems={formattedAudience.length}
+              itemsPerPage={ITEMS_PER_PAGE}
+              onPageChange={setCurrentPage}
+              itemLabel="personas"
+            />
           </div>
         )}
       </div>

@@ -300,10 +300,10 @@ export const StoriesImportModal: React.FC<StoriesImportModalProps> = ({ isOpen, 
                             onChange={(e) => setUserAssignments({...userAssignments, [i]: e.target.value})}
                           >
                             <option value="">No Vincular</option>
-                            {sprints.map(s => (
+                            {sprints.map((s, sIdx) => (
                               <React.Fragment key={s.id}>
-                                <option value={`${s.id}-1`}>Sprint {s.number} - Semana 1</option>
-                                <option value={`${s.id}-2`}>Sprint {s.number} - Semana 2</option>
+                                <option value={`${s.id}-1`}>{s.name || `Sprint ${s.number ?? sIdx + 1}`} - Semana 1</option>
+                                <option value={`${s.id}-2`}>{s.name || `Sprint ${s.number ?? sIdx + 1}`} - Semana 2</option>
                               </React.Fragment>
                             ))}
                           </select>

@@ -8,7 +8,7 @@ import { Property, PropertyStatus, PropertyCategory, PropertyMetric, PropertyLog
 import { googleCalendarService, GoogleCalendarEvent } from '../services/googleCalendarService';
 import { toast } from 'sonner';
 
-export const CHECKLIST_LABELS: Record<keyof PropertyChecklist, string> = {
+export const CHECKLIST_LABELS: Partial<Record<keyof PropertyChecklist, string>> = {
   historia: 'Historia',
   carrusel: 'Carrusel',
   catalogoWpp: 'Catálogo WPP',
@@ -2163,7 +2163,7 @@ const ScheduleShootingModal: React.FC<{
       toast.success('¡Jornada de grabación agendada exitosamente!', { id: toastId });
       onClose();
     } catch (error: unknown) {
-      toast.error(`Error: ${error.message}`);
+      toast.error(`Error: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
       setIsSaving(false);
     }

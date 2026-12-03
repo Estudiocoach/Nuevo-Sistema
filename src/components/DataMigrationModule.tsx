@@ -334,7 +334,7 @@ export const DataMigrationModule: React.FC<DataMigrationModuleProps> = ({
 
           if (!importedSprint) {
             setMigrationLogs(prev => [...prev, `📦 Creando sprint "${sprintName}" en el trimestre de destino...`]);
-            importedSprint = {
+            const newSprint: CalendarSprint = {
               id: `sprint_imported_${sourceQuarter}_${Math.random().toString(36).substr(2, 9)}`,
               name: sprintName,
               goal: `Contenidos trasladados desde el trimestre ${sourceQuarter} para continuar producción`,
@@ -348,7 +348,8 @@ export const DataMigrationModule: React.FC<DataMigrationModuleProps> = ({
               endDate: '',
               status: 'Planificación'
             };
-            targetCamp.sprints.push(importedSprint);
+            importedSprint = newSprint;
+            targetCamp.sprints.push(newSprint);
           }
 
           // Deep clone source campaign to modify safely

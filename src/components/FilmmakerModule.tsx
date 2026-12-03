@@ -536,7 +536,7 @@ const PendingView: React.FC<{
         {selectedContent && (
           <ContentDetailModal 
             content={selectedContent}
-            clientId={selectedContent.clientId}
+            clientId={selectedContent.clientId || ''}
             clients={clients}
             shooting={allShootings.find(s => s.id === selectedContent.shootingId)}
             onClose={() => setSelectedContent(null)}

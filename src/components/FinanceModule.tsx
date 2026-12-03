@@ -693,7 +693,7 @@ const FinanceModule: React.FC<FinanceModuleProps> = ({
                           <Cell key={`cell-${index}`} fill={entry.color} />
                         ))}
                       </Pie>
-                      <Tooltip formatter={(value: number) => `$${value.toLocaleString()}`} />
+                      <Tooltip formatter={(value) => `$${Number(value || 0).toLocaleString()}`} />
                     </RechartsPieChart>
                   </ResponsiveContainer>
                   <div className="space-y-3">
@@ -1627,7 +1627,7 @@ const FinanceModule: React.FC<FinanceModuleProps> = ({
                       
                       <div className="flex gap-4 overflow-x-auto pb-6 pt-2 snap-x snap-mandatory custom-scrollbar items-stretch -mx-8 px-8">
                         {group.pieces.map(item => {
-                          const isChecked = !!item.originalOutput && item.originalOutput.finalTeamPayment > 0;
+                          const isChecked = !!item.originalOutput && (item.originalOutput.finalTeamPayment ?? 0) > 0;
                           const calendarStatus = item.calendarPiece?.status || item.status;
                           
                           // Find corresponding value from Tarifario

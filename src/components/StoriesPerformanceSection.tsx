@@ -7,11 +7,11 @@ import {
   TrendingUp, Upload, Target, MousePointer2, Navigation2, 
   User 
 } from 'lucide-react';
-import { DailyPerformance, CalendarContent } from '../types';
+import { DailyPerformance, CalendarContent, StoryItem, ContentMetrics } from '../types';
 
 interface StoriesPerformanceSectionProps {
   data: DailyPerformance[];
-  stories?: CalendarContent[];
+  stories?: Array<CalendarContent | StoryItem>;
   onOpenImport: () => void;
 }
 
@@ -71,7 +71,7 @@ export const StoriesPerformanceSection: React.FC<StoriesPerformanceSectionProps>
     }
 
     return sourceStories.map((s, idx) => {
-      const m = s.metrics || {};
+      const m: Partial<ContentMetrics> = s.metrics || {};
       let value = 0;
       switch(activeMetric) {
         case 'views': value = m.views || 0; break;

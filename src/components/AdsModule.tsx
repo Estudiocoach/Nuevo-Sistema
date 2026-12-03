@@ -5,7 +5,7 @@ import Papa from 'papaparse';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { db } from '../services/firebase';
-import { getDocsSmart, invalidateFsCache, FS_TTL_OPERATIONAL } from '../services/firestoreCache';
+import { getDocsSmart, invalidateFsCache, FS_TTL_LISTS } from '../services/firestoreCache';
 import { collection, setDoc, doc, deleteDoc } from 'firebase/firestore';
 import { BarChart, Bar, LineChart, Line, ComposedChart, CartesianGrid, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from 'recharts';
 import { 
@@ -14,7 +14,7 @@ import {
   Trash2, ArrowUpDown, Clock, CheckCircle2, Sparkles, TrendingUp, SlidersHorizontal, Layers, LayoutGrid, ListFilter, Edit3, Copy, Check, MousePointer, Share2, MessageSquare, ThumbsUp, Bookmark, Zap, ShoppingBag, Radio, Cloud, User, Sprout,
   RefreshCw, UploadCloud, Database
 } from 'lucide-react';
-import type { AdCampaign, AdCreative, AdMetrics, AdContact, User as UserType, Client, DemographicsData, Contact, Property, CampaignInsights, AdPerformanceItem, WeeklyReport } from '../types';
+import type { AdCampaign, AdCreative, AdMetrics, AdContact, ManualLead, User as UserType, Client, DemographicsData, Contact, Property, CampaignInsights, AdPerformanceItem, WeeklyReport } from '../types';
 import { CRMModule } from './CRMModule';
 
 // Helper to recursively remove undefined properties that Firestore rejects
@@ -53,8 +53,8 @@ interface AdsModuleProps {
   onDeleteContact?: (id: string) => void;
   onDeleteMultipleContacts?: (ids: string[]) => void;
   onImportBulk?: (c: Contact[]) => void;
-  onAddFromMatriz?: (c: Contact[]) => void;
-  onNotifyBulkNotes?: (ids: string[], note: string) => void;
+  onAddFromMatriz?: (id: string) => void;
+  onNotifyBulkNotes?: (count: number) => void;
 }
 
 export const AdsModule: React.FC<AdsModuleProps> = ({ 
@@ -228,8 +228,8 @@ export const AdsModule: React.FC<AdsModuleProps> = ({
     const fetchAdsData = async () => {
       try {
         const [camps, reports] = await Promise.all([
-          getDocsSmart<AdCampaign>(collection(db, 'adCampaigns'), 'adCampaigns', { ttlMs: FS_TTL_OPERATIONAL }),
-          getDocsSmart<WeeklyReport>(collection(db, 'weeklyReports'), 'weeklyReports', { ttlMs: FS_TTL_OPERATIONAL })
+          getDocsSmart<AdCampaign>(collection(db, 'adCampaigns'), 'adCampaigns', { ttlMs: FS_TTL_LISTS }),
+          getDocsSmart<WeeklyReport>(collection(db, 'weeklyReports'), 'weeklyReports', { ttlMs: FS_TTL_LISTS })
         ]);
         if (!isMounted) return;
 
@@ -782,8 +782,8 @@ const CampaignDetails: React.FC<{
     onDeleteContact?: (id: string) => void;
     onDeleteMultipleContacts?: (ids: string[]) => void;
     onImportBulk?: (c: Contact[]) => void;
-    onAddFromMatriz?: (c: Contact[]) => void;
-    onNotifyBulkNotes?: (ids: string[], note: string) => void;
+    onAddFromMatriz?: (id: string) => void;
+    onNotifyBulkNotes?: (count: number) => void;
 }> = ({ 
     campaign, onBack, onUpdate,
     user, clients, globalContacts, globalMatriz, properties,
@@ -1265,9 +1265,9 @@ const MetricsTab: React.FC<{ campaign: AdCampaign }> = ({ campaign }) => {
                                     <YAxis yAxisId="left" stroke="#3B82F6" fontSize={10} tickLine={false} />
                                     <YAxis yAxisId="right" orientation="right" stroke="#10B981" fontSize={10} tickLine={false} />
                                     <Tooltip 
-                                        formatter={(value: number | string, name: string) => {
-                                            if (name === "Inversión (ARS)") return [formatCurrency(value), "Inversión"];
-                                            return [value, "Leads / Resultados"];
+                                        formatter={(value: unknown, name: unknown) => {
+                                            if (name === "Inversión (ARS)") return [formatCurrency(Number(value || 0)), "Inversión"];
+                                            return [Number(value || 0), "Leads / Resultados"];
                                         }}
                                         contentStyle={{ borderRadius: '12px', borderColor: '#E2E8F0', fontSize: '12px' }}
                                     />
@@ -1314,10 +1314,10 @@ const MetricsTab: React.FC<{ campaign: AdCampaign }> = ({ campaign }) => {
                                     <XAxis dataKey="age" stroke="#94A3B8" fontSize={10} tickLine={false} />
                                     <YAxis stroke="#94A3B8" fontSize={10} tickLine={false} />
                                     <Tooltip 
-                                        formatter={(value: number | string, name: string) => {
+                                        formatter={(value: unknown, name: unknown) => {
                                             const label = name === "female" ? "Mujeres" : name === "male" ? "Hombres" : "Otros/Desconocido";
-                                            if (demoMetric === 'spend') return [formatCurrency(value), label];
-                                            return [value, label];
+                                            if (demoMetric === 'spend') return [formatCurrency(Number(value || 0)), label];
+                                            return [Number(value || 0), label];
                                         }}
                                         contentStyle={{ borderRadius: '12px', borderColor: '#E2E8F0', fontSize: '12px' }}
                                     />
@@ -1795,7 +1795,7 @@ const WeeklyReportDetails: React.FC<{
             currentY = 20;
         }
 
-        const adsWithMetrics = (report.creatives || []).filter(c => c.metrics && (c.metrics.results > 0 || c.metrics.spend > 0));
+        const adsWithMetrics = (report.creatives || []).filter(c => c.metrics && ((c.metrics.results || 0) > 0 || (c.metrics.spend || 0) > 0));
         const topLeadsAd = [...adsWithMetrics].sort((a, b) => (b.metrics?.results || 0) - (a.metrics?.results || 0))[0];
         const topReachAd = [...adsWithMetrics].sort((a, b) => (b.metrics?.reach || 0) - (a.metrics?.reach || 0))[0];
         const lowestCprAd = [...adsWithMetrics].filter(a => (a.metrics?.results || 0) > 0).sort((a, b) => (a.metrics?.cpr || 0) - (b.metrics?.cpr || 0))[0];
@@ -1950,8 +1950,9 @@ const WeeklyReportDetails: React.FC<{
                             title: a.name,
                             adName: a.name,
                             format: 'Single Post', // Default
-                            status: 'Activa',
-                            thumbnailUrl: '',
+                            description: '',
+                            mediaUrl: '',
+                            buttonText: '',
                             metrics: a
                         });
                     }
@@ -2306,9 +2307,9 @@ const AudienceTab: React.FC<{ campaign: AdCampaign, onUpdate: (c: AdCampaign) =>
                                     <YAxis yAxisId="left" stroke="#3B82F6" fontSize={10} tickLine={false} />
                                     <YAxis yAxisId="right" orientation="right" stroke="#EF4444" fontSize={10} tickLine={false} />
                                     <Tooltip 
-                                        formatter={(value: number | string, name: string) => {
-                                            if (name === "Costo por Lead") return [formatCurrency(value), "Costo por Lead"];
-                                            return [value, "Leads / Conversiones"];
+                                        formatter={(value: unknown, name: unknown) => {
+                                            if (name === "Costo por Lead") return [formatCurrency(Number(value || 0)), "Costo por Lead"];
+                                            return [Number(value || 0), "Leads / Conversiones"];
                                         }}
                                         contentStyle={{ borderRadius: '12px', borderColor: '#E2E8F0', fontSize: '12px' }}
                                     />
@@ -2345,13 +2346,13 @@ const AudienceTab: React.FC<{ campaign: AdCampaign, onUpdate: (c: AdCampaign) =>
                                             innerRadius={55}
                                             outerRadius={75} 
                                             paddingAngle={3}
-                                            label={({ percent }) => `${(percent * 100).toFixed(1)}%`}
+                                            label={({ percent }) => `${((percent || 0) * 100).toFixed(1)}%`}
                                         >
                                             {genderLeadsData.map((entry, index) => (
                                                 <Cell key={`cell-${index}`} fill={entry.fill} />
                                             ))}
                                         </Pie>
-                                        <Tooltip formatter={(value: number) => [value, "Leads"]} />
+                                        <Tooltip formatter={(value: unknown) => [Number(value || 0), "Leads"]} />
                                     </PieChart>
                                 </ResponsiveContainer>
                                 <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
@@ -2418,10 +2419,10 @@ const AudienceTab: React.FC<{ campaign: AdCampaign, onUpdate: (c: AdCampaign) =>
                                     <XAxis dataKey="age" stroke="#94A3B8" fontSize={10} tickLine={false} />
                                     <YAxis stroke="#94A3B8" fontSize={10} tickLine={false} />
                                     <Tooltip 
-                                        formatter={(value: number | string, name: string) => {
+                                        formatter={(value: unknown, name: unknown) => {
                                             const label = name === "female" || name === "spendFemale" ? "Mujeres" : name === "male" || name === "spendMale" ? "Hombres" : "Otros";
-                                            if (matrixMetric === 'spend') return [formatCurrency(value), label];
-                                            return [value, label];
+                                            if (matrixMetric === 'spend') return [formatCurrency(Number(value || 0)), label];
+                                            return [Number(value || 0), label];
                                         }}
                                         contentStyle={{ borderRadius: '12px', borderColor: '#E2E8F0', fontSize: '12px' }}
                                     />
@@ -2757,7 +2758,7 @@ const CreativesTab: React.FC<{
                 if (Array.isArray(parsed)) setFarmingLeadsList(parsed);
             } catch (e) {}
         }
-        getDocsSmart<any>(collection(db, 'farmingLeads'), 'farmingLeads', { ttlMs: FS_TTL_OPERATIONAL })
+        getDocsSmart<any>(collection(db, 'farmingLeads'), 'farmingLeads', { ttlMs: FS_TTL_LISTS })
             .then((list) => {
                 if (!isMounted) return;
                 if (list.length > 0) {
@@ -2803,7 +2804,7 @@ const CreativesTab: React.FC<{
     };
 
     // Master local state for leads to prevent data loss during UI toggles
-    const [localManualLeads, setLocalManualLeads] = useState<Record<string, { firstName: string, lastName: string, phone: string }[]>>({});
+    const [localManualLeads, setLocalManualLeads] = useState<Record<string, ManualLead[]>>({});
 
     // Initialize/Sync local state from campaign prop when it changes significantly
     useEffect(() => {
@@ -2927,7 +2928,7 @@ const CreativesTab: React.FC<{
     });
 
     // Top performers calculation
-    const adsWithMetrics = creatives.filter(c => c.metrics && (c.metrics.results > 0 || c.metrics.spend > 0 || (c.metrics.reach || 0) > 0));
+    const adsWithMetrics = creatives.filter(c => c.metrics && ((c.metrics.results || 0) > 0 || (c.metrics.spend || 0) > 0 || (c.metrics.reach || 0) > 0));
     const topLeadsAd = [...adsWithMetrics].sort((a, b) => (b.metrics?.results || 0) - (a.metrics?.results || 0))[0];
     const topReachAd = [...adsWithMetrics].sort((a, b) => (b.metrics?.reach || 0) - (a.metrics?.reach || 0))[0];
     const lowestCprAd = [...adsWithMetrics].filter(a => (a.metrics?.results || 0) > 0).sort((a, b) => (a.metrics?.cpr || 0) - (b.metrics?.cpr || 0))[0];
@@ -3124,9 +3125,9 @@ const CreativesTab: React.FC<{
                             video100: 0
                         };
 
-                        const isTopLeads = topLeadsAd && topLeadsAd.id === c.id && m.results > 0;
+                        const isTopLeads = topLeadsAd && topLeadsAd.id === c.id && (m.results || 0) > 0;
                         const isTopReach = topReachAd && topReachAd.id === c.id && (m.reach || 0) > 0;
-                        const isLowestCpr = lowestCprAd && lowestCprAd.id === c.id && m.results > 0;
+                        const isLowestCpr = lowestCprAd && lowestCprAd.id === c.id && (m.results || 0) > 0;
 
                         // Video retention percentages
                         const v25 = m.video25 || 0;
@@ -3209,7 +3210,7 @@ const CreativesTab: React.FC<{
                                                 Métricas de Rendimiento Individual
                                             </span>
                                             <span className="text-[10px] font-bold text-slate-500">
-                                                {m.spend > 0 ? 'Datos sincronizados' : 'Sin datos de gasto'}
+                                                {(m.spend || 0) > 0 ? 'Datos sincronizados' : 'Sin datos de gasto'}
                                             </span>
                                         </div>
 
@@ -3217,7 +3218,7 @@ const CreativesTab: React.FC<{
                                         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                                             <div className="bg-slate-50 border border-slate-200/80 p-2.5 rounded-xl">
                                                 <div className="text-[9px] font-black uppercase text-slate-400">Inversión</div>
-                                                <div className="text-sm font-black text-slate-900 mt-0.5">{formatCurrency(m.spend)}</div>
+                                                <div className="text-sm font-black text-slate-900 mt-0.5">{formatCurrency(m.spend || 0)}</div>
                                             </div>
 
                                             <div className="bg-slate-50 border border-slate-200/80 p-2.5 rounded-xl">
@@ -3251,7 +3252,7 @@ const CreativesTab: React.FC<{
 
                                             <div className="bg-slate-50 border border-slate-200/80 p-2.5 rounded-xl">
                                                 <div className="text-[9px] font-black uppercase text-slate-400">Costo / Lead (CPR)</div>
-                                                <div className="text-sm font-black text-emerald-700 mt-0.5">{formatCurrency(m.cpr)}</div>
+                                                <div className="text-sm font-black text-emerald-700 mt-0.5">{formatCurrency(m.cpr || 0)}</div>
                                             </div>
 
                                             <div className="bg-slate-50 border border-slate-200/80 p-2.5 rounded-xl col-span-2 sm:col-span-1">
@@ -3451,7 +3452,7 @@ const CreativesTab: React.FC<{
                                                     <div className="font-bold text-slate-900">{c.title}</div>
                                                     {c.adName && <div className="text-[10px] text-slate-400">{c.adName}</div>}
                                                 </td>
-                                                <td className="py-3 px-4">{formatCurrency(m.spend)}</td>
+                                                <td className="py-3 px-4">{formatCurrency(m.spend || 0)}</td>
                                                 <td className="py-3 px-4">
                                                     <div className="font-bold text-slate-900">{(m.reach || 0).toLocaleString()}</div>
                                                     {(m.impressions || 0) > 0 && (
@@ -3480,7 +3481,7 @@ const CreativesTab: React.FC<{
                                                         </button>
                                                     </div>
                                                 </td>
-                                                <td className="py-3 px-4 font-black text-emerald-700">{formatCurrency(m.cpr)}</td>
+                                                <td className="py-3 px-4 font-black text-emerald-700">{formatCurrency(m.cpr || 0)}</td>
                                                 <td className="py-3 px-4">{(m.clicks || 0).toLocaleString()}</td>
                                                 <td className="py-3 px-4">{(m.ctr || 0).toFixed(2)}%</td>
                                                 <td className="py-3 px-4 font-bold text-indigo-700">{formatVideoTime(avgWatch)}</td>
@@ -3721,8 +3722,8 @@ const CRMTab: React.FC<{
     onDeleteContact?: (id: string) => void;
     onDeleteMultipleContacts?: (ids: string[]) => void;
     onImportBulk?: (c: Contact[]) => void;
-    onAddFromMatriz?: (c: Contact[]) => void;
-    onNotifyBulkNotes?: (ids: string[], note: string) => void;
+    onAddFromMatriz?: (id: string) => void;
+    onNotifyBulkNotes?: (count: number) => void;
 }> = ({ 
     campaign, onUpdate,
     user, clients, globalContacts = [], globalMatriz = [], properties = [],
@@ -3745,7 +3746,7 @@ const CRMTab: React.FC<{
                     properties={properties}
                     clients={clients}
                     activeClientId={activeClientId}
-                    currentUser={user}
+                    currentUser={user || undefined}
                     onClientPickerOpen={onClientPickerOpen || (() => {})}
                     onAddContact={(c) => {
                         if (onAddContact) onAddContact({...c, origin: campaign.name});

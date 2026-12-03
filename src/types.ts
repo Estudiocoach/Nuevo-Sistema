@@ -166,7 +166,7 @@ export type ContentFormat = 'Reel' | 'Carrusel' | 'Foto' | 'Doc' | 'YouTube' | '
 export interface ContentComment {
   id: string;
   author: string;
-  role: 'admin' | 'editor' | 'designer' | 'client' | 'filmmaker';
+  role: UserRole;
   text: string;
   timestamp: string;
   isResolved?: boolean;
@@ -290,6 +290,9 @@ export interface CalendarContent {
   deliveryCompleted?: boolean;
   sampleCompleted?: boolean;
   publishCompleted?: boolean;
+  clientId?: string;
+  companyId?: string;
+  notes?: string;
 }
 
 export interface FinancialService {
@@ -310,6 +313,8 @@ export interface ElementValue {
   id: string;
   name: string; // e.g., "Reel", "Carrusel"
   value: number; // what is paid to the creator
+  category?: string;
+  isActive?: boolean;
 }
 
 export type PaymentStatus = 'Pendiente' | 'Pagado' | 'Atrasado';
@@ -353,7 +358,7 @@ export interface TeamPayout {
   memberId: string;
   month: string; // e.g., "mayo-2024"
   baseSalary: number;
-  profitSharePercentage: number;
+  profitSharePercentage?: number;
   totalDeliverables: number;
   bonusAmount: number;
   finalAmount: number;
@@ -474,10 +479,10 @@ export interface CustomRole {
   id: string;
   name: string;
   permissions: AppModule[];
-  createdAt: string;
+  createdAt?: string;
 }
 
-export type AppModule = 'admin' | 'calendar' | 'users' | 'editor' | 'diseno' | 'publicador' | 'cliente' | 'stats' | 'properties' | 'filmmaker' | 'help' | 'finance' | 'landing' | 'property_landings' | 'brand' | 'community_manager' | 'seguimiento_organico' | 'cercania' | 'anuncios' | 'estadisticas_organico' | 'notifications' | 'pixel_guide' | 'prioridades';
+export type AppModule = 'admin' | 'calendar' | 'users' | 'editor' | 'diseno' | 'publicador' | 'cliente' | 'stats' | 'properties' | 'filmmaker' | 'help' | 'finance' | 'landing' | 'property_landings' | 'brand' | 'community_manager' | 'seguimiento_organico' | 'cercania' | 'anuncios' | 'estadisticas_organico' | 'notifications' | 'pixel_guide' | 'prioridades' | 'crm' | 'appointments' | 'profile';
 
 export interface AppNotification {
   id: string;
@@ -511,6 +516,7 @@ export interface User {
 export interface Shooting {
   id: string;
   name?: string;
+  title?: string;
   clientId: string;
   quarter: Quarter;
   date: string;
@@ -605,6 +611,7 @@ export interface Client {
   id: string;
   name: string;
   fantasyName?: string;
+  company?: string;
   logo?: string;
   industry?: string;
   assignedUsers?: string[]; // IDs of Users
@@ -638,11 +645,12 @@ export interface CalendarWeek {
 export interface CalendarSprint {
   id: string;
   name: string;
+  number?: number;
   weeks: CalendarWeek[];
   goal: string;
   startDate?: string;
   endDate?: string;
-  status?: 'En Progreso' | 'Completado';
+  status?: 'Planificación' | 'En Progreso' | 'Completado';
   isPriority?: boolean;
   storyProposals?: StoryItem[];
   storiesStatus?: 'Draft' | 'Sent' | 'Approved' | 'Review';
@@ -689,6 +697,8 @@ export interface Task {
   dueDate?: string;
   comments: TaskComment[];
   isArchived?: boolean;
+  clientName?: string;
+  priority?: string;
 }
 
 export interface MeetingMinute {
@@ -869,6 +879,7 @@ export interface AdCreative {
   mediaUrl: string;
   buttonText: string;
   adName?: string;
+  format?: string;
   metrics?: Partial<AdPerformanceItem>;
   manualLeads?: ManualLead[];
 }
@@ -878,9 +889,12 @@ export interface AdMetrics {
   reach: number;
   clicks: number;
   ctr: number;
+  linkCtr?: number;
   cpc: number;
   cpm: number;
   leads: number;
+  conversions?: number;
+  cpa?: number;
   cpl: number;
   spend: number;
   // Advanced metrics
@@ -980,6 +994,7 @@ export interface AdCampaign {
   contacts: AdContact[];
   budget: number;
   spent: number;
+  results?: number;
   startDate: string;
   endDate?: string;
 }

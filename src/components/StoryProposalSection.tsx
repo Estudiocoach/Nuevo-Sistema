@@ -48,9 +48,9 @@ export const StoryProposalSection: React.FC<StoryProposalSectionProps> = ({
   };
 
   const handleClientResolve = (newStatus: 'Approved' | 'Review') => {
-    const updatedStories = displayStories.map(s => ({
+    const updatedStories: StoryItem[] = displayStories.map(s => ({
       ...s,
-      status: newStatus === 'Approved' ? 'Aprobado' : 'Review'
+      status: (newStatus === 'Approved' ? 'Aprobado' : 'Review') as StoryItem['status']
     }));
     onUpdateStories(updatedStories, newStatus);
   };

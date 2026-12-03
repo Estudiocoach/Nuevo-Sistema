@@ -81,7 +81,7 @@ const getFormatBadgeStyle = (format: string) => {
 };
 
 const getStatusBadgeStyle = (status: CampaignStatus) => {
-  switch (status) {
+  switch (status as string) {
     case 'Publicado': return 'bg-emerald-500/10 text-emerald-700 border-emerald-300';
     case 'Pendiente': return 'bg-slate-100 text-slate-600 border-slate-200';
     case 'Crudo': return 'bg-indigo-50 text-indigo-700 border-indigo-200';
@@ -508,7 +508,7 @@ export const ContentKanban: React.FC<ContentKanbanProps> = ({
   const allContents = sprints.flatMap((s) => s.weeks.flatMap((w) => w.contents));
   const totalCount = allContents.length;
 
-  const formatsList: ContentFormat[] = ['Reel', 'Carrusel', 'Foto', 'Single Post', 'Story', 'Video', 'Documento'];
+  const formatsList: ContentFormat[] = ['Reel', 'Carrusel', 'Foto', 'Historia', 'Video Horizontal', 'Catálogo WhatsApp', 'TikTok', 'YouTube', 'Doc'];
   const statusesList: CampaignStatus[] = ['Pendiente', 'Crudo', 'En Edición', 'Revisar', 'Modificando', 'Aprobado', 'Publicado'];
 
   return (

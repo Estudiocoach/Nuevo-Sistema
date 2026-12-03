@@ -1,4 +1,4 @@
-import { CalendarContent, CalendarSprint, Campaign, Client, Quarter } from '../types';
+import { CalendarContent, CalendarSprint, Campaign, Client, Quarter, User } from '../types';
 import { standardizeDate } from './dateUtils';
 
 const normalizeClientText = (raw?: string | null): string => {
@@ -358,4 +358,43 @@ export const mergeDuplicateCampaigns = (campaignsList: Campaign[], clients: Clie
   });
 
   return merged;
+};
+
+export const getFilteredUsersForContent = (
+  format: string | undefined,
+  clientId: string | undefined,
+  clients: Client[],
+  users: User[]
+): User[] => {
+  const clientObj = clients.find(
+    c =>
+      c.id === clientId ||
+      c.name?.toLowerCase() === clientId?.toLowerCase() ||
+      c.fantasyName?.toLowerCase() === clientId?.toLowerCase()
+  );
+  const assignedIds = clientObj?.assignedUsers || [];
+
+  const fmt = (format || '').toLowerCase();
+  const isVideo = fmt.includes('reel') || fmt.includes('video');
+  const isStory = fmt.includes('historia');
+
+  return users.filter(u => {
+    const role = (u.role || '').toLowerCase();
+    // Always include admin / director (Creative Director)
+    if (['admin', 'director'].includes(role)) return true;
+
+    // If client has assigned users, user must be assigned to this client
+    if (assignedIds.length > 0 && !assignedIds.includes(u.id)) {
+      return false;
+    }
+
+    if (isVideo) {
+      return ['editor', 'filmmaker'].includes(role);
+    }
+    if (isStory) {
+      return ['cm', 'publicador'].includes(role);
+    }
+    // Design / Default (carrusel, foto, simple, etc.)
+    return ['designer', 'diseno'].includes(role);
+  });
 };

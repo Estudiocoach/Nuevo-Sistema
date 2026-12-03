@@ -24,7 +24,6 @@ import {
   CheckCircle,
   ExternalLink,
   Send,
-  Trello,
   Settings,
   Search,
   Building2,
@@ -630,7 +629,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
 
   // 5. Tarjeta "TO DO LIST" con Filtro Maestro
   const userPendingTasks = useMemo(() => {
-    return filteredTasks.filter(t => t.status !== 'Completada' && t.status !== 'Completado');
+    return filteredTasks.filter(t => t.status !== 'Completada');
   }, [filteredTasks]);
 
   const todoListCount = useMemo(() => {
@@ -954,7 +953,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
             </div>
 
             {/* 2. SPRINT SELECTOR TABS FOR SELECTED BRAND */}
-            {activeSectionCampaign?.sprints && activeSectionCampaign.sprints.length > 0 ? (
+            {activeSectionCampaign?.sprints && (activeSectionCampaign?.sprints?.length || 0) > 0 ? (
               <div className="space-y-3 bg-slate-50/70 p-4 md:p-6 rounded-[28px] border border-slate-200/60">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1">
                   <div className="text-[10px] font-black uppercase text-slate-400 tracking-wider flex items-center gap-2">
@@ -967,7 +966,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {activeSectionCampaign.sprints.map((sprint, idx) => {
+                  {(activeSectionCampaign?.sprints || []).map((sprint, idx) => {
                     const isSelected = activeSectionSprint?.id === sprint.id;
                     const isTeamPriority = sprint.isPriority || sprint.status === 'En Progreso';
                     const totalPieces = (sprint.weeks || []).flatMap(w => w.contents || []).length;
@@ -1068,28 +1067,28 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                   <div className="flex items-center gap-4">
                     <div className="w-12 h-12 rounded-full bg-[#0F172A] text-white flex items-center justify-center font-black text-xl italic shadow-md shrink-0">
                       {(() => {
-                        const idx = activeSectionCampaign?.sprints.findIndex(s => s.id === activeSectionSprint.id);
-                        return idx !== undefined && idx !== -1 ? idx + 1 : 1;
+                        const idx = activeSectionCampaign?.sprints?.findIndex(s => s.id === activeSectionSprint?.id) ?? -1;
+                        return idx !== -1 ? idx + 1 : 1;
                       })()}
                     </div>
                     <div>
                       <div className="flex items-center gap-2">
                         <h4 className="text-lg font-black text-[#0F172A] uppercase italic tracking-tighter">
-                          {activeSectionSprint.name}
+                          {activeSectionSprint?.name}
                         </h4>
-                        {(activeSectionSprint.isPriority || activeSectionSprint.status === 'En Progreso') ? (
+                        {(activeSectionSprint?.isPriority || activeSectionSprint?.status === 'En Progreso') ? (
                           <span className="px-2.5 py-1 bg-amber-100 text-amber-800 border border-amber-300 rounded-full text-[9px] font-black uppercase tracking-wider flex items-center gap-1">
                             <Star size={11} fill="currentColor" className="text-amber-500" />
                             Prioritario del Equipo (En Foco)
                           </span>
                         ) : (
                           <span className="px-2 py-0.5 bg-slate-100 text-slate-600 rounded-full text-[8px] font-black uppercase">
-                            {activeSectionSprint.status || 'Planificado'}
+                            {activeSectionSprint?.status || 'Planificado'}
                           </span>
                         )}
                       </div>
                       <p className="text-[10px] font-bold text-blue-600 uppercase tracking-widest mt-0.5">
-                        OBJETIVO: {activeSectionSprint.goal || 'Sin Objetivo Definido'}
+                        OBJETIVO: {activeSectionSprint?.goal || 'Sin Objetivo Definido'}
                       </p>
                     </div>
                   </div>
@@ -1097,17 +1096,17 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                   <div className="flex flex-wrap items-center gap-3">
                     <div className="flex items-center gap-1.5 p-2 bg-white rounded-xl border border-slate-200 text-[9px] font-black text-slate-500 uppercase tracking-wider shadow-xs">
                       <Calendar size={12} className="text-slate-400" />
-                      <span>{activeSectionSprint.startDate || 'S/D'}</span>
+                      <span>{activeSectionSprint?.startDate || 'S/D'}</span>
                       <span>→</span>
-                      <span>{activeSectionSprint.endDate || 'S/D'}</span>
+                      <span>{activeSectionSprint?.endDate || 'S/D'}</span>
                     </div>
 
                     {/* Button to Set/Confirm as Team Priority Sprint */}
-                    {!(activeSectionSprint.isPriority || activeSectionSprint.status === 'En Progreso') ? (
+                    {!(activeSectionSprint?.isPriority || activeSectionSprint?.status === 'En Progreso') ? (
                       <button
                         type="button"
                         onClick={() => {
-                          if (activeSectionClient) {
+                          if (activeSectionClient && activeSectionSprint) {
                             setPrioritySprintForClient(activeSectionClient.id, activeSectionSprint.id);
                           }
                         }}
@@ -1161,7 +1160,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                       <div className="flex items-center justify-between px-2">
                         <h5 className="text-xs font-black text-slate-700 uppercase tracking-widest flex items-center gap-2">
                           <span className="w-2 h-2 rounded-full bg-blue-600"></span>
-                          Semana 1 del Sprint ({activeSectionSprint.startDate || 'Inicio'})
+                          Semana 1 del Sprint ({activeSectionSprint?.startDate || 'Inicio'})
                         </h5>
                         <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">
                           {activeSprintContents.filter(c => c.weekNumber === 1).length} piezas
@@ -1251,7 +1250,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                       <div className="flex items-center justify-between px-2">
                         <h5 className="text-xs font-black text-slate-700 uppercase tracking-widest flex items-center gap-2">
                           <span className="w-2 h-2 rounded-full bg-indigo-600"></span>
-                          Semana 2 del Sprint ({activeSectionSprint.endDate ? `Hasta ${activeSectionSprint.endDate}` : 'Cierre'})
+                          Semana 2 del Sprint ({activeSectionSprint?.endDate ? `Hasta ${activeSectionSprint?.endDate}` : 'Cierre'})
                         </h5>
                         <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">
                           {activeSprintContents.filter(c => c.weekNumber === 2).length} piezas
@@ -1407,7 +1406,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                 {/* LIST VIEW (DUAL COLUMNS) */}
                 {priorityDisplayMode === 'list' && (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    {activeSectionSprint.weeks.map((week) => {
+                    {(activeSectionSprint?.weeks || []).map((week) => {
                       const totalPieces = week.contents.length;
                       return (
                         <div 
@@ -2323,7 +2322,7 @@ const AccessCard: React.FC<{
     >
       <div className="flex items-center gap-4 md:gap-8 min-w-0">
         <div className={`w-12 h-12 md:w-20 md:h-20 rounded-[20px] md:rounded-[28px] border flex items-center justify-center transition-transform duration-500 group-hover:scale-110 group-hover:rotate-3 shrink-0 ${iconThemes[theme]}`}>
-          {React.cloneElement(icon as React.ReactElement, { size: undefined, className: 'w-6 h-6 md:w-8 md:h-8' })}
+          {React.cloneElement(icon as React.ReactElement<{ size?: number; className?: string }>, { size: undefined, className: 'w-6 h-6 md:w-8 md:h-8' })}
         </div>
         <div className="text-left min-w-0">
           <div className="flex items-center gap-3 mb-1">
@@ -2361,7 +2360,7 @@ const StatCard: React.FC<{ icon: React.ReactNode, label: string, value: string |
   return (
     <div className="p-6 md:p-8 rounded-[32px] md:rounded-[44px] bg-white border-2 border-slate-100 shadow-sm cursor-default">
       <div className={`w-12 h-12 md:w-14 md:h-14 rounded-[16px] md:rounded-[20px] flex items-center justify-center mb-4 md:mb-6 ${colors[color] || colors.blue}`}>
-        {React.cloneElement(icon as React.ReactElement, { size: 18 })}
+        {React.cloneElement(icon as React.ReactElement<{ size?: number }>, { size: 18 })}
       </div>
       <p className="text-[9px] md:text-[10px] font-black text-slate-400 uppercase tracking-[0.12em] md:tracking-[0.15em] leading-none mb-2 md:mb-3 truncate">{label}</p>
       <h4 className="text-xl md:text-3xl font-black text-[#0F172A] italic tracking-tighter truncate">{value}</h4>
@@ -2381,7 +2380,7 @@ const UpdateItem: React.FC<{ content: CalendarContent, idx: number }> = ({ conte
       <div className="relative z-10 shrink-0">
         <div className={`w-14 h-14 rounded-[22px] flex items-center justify-center shadow-lg transition-all group-hover/item:rotate-6 ${
           content.status === 'Publicado' ? 'bg-emerald-500 text-white shadow-emerald-200' : 
-          content.status === 'Editado' ? 'bg-blue-500 text-white shadow-blue-200' :
+          (content.status as string) === 'Editado' ? 'bg-blue-500 text-white shadow-blue-200' :
           'bg-slate-100 text-slate-400'
         }`}>
           {getIcon(content.format)}
@@ -2392,7 +2391,7 @@ const UpdateItem: React.FC<{ content: CalendarContent, idx: number }> = ({ conte
         <div className="flex items-center gap-3 mb-2">
           <span className={`px-2 py-0.5 rounded-lg text-[8px] font-black uppercase tracking-widest italic ${
             content.status === 'Publicado' ? 'bg-emerald-50 text-emerald-600' : 
-            content.status === 'Editado' ? 'bg-blue-50 text-blue-600' : 'bg-amber-50 text-amber-600'
+            (content.status as string) === 'Editado' ? 'bg-blue-50 text-blue-600' : 'bg-amber-50 text-amber-600'
           }`}>
             {content.status}
           </span>

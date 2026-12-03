@@ -5,7 +5,7 @@ import { Toaster, toast } from 'sonner';
 
 // Add to your existing imports
 import { app, auth, db, isDevEnvironment, getColName } from './services/firebase';
-import { getDocsSmart, getDocSmart, invalidateFsCache, clearAllFsCaches, FS_TTL_STATIC, FS_TTL_OPERATIONAL, FS_TTL_MEDIUM, FS_TTL_SHORT } from './services/firestoreCache';
+import { getDocsSmart, getDocSmart, invalidateFsCache, clearAllFsCaches, FS_TTL_STATIC, FS_TTL_LISTS, FS_TTL_OPERATIONAL, FS_TTL_MEDIUM, FS_TTL_SHORT } from './services/firestoreCache';
 import { getDaysInQuarter, standardizeDate } from './lib/dateUtils';
 import {
   deduplicateSprintsList,
@@ -58,7 +58,8 @@ import {
   Megaphone,
   BookOpen,
   AlertTriangle,
-  ExternalLink
+  ExternalLink,
+  RefreshCw
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -81,7 +82,7 @@ const GravityMapModule = lazy(() => import('./components/GravityMapModule').then
 
 import { OperationType, handleFirestoreError, cleanObject } from './lib/firestoreErrors';
 
-import { Property, MarketingChecklist, CampaignPost, CalendarSprint, CalendarWeek, CalendarContent, ContentFormat, Client, Campaign, ContentComment, ContentMetrics, Quarter, User, Contact, UserRole, AppModule, QuarterSettings, Task, Shooting, MeetingMinute, StoryItem, AppNotification, FinancialService, ClientAgreement, TeamOutput, TeamPayout, ElementValue, LandingLead, AgentLandingPage, Follower, Interaction, InteractionType, CampaignStatus, OrganicFollow, ShowcaseProperty, PropertyLandingPage, NeighborhoodPillarPage, StatusEntry, ContentChecklistItem } from './types';
+import { Property, MarketingChecklist, CampaignPost, CalendarSprint, CalendarWeek, CalendarContent, ContentFormat, Client, Campaign, ContentComment, ContentMetrics, Quarter, User, Contact, UserRole, CustomRole, AppModule, QuarterSettings, Task, Shooting, MeetingMinute, StoryItem, AppNotification, FinancialService, ClientAgreement, TeamOutput, TeamPayout, ElementValue, LandingLead, AgentLandingPage, Follower, Interaction, InteractionType, CampaignStatus, OrganicFollow, ShowcaseProperty, PropertyLandingPage, NeighborhoodPillarPage, StatusEntry, ContentChecklistItem } from './types';
 import { findPublicNeighborhoodPillar, findPublicPropertyLanding } from './lib/propertyLandingsService';
 import { applyNeighborhoodPillarSeoToDocument, applyPropertySeoToDocument } from './lib/seoUtils';
 import { getStatusColor } from './lib/statusStyles';
@@ -142,13 +143,6 @@ const PublicLoaderFallback: React.FC = () => (
     <span className="text-[11px] font-bold uppercase tracking-widest">Cargando...</span>
   </div>
 );
-
-interface CustomRole {
-  id: string;
-  name: string;
-  permissions: AppModule[];
-  createdAt?: string;
-}
 
 interface NavItemProps {
   icon: React.ReactNode;
@@ -972,9 +966,25 @@ export default function App() {
   const cleanedOldNotifsRef = useRef(false);
   const cleanedTestCommentsRef = useRef(false);
   const loadedModulesRef = useRef<Set<string>>(new Set());
+  const [syncNonce, setSyncNonce] = useState(0);
+  const [isManualSyncing, setIsManualSyncing] = useState(false);
+
+  const handleManualSync = useCallback(() => {
+    if (isManualSyncing) return;
+    setIsManualSyncing(true);
+    clearAllFsCaches();
+    loadedModulesRef.current.clear();
+    setSyncNonce((n) => n + 1);
+    toast.success('Sincronizando datos actualizados...');
+    setTimeout(() => setIsManualSyncing(false), 1200);
+  }, [isManualSyncing]);
 
   const initialNotifLoadDoneRef = useRef(false);
   const knownNotifIdsRef = useRef<Set<string>>(new Set());
+  const allClientsRef = useRef(allClients);
+  allClientsRef.current = allClients;
+  const belongsToAnyClientRef = useRef(belongsToAnyClient);
+  belongsToAnyClientRef.current = belongsToAnyClient;
 
   // Reset lazy-load tracking when user signs out
   useEffect(() => {
@@ -992,7 +1002,7 @@ export default function App() {
     if (!isAuthenticated) return;
 
     const cutoffDate = new Date('2026-10-15T00:00:00Z').getTime();
-    const q = query(collection(db, 'notifications'), where('read', '==', false), limit(40));
+    const q = query(collection(db, 'notifications'), where('read', '==', false), limit(25));
 
     const unsub = onSnapshot(q, (snap) => {
       const toCleanupIds: string[] = [];
@@ -1045,7 +1055,7 @@ export default function App() {
             if (!normalizedRoles.includes(String(currentUser.role).toLowerCase())) return;
           }
 
-          if (n.clientId && n.clientId !== 'all' && !belongsToAnyClient(n.clientId, allClients)) {
+          if (n.clientId && n.clientId !== 'all' && !belongsToAnyClientRef.current(n.clientId, allClientsRef.current)) {
             return;
           }
 
@@ -1067,7 +1077,7 @@ export default function App() {
       console.warn('Silent error handling notifications:', error);
     });
     return () => unsub();
-  }, [isAuthenticated, isAdmin, currentUser?.id, currentUser?.role, allClients, belongsToAnyClient]);
+  }, [isAuthenticated, isAdmin, currentUser?.id, currentUser?.role]);
 
   useEffect(() => {
     if (!currentUser?.id || !isDataLoaded) return;
@@ -1097,7 +1107,24 @@ export default function App() {
       const normalizedEmail = (fbUser.email || '').toLowerCase().trim();
       const isPrimaryAdminEmail = normalizedEmail === PRIMARY_ADMIN_EMAIL;
 
-      // 1. Always verify directly against server first so stale localStorage flags cannot hide an existing editor/designer profile
+      // 1. Check persistent IndexedDB cache first (15m TTL) to avoid redundant server reads on every F5 reload
+      const cachedSelf = await getDocSmart<User>(uidRef, `user_self_${fbUser.uid}`, { ttlMs: FS_TTL_SHORT }).catch(() => null);
+      if (cachedSelf) {
+        const resolvedRole = (isPrimaryAdminEmail ? 'admin' : (cachedSelf.role || 'editor')) as UserRole;
+        const resolvedUser: User = {
+          ...cachedSelf,
+          id: fbUser.uid,
+          email: (cachedSelf.email || normalizedEmail).toLowerCase().trim(),
+          role: resolvedRole,
+          assignedClientIds: cachedSelf.assignedClientIds || []
+        };
+        if (isPrimaryAdminEmail && cachedSelf.role !== 'admin') {
+          await setDoc(uidRef, { role: 'admin', email: normalizedEmail }, { merge: true });
+          invalidateFsCache(`user_self_${fbUser.uid}`);
+        }
+        return resolvedUser;
+      }
+
       let directSnap;
       try {
         directSnap = await getDocFromServer(uidRef);
@@ -1117,6 +1144,7 @@ export default function App() {
         };
         if (isPrimaryAdminEmail && data.role !== 'admin') {
           await setDoc(uidRef, { role: 'admin', email: normalizedEmail }, { merge: true });
+          invalidateFsCache(`user_self_${fbUser.uid}`);
         }
         return resolvedUser;
       }
@@ -1296,11 +1324,11 @@ export default function App() {
     return () => { cancelled = true; };
   }, [isAuthenticated, authUser, resolveAuthUserDocument]);
 
-  // Keep Equipo y Roles fresh from Firestore whenever entering the users tab
+  // Keep Equipo y Roles reasonably fresh without forcing full collection reads on every tab switch
   useEffect(() => {
     if (!isAuthenticated || !currentUser.id || activeTab !== 'users') return;
     let cancelled = false;
-    getDocsSmart<User>(collection(db, 'users'), 'users', { forceRefresh: true })
+    getDocsSmart<User>(collection(db, 'users'), 'users', { ttlMs: FS_TTL_SHORT })
       .then((freshUsers) => {
         if (!cancelled && freshUsers.length > 0) {
           setAllUsers(freshUsers);
@@ -1315,7 +1343,7 @@ export default function App() {
       })
       .catch(() => {});
     return () => { cancelled = true; };
-  }, [isAuthenticated, currentUser.id, activeTab]);
+  }, [isAuthenticated, currentUser.id, activeTab, syncNonce]);
 
   // Cache-first fetch of core reference collections (clients, roles, settings)
   useEffect(() => {
@@ -1400,7 +1428,7 @@ export default function App() {
 
     loadReferenceData();
     return () => { cancelled = true; };
-  }, [isAuthenticated, currentUser.id, isAdmin]);
+  }, [isAuthenticated, currentUser.id, isAdmin, syncNonce]);
 
   // Cache-first load for workspace campaigns (scoped by assigned clients for non-admin/director roles)
   useEffect(() => {
@@ -1446,7 +1474,7 @@ export default function App() {
 
     loadCampaigns();
     return () => { cancelled = true; };
-  }, [isAuthenticated, currentUser.id, isDataLoaded, isAdmin, isDirector, clients]);
+  }, [isAuthenticated, currentUser.id, isDataLoaded, isAdmin, isDirector, clients, syncNonce]);
 
   // Lazy-load secondary collections ONLY when the user opens a tab/modal that consumes them (client-scoped where safe)
   useEffect(() => {
@@ -1501,7 +1529,7 @@ export default function App() {
           activeClientKeys.length > 0
             ? query(collection(db, 'followers'), where('clientId', 'in', activeClientKeys))
             : collection(db, 'followers');
-        const docs = await getDocsSmart<Follower>(fQuery, fCacheKey, { ttlMs: FS_TTL_OPERATIONAL });
+        const docs = await getDocsSmart<Follower>(fQuery, fCacheKey, { ttlMs: FS_TTL_LISTS });
         if (!cancelled) {
           setAllFollowers((prev) => mergeClientScopedList(prev, docs, activeClientKeys));
         }
@@ -1516,7 +1544,7 @@ export default function App() {
           activeClientKeys.length > 0
             ? query(collection(db, 'organic_follows'), where('clientId', 'in', activeClientKeys))
             : collection(db, 'organic_follows');
-        const docs = await getDocsSmart<OrganicFollow>(oQuery, oCacheKey, { ttlMs: FS_TTL_OPERATIONAL });
+        const docs = await getDocsSmart<OrganicFollow>(oQuery, oCacheKey, { ttlMs: FS_TTL_LISTS });
         if (!cancelled) {
           setAllOrganicFollows((prev) => mergeClientScopedList(prev, docs, activeClientKeys));
         }
@@ -1635,7 +1663,7 @@ export default function App() {
           activeClientKeys.length > 0
             ? query(collection(db, 'contacts'), where('clientId', 'in', activeClientKeys))
             : collection(db, 'contacts');
-        const allC = await getDocsSmart<Contact>(contactsQuery, contactsCacheKey, { ttlMs: FS_TTL_OPERATIONAL });
+        const allC = await getDocsSmart<Contact>(contactsQuery, contactsCacheKey, { ttlMs: FS_TTL_LISTS });
         if (!cancelled) {
           setAllContacts((prev) => mergeClientScopedList(prev, allC, activeClientKeys));
           setMatrizDeDatos((prev) => mergeClientScopedList(prev, allC, activeClientKeys));
@@ -1651,7 +1679,7 @@ export default function App() {
     }
 
     return () => { cancelled = true; };
-  }, [isAuthenticated, currentUser.id, isDataLoaded, isClient, isAdmin, isDirector, clients, activeClientId, selectedClientObj, activeTab, activeQuarter, Boolean(selectedContent), Boolean(selectedTask)]);
+  }, [isAuthenticated, currentUser.id, isDataLoaded, isClient, isAdmin, isDirector, clients, activeClientId, selectedClientObj, activeTab, activeQuarter, Boolean(selectedContent), Boolean(selectedTask), syncNonce]);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -2366,7 +2394,7 @@ export default function App() {
       };
 
       // Group by sprints
-      const sprintsData: Record<number, any> = {};
+      const sprintsData: Record<number, { name: string; goal: string; weeks: Record<number, CalendarContent[]> }> = {};
       
       json.forEach((row) => {
           const semanaStr = getVal(row, 'semana', 'week');
@@ -2401,7 +2429,7 @@ export default function App() {
           sprintsData[sprintNum].weeks[weekNum].push({
               id,
               title: getVal(row, 'titulo del contenido', 'título del contenido', 'portada', 'titulo', 'title', 'tema', 'idea') || 'Sin título',
-              format: getVal(row, 'formato', 'format', 'pilar', 'categoria', 'tipo') || 'Reel',
+              format: (getVal(row, 'formato', 'format', 'pilar', 'categoria', 'tipo') || 'Reel') as ContentFormat,
               script: getVal(row, 'guion (script para reel)', 'guion (script para reels)', 'guion', 'script', 'texto') || '',
               descriptionCopy: getVal(row, 'cuerpo de la descripción', 'cuerpo de la descripcion', 'copy de leyenda (ig/fb)', 'copy descripcion', 'texto del posteo') || getValDesc(row),
               deliveryDate: getVal(row, 'fecha de entrega', 'entrega', 'delivery', 'fecha') || '',
@@ -2420,7 +2448,7 @@ export default function App() {
       // Create sprints from the grouped data and sort them
       const sortedSprintNums = Object.keys(sprintsData).map(Number).sort((a, b) => a - b);
       
-      const sprints = sortedSprintNums.map(sNum => {
+      const parsedSprints: CalendarSprint[] = sortedSprintNums.map(sNum => {
           const sData = sprintsData[sNum];
           const sortedWeekNums = Object.keys(sData.weeks).map(Number).sort((a, b) => a - b);
           
@@ -2435,7 +2463,7 @@ export default function App() {
           };
       });
 
-      return { sprints };
+      return { sprints: parsedSprints };
   };
 
   const handleImportCalendar = async (jsonToImport?: Record<string, unknown>[]) => {
@@ -2450,12 +2478,12 @@ export default function App() {
     const data = parseCalendarFallback(jsonToImport);
     
     if (data && data.sprints) {
-      const processedSprints = data.sprints.map((s: CalendarSprint) => ({
+      const processedSprints: CalendarSprint[] = data.sprints.map((s: CalendarSprint) => ({
         ...s,
         id: Math.random().toString(36).substr(2, 9),
-        weeks: (s.weeks || []).map((w: Record<string, any>) => ({
+        weeks: (s.weeks || []).map((w: CalendarWeek) => ({
           ...w,
-          contents: (w.contents || []).map((c: Record<string, any>) => ({
+          contents: (w.contents || []).map((c: CalendarContent) => ({
             ...c,
             id: Math.random().toString(36).substr(2, 9),
             status: c.status || 'Pendiente',
@@ -3026,8 +3054,8 @@ export default function App() {
     updateContentField(contentId, 'metrics', metrics);
   };
 
-  const updateContentField = (contentId: string, field: keyof CalendarContent, value: string | number | boolean | null) => {
-    updateContentFields(contentId, { [field]: value });
+  const updateContentField = (contentId: string, field: keyof CalendarContent, value: CalendarContent[keyof CalendarContent] | string | number | boolean | null) => {
+    updateContentFields(contentId, { [field]: value } as Partial<CalendarContent>);
   };
 
   const updateStoriesForSprint = (sprintId: string, stories: StoryItem[], status?: 'Draft' | 'Sent' | 'Approved' | 'Review') => {
@@ -3076,7 +3104,7 @@ export default function App() {
               { oldValue: c.status || 'Pendiente', newValue: updates.status },
               currentUser.id,
               currentUser.name,
-              notifClientId || (activeClientId !== 'all' ? activeClientId : c.memberId)
+              notifClientId || (activeClientId !== 'all' ? (activeClientId || undefined) : c.memberId)
             );
           }
         }
@@ -3089,7 +3117,7 @@ export default function App() {
           { note: 'Pieza de contenido asociada a la propiedad' },
           currentUser.id,
           currentUser.name,
-          notifClientId || (activeClientId !== 'all' ? activeClientId : undefined)
+          notifClientId || (activeClientId !== 'all' ? (activeClientId || undefined) : undefined)
         );
       }
 
@@ -3483,7 +3511,7 @@ export default function App() {
         { newValue: newContent }, 
         currentUser.id, 
         currentUser.name,
-        activeClientId !== 'all' ? activeClientId : undefined
+        activeClientId !== 'all' ? (activeClientId || undefined) : undefined
       );
     }
 
@@ -3531,7 +3559,7 @@ export default function App() {
     const newComment: ContentComment = {
       id: Math.random().toString(36).substr(2, 9),
       author,
-      role: role as any,
+      role: role as UserRole,
       text,
       timestamp: new Date().toISOString(),
       isResolved: false
@@ -3811,10 +3839,15 @@ export default function App() {
     }
   };
 
-  // Clean up any test comments (Sofia & Santiago) once per session (admins only)
+  // Clean up any test comments (Sofia & Santiago) once (persisted across reloads for admins)
   useEffect(() => {
     if (!isAuthenticated || !isAdmin || allCampaigns.length === 0 || cleanedTestCommentsRef.current) return;
+    if (localStorage.getItem('ec_cleaned_test_comments_v1') === '1') {
+      cleanedTestCommentsRef.current = true;
+      return;
+    }
     cleanedTestCommentsRef.current = true;
+    localStorage.setItem('ec_cleaned_test_comments_v1', '1');
 
     allCampaigns.forEach(camp => {
       let campHasTest = false;
@@ -4490,6 +4523,15 @@ export default function App() {
                 </button>
               )}
 
+              <button
+                onClick={handleManualSync}
+                title="Sincronizar datos desde el servidor"
+                className="p-2 text-slate-400 hover:text-blue-600 transition-colors"
+                disabled={isManualSyncing}
+              >
+                <RefreshCw size={18} className={isManualSyncing ? 'animate-spin text-blue-600' : ''} />
+              </button>
+
               <button 
                 onClick={() => { setActiveTab('notifications'); }}
                 title="Notificaciones"
@@ -4589,12 +4631,21 @@ export default function App() {
               );
             })()}
 
+            <button
+              onClick={handleManualSync}
+              title="Sincronizar datos desde el servidor"
+              disabled={isManualSyncing}
+              className="p-2 text-slate-400 hover:text-blue-600 transition-colors ml-2 cursor-pointer"
+            >
+              <RefreshCw size={20} className={isManualSyncing ? 'animate-spin text-blue-600' : ''} />
+            </button>
+
             <button 
               onClick={() => {
                 setActiveTab('notifications');
               }}
               title="Ver comentarios pendientes de resolver"
-              className="relative p-2 text-slate-400 hover:text-blue-600 transition-colors ml-2 cursor-pointer"
+              className="relative p-2 text-slate-400 hover:text-blue-600 transition-colors ml-1 cursor-pointer"
             >
               <Bell size={24} />
               {pendingNotificationsBadge > 0 && (
@@ -4786,7 +4837,7 @@ export default function App() {
                 isOpen={isProfileModalOpen}
                 onClose={() => setIsProfileModalOpen(false)}
                 user={currentUser}
-                onUpdate={(updated) => {
+                onUpdate={(updated: User) => {
                   setCurrentUser(updated);
                   setAllUsers(prev => prev.map(u => u.id === updated.id ? updated : u));
                 }}
@@ -4816,6 +4867,9 @@ export default function App() {
                     users={allUsers}
                     shootings={allShootings}
                     setIsFeedbackModalOpen={setIsFeedbackModalOpen}
+                    currentUser={currentUser}
+                    activeClientId={activeClientId}
+                    clients={allClients}
                   />
                 </div>
               )}
@@ -4892,7 +4946,7 @@ export default function App() {
                         initialPropertyId={selectedProperty.id}
                         isModalMode={true}
                         onCloseModal={() => setSelectedProperty(null)}
-                        activeClientId={activeClientId}
+                        activeClientId={activeClientId || undefined}
                         onCreateContent={handleAddContentFromProperty}
                       />
                     </motion.div>
@@ -4954,7 +5008,7 @@ export default function App() {
                 onDeleteFollower={handleDeleteFollower}
                 isAdmin={isAdmin}
                 activeQuarter={activeQuarter}
-                activeClientId={activeClientId}
+                activeClientId={activeClientId || undefined}
               />
             )}
 
@@ -5079,7 +5133,7 @@ export default function App() {
                   elementValues={allElementValues}
                   campaigns={allCampaigns}
                   activeQuarter={activeQuarter}
-                  selectedClientId={activeClientId}
+                  selectedClientId={activeClientId || 'all'}
                   onAddService={handleAddService}
                   onUpdateService={handleUpdateService}
                   onDeleteService={handleDeleteService}
@@ -5090,7 +5144,11 @@ export default function App() {
                   onUpdateElement={handleUpdateElement}
                   onDeleteElement={handleDeleteElementValue}
                   onApprovePayout={handleApprovePayout}
-                  onTabChange={(tab: "resumen" | "equipo" | "clientes") => setFinanceSubTab(tab)}
+                  onTabChange={(tab: string) => {
+                    if (tab === 'resumen' || tab === 'equipo' || tab === 'clientes') {
+                      setFinanceSubTab(tab);
+                    }
+                  }}
                 />
               </div>
             )}
@@ -5362,9 +5420,9 @@ export default function App() {
                       propToStore.id,
                       propToStore.name,
                       {
-                         type: propToStore.type || '',
+                         type: propToStore.category || '',
                          status: propToStore.status || '',
-                         exclusivityTime: propToStore.exclusivityTime || '',
+                         exclusivityTime: propToStore.exclusivityDays ? String(propToStore.exclusivityDays) : '',
                          note: 'Propiedad Registrada'
                       },
                       currentUser?.id || 'system',
@@ -5393,7 +5451,7 @@ export default function App() {
                   onContentClick={(content) => {
                     setSelectedContent(content);
                   }}
-                  activeClientId={activeClientId}
+                  activeClientId={activeClientId || undefined}
                   currentUser={currentUser || undefined}
                   onCreateContent={handleAddContentFromProperty}
                 />
@@ -5473,7 +5531,7 @@ export default function App() {
               />
             )}
 
-            {isProductionView && activeTab !== 'filmmaker' && activeTab !== 'publicador' && (
+            {isProductionView && (
               <ProductionQueueView
                 activeTab={activeTab}
                 visibleSprints={visibleSprints}
@@ -5909,7 +5967,8 @@ export default function App() {
                                       interactions: metrics.comments + metrics.likes + metrics.shares + (metrics.saves || 0),
                                       shares: metrics.shares,
                                       follows: metrics.follows,
-                                      saves: metrics.saves
+                                      saves: metrics.saves,
+                                      clicks: cp.metrics?.clicks ?? 0
                                     }
                                   };
                                 }

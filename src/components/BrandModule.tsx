@@ -1,27 +1,30 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { 
-  Plus, 
-  Filter, 
-  ChevronLeft, 
-  Download, 
-  Trash2, 
-  ExternalLink, 
-  Image as ImageIcon, 
-  Type, 
-  Palette, 
-  FileText, 
-  Link as LinkIcon, 
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+  Plus,
+  Filter,
+  ChevronLeft,
+  Download,
+  Trash2,
+  ExternalLink,
+  Image as ImageIcon,
+  Type,
+  Palette,
+  FileText,
+  Link as LinkIcon,
   Copy,
   Component,
   Zap,
   Users,
-  Building2
+  Building2,
+  UserCheck,
+  Film,
+  X
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { doc, setDoc, deleteDoc, collection, query, where, onSnapshot } from 'firebase/firestore';
+import { doc, setDoc, deleteDoc, collection, query, where } from 'firebase/firestore';
 import { toast } from 'sonner';
 import { db } from '../services/firebase';
-import { invalidateFsCache } from '../services/firestoreCache';
+import { getDocsSmart, invalidateFsCache, FS_TTL_STATIC, FS_TTL_OPERATIONAL } from '../services/firestoreCache';
 import { BrandCategory, BrandAsset, BrandAssetType, Client, User } from '../types';
 import { GooglePhotosSection } from './GooglePhotosSection';
 
@@ -33,11 +36,155 @@ interface BrandModuleProps {
   onSelectClient?: (clientId: string) => void;
 }
 
-const CATEGORY_DEFAULTS = [
-  { id: 'accesos', name: 'Accesos directos', icon: LinkIcon, cover: 'https://images.unsplash.com/photo-1586717791821-3f44a563cc4c?q=80&w=800&auto=format&fit=crop' },
-  { id: 'logos_colores_fuentes', name: 'Logos, Colores y Fuentes', icon: Palette, cover: 'https://images.unsplash.com/photo-1626785774573-4b799315345d?q=80&w=800&auto=format&fit=crop' },
-  { id: 'elementos_graficos', name: 'Elementos Gráficos', icon: Component, cover: 'https://images.unsplash.com/photo-1614850523296-d8c1af93d400?q=80&w=800&auto=format&fit=crop' },
+type BrandMenuId = 'elementos_graficos' | 'marca_personal' | 'historias';
+
+interface SubcategoryDef {
+  id: string;
+  name: string;
+  defaultType: BrandAssetType;
+}
+
+interface BrandMenuDef {
+  id: BrandMenuId;
+  name: string;
+  subtitle: string;
+  cover: string;
+  icon: React.ComponentType<{ size?: number; className?: string }>;
+  kind: 'subcategories' | 'stories';
+  subcategories?: SubcategoryDef[];
+}
+
+const DEFAULT_STORY_COVER =
+  'https://images.unsplash.com/photo-1611162617474-5b21e879e113?q=80&w=800&auto=format&fit=crop';
+
+const BRAND_MENUS: BrandMenuDef[] = [
+  {
+    id: 'elementos_graficos',
+    name: 'Elementos Gráficos',
+    subtitle: 'Logos, Fuentes, Colores, Iconos, Gráficos y Voz de la marca',
+    cover: 'https://images.unsplash.com/photo-1626785774573-4b799315345d?q=80&w=800&auto=format&fit=crop',
+    icon: Component,
+    kind: 'subcategories',
+    subcategories: [
+      { id: 'logos', name: 'Logos', defaultType: 'image' },
+      { id: 'fuentes', name: 'Fuentes', defaultType: 'font' },
+      { id: 'colores', name: 'Colores', defaultType: 'color' },
+      { id: 'iconos', name: 'Iconos', defaultType: 'image' },
+      { id: 'graficos', name: 'Gráficos', defaultType: 'image' },
+      { id: 'voz_de_la_marca', name: 'Voz de la marca', defaultType: 'text' },
+    ],
+  },
+  {
+    id: 'marca_personal',
+    name: 'Marca Personal',
+    subtitle: 'Fotos, Plantillas, ACM, Prebuying y Prelisting',
+    cover: 'https://images.unsplash.com/photo-1586717791821-3f44a563cc4c?q=80&w=800&auto=format&fit=crop',
+    icon: UserCheck,
+    kind: 'subcategories',
+    subcategories: [
+      { id: 'fotos', name: 'Fotos', defaultType: 'image' },
+      { id: 'plantillas', name: 'Plantillas', defaultType: 'link' },
+      { id: 'acm', name: 'ACM', defaultType: 'file' },
+      { id: 'prebuying', name: 'Prebuying', defaultType: 'file' },
+      { id: 'prelisting', name: 'Prelisting', defaultType: 'file' },
+    ],
+  },
+  {
+    id: 'historias',
+    name: 'Historias',
+    subtitle: 'Links y títulos de historias destacadas',
+    cover: 'https://images.unsplash.com/photo-1614850523296-d8c1af93d400?q=80&w=800&auto=format&fit=crop',
+    icon: Film,
+    kind: 'stories',
+  },
 ];
+
+const SUBCATEGORY_TO_MENU: Record<string, BrandMenuId> = {};
+BRAND_MENUS.forEach((menu) => {
+  menu.subcategories?.forEach((sub) => {
+    SUBCATEGORY_TO_MENU[sub.id] = menu.id;
+  });
+});
+
+function resolveAssetLocation(
+  asset: BrandAsset,
+  legacyCategoryNameById: Record<string, string>
+): { menuId: BrandMenuId; subcategoryId: string | null } {
+  const metaMenu = asset.metadata?.menuId as BrandMenuId | undefined;
+  const metaSub = asset.metadata?.subcategoryId as string | undefined;
+
+  if (metaMenu === 'historias') {
+    return { menuId: 'historias', subcategoryId: null };
+  }
+  if (metaSub && SUBCATEGORY_TO_MENU[metaSub]) {
+    return { menuId: SUBCATEGORY_TO_MENU[metaSub], subcategoryId: metaSub };
+  }
+
+  const catIdLower = (asset.categoryId || '').toLowerCase();
+  const catNameLower = (legacyCategoryNameById[asset.categoryId] || '').toLowerCase();
+  const combined = `${catIdLower} ${catNameLower}`.trim();
+
+  if (combined.includes('historia') || combined.includes('story') || combined.includes('stories')) {
+    return { menuId: 'historias', subcategoryId: null };
+  }
+
+  // Exact or canonical subcategory suffixes
+  for (const [subId, menuId] of Object.entries(SUBCATEGORY_TO_MENU)) {
+    const subSpace = subId.replace(/_/g, ' ');
+    if (
+      catIdLower.endsWith(`_${subId}`) ||
+      catNameLower === subSpace ||
+      catNameLower === subId
+    ) {
+      return { menuId, subcategoryId: subId };
+    }
+  }
+
+  // Legacy category name mapping
+  if (combined.includes('voz')) return { menuId: 'elementos_graficos', subcategoryId: 'voz_de_la_marca' };
+  if (combined.includes('icono')) return { menuId: 'elementos_graficos', subcategoryId: 'iconos' };
+  if (combined.includes('prebuying') || combined.includes('pre-buying')) {
+    return { menuId: 'marca_personal', subcategoryId: 'prebuying' };
+  }
+  if (combined.includes('prelisting') || combined.includes('pre-listing')) {
+    return { menuId: 'marca_personal', subcategoryId: 'prelisting' };
+  }
+  if (combined.includes('acm')) return { menuId: 'marca_personal', subcategoryId: 'acm' };
+  if (combined.includes('plantilla') || combined.includes('template') || combined.includes('acceso')) {
+    return { menuId: 'marca_personal', subcategoryId: 'plantillas' };
+  }
+  if (combined.includes('foto') || combined.includes('photo')) {
+    return { menuId: 'marca_personal', subcategoryId: 'fotos' };
+  }
+  if (combined.includes('logos_colores_fuentes') || combined.includes('logos, colores')) {
+    if (asset.type === 'color') return { menuId: 'elementos_graficos', subcategoryId: 'colores' };
+    if (asset.type === 'font') return { menuId: 'elementos_graficos', subcategoryId: 'fuentes' };
+    if (asset.type === 'text') return { menuId: 'elementos_graficos', subcategoryId: 'voz_de_la_marca' };
+    return { menuId: 'elementos_graficos', subcategoryId: 'logos' };
+  }
+  if (combined.includes('logo')) return { menuId: 'elementos_graficos', subcategoryId: 'logos' };
+  if (combined.includes('fuente') || combined.includes('tipograf') || combined.includes('font')) {
+    return { menuId: 'elementos_graficos', subcategoryId: 'fuentes' };
+  }
+  if (combined.includes('color') || combined.includes('paleta')) {
+    return { menuId: 'elementos_graficos', subcategoryId: 'colores' };
+  }
+  if (combined.includes('elementos_graficos') || combined.includes('elementos gráficos') || combined.includes('grafico') || combined.includes('gráfico')) {
+    if (asset.type === 'color') return { menuId: 'elementos_graficos', subcategoryId: 'colores' };
+    if (asset.type === 'font') return { menuId: 'elementos_graficos', subcategoryId: 'fuentes' };
+    if (asset.type === 'text') return { menuId: 'elementos_graficos', subcategoryId: 'voz_de_la_marca' };
+    return { menuId: 'elementos_graficos', subcategoryId: 'graficos' };
+  }
+  if (combined.includes('marca personal') || combined.includes('marca_personal')) {
+    return { menuId: 'marca_personal', subcategoryId: 'fotos' };
+  }
+
+  // Fallback by asset type
+  if (asset.type === 'color') return { menuId: 'elementos_graficos', subcategoryId: 'colores' };
+  if (asset.type === 'font') return { menuId: 'elementos_graficos', subcategoryId: 'fuentes' };
+  if (asset.type === 'text') return { menuId: 'elementos_graficos', subcategoryId: 'voz_de_la_marca' };
+  return { menuId: 'elementos_graficos', subcategoryId: 'graficos' };
+}
 
 export const BrandModule: React.FC<BrandModuleProps> = ({
   activeClientId,
@@ -45,14 +192,14 @@ export const BrandModule: React.FC<BrandModuleProps> = ({
   users = [],
   onSelectClient
 }) => {
-  const [categories, setCategories] = useState<BrandCategory[]>([]);
-  const [assets, setAssets] = useState<BrandAsset[]>([]);
-  const [selectedCategory, setSelectedCategory] = useState<BrandCategory | null>(null);
-  const [isAddingCategory, setIsAddingCategory] = useState(false);
+  const [legacyCategoryNameById, setLegacyCategoryNameById] = useState<Record<string, string>>({});
+  const [allAssets, setAllAssets] = useState<BrandAsset[]>([]);
+  const [selectedMenuId, setSelectedMenuId] = useState<BrandMenuId | null>(null);
+  const [selectedSubcategoryId, setSelectedSubcategoryId] = useState<string>('');
   const [isAddingAsset, setIsAddingAsset] = useState(false);
+  const [isAddingStory, setIsAddingStory] = useState(false);
   const [selectedAsset, setSelectedAsset] = useState<BrandAsset | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const seededClientsRef = useRef<Set<string>>(new Set());
 
   const matchedClient = useMemo(() => {
     if (!activeClientId || activeClientId === 'all') return null;
@@ -94,153 +241,144 @@ export const BrandModule: React.FC<BrandModuleProps> = ({
 
   // Reset UI navigation & stale state immediately whenever the selected company changes
   useEffect(() => {
-    setSelectedCategory(null);
+    setSelectedMenuId(null);
+    setSelectedSubcategoryId('');
     setSelectedAsset(null);
     setIsAddingAsset(false);
-    setIsAddingCategory(false);
-    setAssets([]);
-    setCategories([]);
+    setIsAddingStory(false);
+    setAllAssets([]);
+    setLegacyCategoryNameById({});
     setIsLoading(resolvedClientId !== 'all');
   }, [resolvedClientId]);
 
-  // Real-time Categories listener per selected company (shared live across all assigned team members)
+  // Read-only legacy brand_categories lookup (cached 6h) so existing assets still resolve to the new 3 menus
   useEffect(() => {
-    if (!resolvedClientId || resolvedClientId === 'all' || candidateClientIds.length === 0) {
-      setIsLoading(false);
-      return;
-    }
+    if (!resolvedClientId || resolvedClientId === 'all' || candidateClientIds.length === 0) return;
+    let cancelled = false;
 
     const q = candidateClientIds.length === 1
       ? query(collection(db, 'brand_categories'), where('clientId', '==', candidateClientIds[0]))
       : query(collection(db, 'brand_categories'), where('clientId', 'in', candidateClientIds));
 
-    const unsub = onSnapshot(
-      q,
-      (snap) => {
-        const fetched = snap.docs.map(d => ({ id: d.id, ...d.data() }) as BrandCategory);
-        const defaultOrderByName = new Map(CATEGORY_DEFAULTS.map((d, idx) => [d.name.toLowerCase(), idx]));
-
-        // Check if any of the 3 core categories are missing and seed ONLY missing ones
-        const missingDefaults = CATEGORY_DEFAULTS.filter((def) => {
-          const expectedId = `${resolvedClientId}_${def.id}`;
-          return !fetched.some(
-            cat =>
-              cat.id === expectedId ||
-              (cat.name || '').trim().toLowerCase() === def.name.toLowerCase()
-          );
+    getDocsSmart<BrandCategory>(q, `brand_categories_${resolvedClientId}`, { ttlMs: FS_TTL_STATIC })
+      .then((docs) => {
+        if (cancelled) return;
+        const map: Record<string, string> = {};
+        docs.forEach(data => {
+          if (data?.name) map[data.id] = data.name;
         });
+        setLegacyCategoryNameById(map);
+      })
+      .catch((error) => {
+        console.warn('Firestore warning reading legacy brand_categories lookup:', error);
+      });
 
-        if (missingDefaults.length > 0 && !seededClientsRef.current.has(resolvedClientId)) {
-          seededClientsRef.current.add(resolvedClientId);
-          Promise.all(
-            missingDefaults.map((def) => {
-              const id = `${resolvedClientId}_${def.id}`;
-              const idx = CATEGORY_DEFAULTS.findIndex(d => d.id === def.id);
-              const catObj: BrandCategory = {
-                id,
-                clientId: resolvedClientId,
-                name: def.name,
-                coverImage: def.cover,
-                order: idx,
-                description: `Repositorio de ${def.name}`
-              };
-              return setDoc(doc(db, 'brand_categories', id), catObj, { merge: true });
-            })
-          )
-            .then(() => invalidateFsCache(`brand_categories_${resolvedClientId}`))
-            .catch((err) => {
-              console.warn("Firestore error seeding brand categories:", err);
-            });
-        }
-
-        // Deduplicate by category name for the 3 defaults (prefer canonical `${resolvedClientId}_*` if duplicated), keep custom categories too
-        const deduped = new Map<string, BrandCategory>();
-        fetched.forEach((cat) => {
-          const nameKey = (cat.name || '').trim().toLowerCase();
-          if (defaultOrderByName.has(nameKey)) {
-            const existing = deduped.get(nameKey);
-            if (!existing || cat.clientId === resolvedClientId) {
-              deduped.set(nameKey, cat);
-            }
-          } else {
-            deduped.set(cat.id, cat);
-          }
-        });
-
-        // Include optimistic placeholders for missing defaults while seed write completes
-        missingDefaults.forEach((def) => {
-          const nameKey = def.name.toLowerCase();
-          if (!deduped.has(nameKey)) {
-            const idx = CATEGORY_DEFAULTS.findIndex(d => d.id === def.id);
-            deduped.set(nameKey, {
-              id: `${resolvedClientId}_${def.id}`,
-              clientId: resolvedClientId,
-              name: def.name,
-              coverImage: def.cover,
-              order: idx,
-              description: `Repositorio de ${def.name}`
-            });
-          }
-        });
-
-        const sorted = Array.from(deduped.values()).sort((a, b) => {
-          const aDef = defaultOrderByName.get((a.name || '').trim().toLowerCase());
-          const bDef = defaultOrderByName.get((b.name || '').trim().toLowerCase());
-          if (aDef !== undefined && bDef !== undefined) return aDef - bDef;
-          if (aDef !== undefined) return -1;
-          if (bDef !== undefined) return 1;
-          return (a.order ?? 99) - (b.order ?? 99);
-        });
-
-        setCategories(sorted);
-        setIsLoading(false);
-      },
-      (error) => {
-        console.warn("Firestore error loading brand categories:", error);
-        toast.error('No se pudieron cargar las categorías de ADN de Marca');
-        setIsLoading(false);
-      }
-    );
-
-    return () => unsub();
+    return () => { cancelled = true; };
   }, [resolvedClientId, candidateClientIds.join('|')]);
 
-  // Real-time Assets listener for the open category (live sync across all team members)
+  // Cache-first fetch for brand_assets belonging to the active company
   useEffect(() => {
-    if (!selectedCategory) {
-      setAssets([]);
+    if (!resolvedClientId || resolvedClientId === 'all' || candidateClientIds.length === 0) {
+      setIsLoading(false);
       return;
     }
+    let cancelled = false;
 
-    const q = query(
-      collection(db, 'brand_assets'),
-      where('categoryId', '==', selectedCategory.id)
-    );
+    const q = candidateClientIds.length === 1
+      ? query(collection(db, 'brand_assets'), where('clientId', '==', candidateClientIds[0]))
+      : query(collection(db, 'brand_assets'), where('clientId', 'in', candidateClientIds));
 
-    const unsub = onSnapshot(
-      q,
-      (snap) => {
-        const docs = snap.docs
-          .map(d => ({ id: d.id, ...d.data() }) as BrandAsset)
-          .filter(a => !a.clientId || candidateClientIds.length === 0 || candidateClientIds.includes(a.clientId));
+    getDocsSmart<BrandAsset>(q, `brand_assets_${resolvedClientId}`, { ttlMs: FS_TTL_OPERATIONAL })
+      .then((docs) => {
+        if (cancelled) return;
         const sorted = [...docs].sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
-        setAssets(sorted);
-      },
-      (error) => {
-        console.warn("Firestore error loading brand assets:", error);
-        toast.error('No se pudieron cargar los recursos de marca');
+        setAllAssets(sorted);
+        setIsLoading(false);
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        console.warn('Firestore error loading brand assets:', error);
+        toast.error('No se pudieron cargar los recursos de ADN de Marca');
+        setIsLoading(false);
+      });
+
+    return () => { cancelled = true; };
+  }, [resolvedClientId, candidateClientIds.join('|')]);
+
+  const activeMenu = useMemo(
+    () => BRAND_MENUS.find(m => m.id === selectedMenuId) || null,
+    [selectedMenuId]
+  );
+
+  // Ensure a valid subcategory is selected when opening a subcategory-based menu
+  useEffect(() => {
+    if (activeMenu?.kind === 'subcategories' && activeMenu.subcategories?.length) {
+      const exists = activeMenu.subcategories.some(s => s.id === selectedSubcategoryId);
+      if (!exists) {
+        setSelectedSubcategoryId(activeMenu.subcategories[0].id);
       }
-    );
+    }
+  }, [activeMenu, selectedSubcategoryId]);
 
-    return () => unsub();
-  }, [selectedCategory?.id, candidateClientIds.join('|')]);
+  const activeSubcategory = useMemo(() => {
+    if (!activeMenu?.subcategories) return null;
+    return activeMenu.subcategories.find(s => s.id === selectedSubcategoryId) || activeMenu.subcategories[0] || null;
+  }, [activeMenu, selectedSubcategoryId]);
 
-  const handleDeleteCategory = async (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (confirm('¿Estás seguro de eliminar esta categoría y todos sus recursos?')) {
-      setCategories(prev => prev.filter(c => c.id !== id));
-      await deleteDoc(doc(db, 'brand_categories', id));
-      invalidateFsCache(`brand_categories_${resolvedClientId}`);
+  const groupedCounts = useMemo(() => {
+    const byMenu: Record<BrandMenuId, number> = {
+      elementos_graficos: 0,
+      marca_personal: 0,
+      historias: 0,
+    };
+    const bySubcategory: Record<string, number> = {};
+
+    allAssets.forEach((asset) => {
+      const loc = resolveAssetLocation(asset, legacyCategoryNameById);
+      byMenu[loc.menuId] = (byMenu[loc.menuId] || 0) + 1;
+      if (loc.subcategoryId) {
+        bySubcategory[loc.subcategoryId] = (bySubcategory[loc.subcategoryId] || 0) + 1;
+      }
+    });
+
+    return { byMenu, bySubcategory };
+  }, [allAssets, legacyCategoryNameById]);
+
+  const visibleSubcategoryAssets = useMemo(() => {
+    if (!activeMenu || activeMenu.kind !== 'subcategories' || !activeSubcategory) return [];
+    return allAssets.filter((asset) => {
+      const loc = resolveAssetLocation(asset, legacyCategoryNameById);
+      return loc.menuId === activeMenu.id && loc.subcategoryId === activeSubcategory.id;
+    });
+  }, [allAssets, legacyCategoryNameById, activeMenu, activeSubcategory]);
+
+  const storyAssets = useMemo(() => {
+    return allAssets.filter((asset) => {
+      const loc = resolveAssetLocation(asset, legacyCategoryNameById);
+      return loc.menuId === 'historias';
+    });
+  }, [allAssets, legacyCategoryNameById]);
+
+  const handleOpenMenu = (menu: BrandMenuDef) => {
+    setSelectedMenuId(menu.id);
+    if (menu.kind === 'subcategories' && menu.subcategories?.length) {
+      setSelectedSubcategoryId(menu.subcategories[0].id);
+    } else {
+      setSelectedSubcategoryId('');
+    }
+  };
+
+  const handleDeleteStory = async (id: string) => {
+    if (confirm('¿Eliminar historia?')) {
+      try {
+        setAllAssets(prev => prev.filter(a => a.id !== id));
+        await deleteDoc(doc(db, 'brand_assets', id));
+        invalidateFsCache('brand_assets_');
+        toast.success('Historia eliminada');
+      } catch (err) {
+        console.error(err);
+        toast.error('Error al eliminar la historia');
+      }
     }
   };
 
@@ -343,57 +481,157 @@ export const BrandModule: React.FC<BrandModuleProps> = ({
       </div>
 
       <AnimatePresence mode="wait">
-        {!selectedCategory ? (
+        {!activeMenu ? (
           <div className="space-y-10">
-            <motion.div 
+            <motion.div
               key="grid"
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -20 }}
               className="grid grid-cols-1 md:grid-cols-3 gap-6"
             >
-              {isLoading && categories.length === 0 ? (
+              {isLoading && allAssets.length === 0 ? (
                 [0, 1, 2].map((skeletonIdx) => (
-                  <div key={skeletonIdx} className="h-32 bg-slate-100 animate-pulse rounded-[28px] border border-slate-200" />
+                  <div key={skeletonIdx} className="h-36 bg-slate-100 animate-pulse rounded-[28px] border border-slate-200" />
                 ))
               ) : (
-                categories.map((cat) => (
-                  <motion.div
-                    key={cat.id}
-                    layoutId={`cat-${cat.id}`}
-                    onClick={() => setSelectedCategory(cat)}
-                    className="group relative h-32 bg-white rounded-[28px] border border-slate-200 shadow-sm hover:shadow-xl transition-all overflow-hidden cursor-pointer"
-                  >
-                    {cat.coverImage?.trim() ? (
-                      <img 
-                        src={cat.coverImage} 
-                        alt={cat.name}
+                BRAND_MENUS.map((menu) => {
+                  const IconComponent = menu.icon;
+                  const count = groupedCounts.byMenu[menu.id] || 0;
+                  return (
+                    <motion.div
+                      key={menu.id}
+                      layoutId={`menu-${menu.id}`}
+                      onClick={() => handleOpenMenu(menu)}
+                      className="group relative h-36 bg-white rounded-[28px] border border-slate-200 shadow-sm hover:shadow-xl transition-all overflow-hidden cursor-pointer"
+                    >
+                      <img
+                        src={menu.cover}
+                        alt={menu.name}
                         className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
                       />
-                    ) : (
-                      <div className="w-full h-full bg-gradient-to-br from-slate-800 to-slate-950" />
-                    )}
-                    <div className="absolute inset-0 bg-gradient-to-t from-slate-900/85 via-slate-900/35 to-transparent" />
-                    
-                    <div className="absolute bottom-3.5 left-5 right-5">
-                      <h3 className="text-lg font-black text-white italic uppercase tracking-tighter leading-tight mb-1 truncate">
-                        {cat.name}
-                      </h3>
-                      <div className="flex items-center gap-2">
-                        <div className="h-1 w-7 bg-blue-500 rounded-full" />
-                        <p className="text-[10px] font-bold text-white/80 uppercase tracking-widest italic">Ver Repositorio</p>
+                      <div className="absolute inset-0 bg-gradient-to-t from-slate-900/90 via-slate-900/45 to-slate-900/15" />
+
+                      <div className="absolute top-3.5 left-5 right-5 flex items-center justify-between">
+                        <div className="p-2 rounded-xl bg-white/15 backdrop-blur-md text-white border border-white/20">
+                          <IconComponent size={16} />
+                        </div>
+                        <span className="px-2.5 py-1 rounded-lg bg-white/15 backdrop-blur-md text-white text-[10px] font-black uppercase tracking-wider border border-white/20">
+                          {count} {count === 1 ? 'recurso' : 'recursos'}
+                        </span>
                       </div>
-                    </div>
-                  </motion.div>
-                ))
+
+                      <div className="absolute bottom-3.5 left-5 right-5">
+                        <h3 className="text-lg font-black text-white italic uppercase tracking-tighter leading-tight mb-1 truncate">
+                          {menu.name}
+                        </h3>
+                        <div className="flex items-center gap-2">
+                          <div className="h-1 w-7 bg-blue-500 rounded-full shrink-0" />
+                          <p className="text-[10px] font-bold text-white/80 uppercase tracking-wider truncate">
+                            {menu.subtitle}
+                          </p>
+                        </div>
+                      </div>
+                    </motion.div>
+                  );
+                })
               )}
             </motion.div>
 
-            {/* Google Photos section directly beneath categories */}
+            {/* Google Photos section directly beneath the 3 predetermined menus */}
             <div className="pt-8 border-t border-slate-200/60">
               <GooglePhotosSection clientId={resolvedClientId} candidateClientIds={candidateClientIds} />
             </div>
           </div>
+        ) : activeMenu.kind === 'stories' ? (
+          <motion.div
+            key="stories-view"
+            initial={{ opacity: 0, x: 50 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -50 }}
+            className="bg-white rounded-[40px] border border-slate-200 shadow-sm overflow-hidden"
+          >
+            <div className="p-8 border-b border-slate-100 flex flex-wrap items-center justify-between gap-6 bg-slate-50/50">
+              <div className="flex items-center gap-6">
+                <button
+                  onClick={() => setSelectedMenuId(null)}
+                  className="p-4 bg-white text-[#0F172A] rounded-3xl shadow-sm hover:shadow-xl hover:scale-110 transition-all cursor-pointer"
+                >
+                  <ChevronLeft size={24} />
+                </button>
+                <div>
+                  <h2 className="text-3xl font-black text-[#0F172A] italic uppercase tracking-tighter leading-none">
+                    Historias
+                  </h2>
+                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-2 italic">
+                    Álbumes y links de historias • {activeCompanyName}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                onClick={() => setIsAddingStory(true)}
+                className="px-8 py-4 bg-[#0F172A] text-white rounded-[24px] font-black uppercase italic tracking-tighter text-sm flex items-center gap-2 hover:bg-blue-600 hover:scale-[1.02] active:scale-95 transition-all shadow-xl shadow-blue-900/10 cursor-pointer"
+              >
+                <Plus size={18} />
+                Agregar Historia
+              </button>
+            </div>
+
+            <div className="p-8 md:p-12 min-h-[420px]">
+              {storyAssets.length === 0 ? (
+                <div className="text-center py-16 border border-dashed border-slate-200 rounded-[32px] bg-slate-50/50">
+                  <p className="text-slate-400 font-medium text-xs">
+                    No hay historias agregadas todavía. Agrega un link y un título para empezar.
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  {storyAssets.map(story => (
+                    <a
+                      key={story.id}
+                      href={story.value}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="group relative h-64 bg-white rounded-[40px] border border-slate-200 shadow-sm hover:shadow-2xl transition-all overflow-hidden cursor-pointer block"
+                    >
+                      <img
+                        src={story.metadata?.coverUrl || DEFAULT_STORY_COVER}
+                        alt={story.name}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700 bg-slate-100"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-slate-900/80 via-slate-900/20 to-transparent" />
+
+                      <div className="absolute bottom-6 left-8 right-8">
+                        <h3 className="text-xl font-black text-white italic uppercase tracking-tighter leading-none mb-2">
+                          {story.name}
+                        </h3>
+                        <div className="flex items-center gap-2">
+                          <div className="h-1 w-8 bg-blue-500 rounded-full" />
+                          <p className="text-[10px] font-bold text-white/70 uppercase tracking-widest italic flex items-center gap-1">
+                            Abrir Historia <ExternalLink size={10} />
+                          </p>
+                        </div>
+                      </div>
+
+                      <button
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          handleDeleteStory(story.id);
+                        }}
+                        className="absolute top-6 right-6 p-2.5 bg-red-500/90 text-white hover:bg-red-600 rounded-2xl opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-all hover:scale-105 z-10 cursor-pointer"
+                        title="Eliminar historia"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </a>
+                  ))}
+                </div>
+              )}
+            </div>
+          </motion.div>
         ) : (
           <motion.div
             key="details"
@@ -402,49 +640,84 @@ export const BrandModule: React.FC<BrandModuleProps> = ({
             exit={{ opacity: 0, x: -50 }}
             className="bg-white rounded-[40px] border border-slate-200 shadow-sm overflow-hidden"
           >
-            <div className="p-8 border-b border-slate-100 flex flex-wrap items-center justify-between gap-6 bg-slate-50/50">
-              <div className="flex items-center gap-6">
-                <button 
-                  onClick={() => setSelectedCategory(null)}
-                  className="p-4 bg-white text-[#0F172A] rounded-3xl shadow-sm hover:shadow-xl hover:scale-110 transition-all"
-                >
-                  <ChevronLeft size={24} />
-                </button>
-                <div>
-                  <h2 className="text-3xl font-black text-[#0F172A] italic uppercase tracking-tighter leading-none">
-                    {selectedCategory.name}
-                  </h2>
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-2 italic">
-                    Lineamiento • {activeCompanyName}
-                  </p>
+            <div className="p-8 border-b border-slate-100 space-y-6 bg-slate-50/50">
+              <div className="flex flex-wrap items-center justify-between gap-6">
+                <div className="flex items-center gap-6">
+                  <button
+                    onClick={() => setSelectedMenuId(null)}
+                    className="p-4 bg-white text-[#0F172A] rounded-3xl shadow-sm hover:shadow-xl hover:scale-110 transition-all cursor-pointer"
+                  >
+                    <ChevronLeft size={24} />
+                  </button>
+                  <div>
+                    <h2 className="text-3xl font-black text-[#0F172A] italic uppercase tracking-tighter leading-none">
+                      {activeMenu.name}
+                    </h2>
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-2 italic">
+                      Lineamiento • {activeCompanyName}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={() => setIsAddingAsset(true)}
+                    className="px-8 py-4 bg-[#0F172A] text-white rounded-[24px] font-black uppercase italic tracking-tighter text-sm flex items-center gap-2 hover:bg-blue-600 hover:scale-[1.02] active:scale-95 transition-all shadow-xl shadow-blue-900/10 cursor-pointer"
+                  >
+                    <Plus size={18} />
+                    Añadir {activeSubcategory?.name || 'Recurso'}
+                  </button>
                 </div>
               </div>
 
-              <div className="flex items-center gap-3">
-                <button 
-                  onClick={() => setIsAddingAsset(true)}
-                  className="px-8 py-4 bg-[#0F172A] text-white rounded-[24px] font-black uppercase italic tracking-tighter text-sm flex items-center gap-2 hover:bg-blue-600 hover:scale-[1.02] active:scale-95 transition-all shadow-xl shadow-blue-900/10"
-                >
-                  <Plus size={18} />
-                  Añadir Recurso
-                </button>
-              </div>
+              {/* Subcategories Navigation */}
+              {activeMenu.subcategories && (
+                <div className="flex flex-wrap items-center gap-2.5 pt-2">
+                  {activeMenu.subcategories.map((sub) => {
+                    const isActive = activeSubcategory?.id === sub.id;
+                    const count = groupedCounts.bySubcategory[sub.id] || 0;
+                    return (
+                      <button
+                        key={sub.id}
+                        type="button"
+                        onClick={() => setSelectedSubcategoryId(sub.id)}
+                        className={`px-4 py-2.5 rounded-2xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer ${
+                          isActive
+                            ? 'bg-[#0F172A] text-white shadow-md'
+                            : 'bg-white text-slate-500 hover:text-[#0F172A] border border-slate-200 hover:border-slate-300'
+                        }`}
+                      >
+                        <span>{sub.name}</span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded-lg text-[10px] ${
+                            isActive ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-500'
+                          }`}
+                        >
+                          {count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             <div className="p-8 md:p-12 min-h-[420px]">
-              {assets.length === 0 ? (
+              {visibleSubcategoryAssets.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-20 opacity-30">
                   <Filter size={60} className="mb-6" />
-                  <p className="font-black uppercase italic tracking-tighter text-xl">Sin recursos aún</p>
+                  <p className="font-black uppercase italic tracking-tighter text-xl">
+                    Sin recursos en {activeSubcategory?.name || activeMenu.name}
+                  </p>
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-                  {assets.map((asset) => (
+                  {visibleSubcategoryAssets.map((asset) => (
                     <AssetCard
                       key={asset.id}
                       asset={asset}
                       onClick={() => setSelectedAsset(asset)}
-                      onDeleted={(deletedId) => setAssets(prev => prev.filter(a => a.id !== deletedId))}
+                      onDeleted={(deletedId) => setAllAssets(prev => prev.filter(a => a.id !== deletedId))}
                     />
                   ))}
                 </div>
@@ -454,28 +727,35 @@ export const BrandModule: React.FC<BrandModuleProps> = ({
         )}
       </AnimatePresence>
 
-      {/* Modals for Category and Asset creation */}
+      {/* Modals for Asset and Story creation */}
       <AnimatePresence>
-        {isAddingCategory && (
-          <CategoryModal 
-            onClose={() => setIsAddingCategory(false)} 
-            onCreated={(newCat) => setCategories(prev => [...prev, newCat])}
+        {isAddingAsset && activeMenu && activeSubcategory && (
+          <AssetModal
+            onClose={() => setIsAddingAsset(false)}
+            onCreated={(newAsset) =>
+              setAllAssets(prev => (prev.some(a => a.id === newAsset.id) ? prev : [newAsset, ...prev]))
+            }
+            categoryId={`${resolvedClientId}_${activeSubcategory.id}`}
             clientId={resolvedClientId}
-            order={categories.length}
+            menuId={activeMenu.id}
+            subcategoryId={activeSubcategory.id}
+            subcategoryName={activeSubcategory.name}
+            defaultType={activeSubcategory.defaultType}
           />
         )}
-        {isAddingAsset && selectedCategory && (
-          <AssetModal 
-            onClose={() => setIsAddingAsset(false)} 
-            onCreated={(newAsset) => setAssets(prev => (prev.some(a => a.id === newAsset.id) ? prev : [newAsset, ...prev]))}
-            categoryId={selectedCategory.id}
+        {isAddingStory && (
+          <StoryModal
+            onClose={() => setIsAddingStory(false)}
+            onCreated={(newStory) =>
+              setAllAssets(prev => (prev.some(a => a.id === newStory.id) ? prev : [newStory, ...prev]))
+            }
             clientId={resolvedClientId}
           />
         )}
         {selectedAsset && (
-          <AssetDetailModal 
-            asset={selectedAsset} 
-            onClose={() => setSelectedAsset(null)} 
+          <AssetDetailModal
+            asset={selectedAsset}
+            onClose={() => setSelectedAsset(null)}
           />
         )}
       </AnimatePresence>
@@ -483,14 +763,188 @@ export const BrandModule: React.FC<BrandModuleProps> = ({
   );
 };
 
-const AssetCard: React.FC<{ asset: BrandAsset, onClick: () => void, onDeleted?: (id: string) => void }> = ({ asset, onClick, onDeleted }) => {
+const StoryModal: React.FC<{
+  onClose: () => void;
+  onCreated?: (story: BrandAsset) => void;
+  clientId: string;
+}> = ({ onClose, onCreated, clientId }) => {
+  const [title, setTitle] = useState('');
+  const [storyUrl, setStoryUrl] = useState('');
+  const [autodetectedCover, setAutodetectedCover] = useState('');
+  const [isLoadingInfo, setIsLoadingInfo] = useState(false);
+
+  useEffect(() => {
+    if (!storyUrl) {
+      setAutodetectedCover('');
+      return;
+    }
+    const isGooglePhotos = storyUrl.includes('photos.app.goo.gl') || storyUrl.includes('photos.google.com');
+    if (!isGooglePhotos) return;
+
+    const timer = setTimeout(async () => {
+      setIsLoadingInfo(true);
+      try {
+        const response = await fetch(`/api/google-photos/info?url=${encodeURIComponent(storyUrl)}`);
+        if (response.ok) {
+          const data = await response.json();
+          if (data.success) {
+            setAutodetectedCover(data.coverUrl);
+            if (!title && data.name) {
+              setTitle(data.name);
+            }
+          }
+        }
+      } catch (err) {
+        console.error('Error auto-fetching story cover:', err);
+      } finally {
+        setIsLoadingInfo(false);
+      }
+    }, 800);
+
+    return () => clearTimeout(timer);
+  }, [storyUrl]);
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!storyUrl.trim() || !title.trim()) return;
+
+    setIsLoadingInfo(true);
+    let cover = autodetectedCover;
+    const isGooglePhotos = storyUrl.includes('photos.app.goo.gl') || storyUrl.includes('photos.google.com');
+
+    if (!cover && isGooglePhotos) {
+      try {
+        const response = await fetch(`/api/google-photos/info?url=${encodeURIComponent(storyUrl)}`);
+        if (response.ok) {
+          const data = await response.json();
+          if (data.coverUrl) cover = data.coverUrl;
+        }
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    if (!cover) {
+      cover = DEFAULT_STORY_COVER;
+    }
+
+    const id = `story_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const newStory: BrandAsset = {
+      id,
+      categoryId: `${clientId}_historias`,
+      clientId,
+      name: title.trim(),
+      type: 'link',
+      value: storyUrl.trim(),
+      metadata: {
+        menuId: 'historias',
+        coverUrl: cover,
+      },
+      createdAt: new Date().toISOString(),
+    };
+
+    try {
+      await setDoc(doc(db, 'brand_assets', id), newStory);
+      invalidateFsCache('brand_assets_');
+      onCreated?.(newStory);
+      toast.success('Historia guardada');
+      onClose();
+    } catch (err) {
+      console.error(err);
+      toast.error('No se pudo guardar la historia');
+    } finally {
+      setIsLoadingInfo(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 bg-[#0F172A]/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 0.95 }}
+        className="bg-white rounded-[32px] border border-slate-100 p-8 w-full max-w-md shadow-2xl relative"
+      >
+        <button
+          onClick={onClose}
+          className="absolute top-6 right-6 p-2 text-slate-400 hover:bg-slate-100 rounded-xl transition-all"
+        >
+          <X size={18} />
+        </button>
+
+        <div className="mb-6">
+          <h4 className="text-2xl font-black text-[#0F172A] italic uppercase tracking-tighter">Nueva Historia</h4>
+          <p className="text-slate-400 font-medium text-xs mt-1 font-sans">
+            Carga el link y un título para guardar el acceso directo a la historia.
+          </p>
+        </div>
+
+        <form onSubmit={handleSave} className="space-y-5">
+          <div className="space-y-1.5">
+            <label className="text-[9px] font-black uppercase text-slate-400 tracking-wider">Link (URL)</label>
+            <input
+              type="url"
+              value={storyUrl}
+              onChange={e => setStoryUrl(e.target.value)}
+              placeholder="https://..."
+              required
+              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-xs font-bold outline-none focus:border-blue-500 transition-all text-slate-700 font-sans"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex justify-between items-center">
+              <label className="text-[9px] font-black uppercase text-slate-400 tracking-wider">Título</label>
+              {isLoadingInfo && (
+                <span className="text-[9px] font-bold text-blue-600 animate-pulse uppercase tracking-wider">
+                  Cargando vista previa...
+                </span>
+              )}
+            </div>
+            <input
+              type="text"
+              value={title}
+              onChange={e => setTitle(e.target.value)}
+              placeholder="Ej. Historias Destacadas Mayo"
+              required
+              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-xs font-bold outline-none focus:border-blue-500 transition-all text-slate-700 font-sans"
+            />
+          </div>
+
+          {autodetectedCover && (
+            <div className="space-y-2">
+              <label className="text-[9px] font-black uppercase text-slate-400 tracking-wider block">Portada Detectada</label>
+              <div className="relative aspect-video rounded-2xl overflow-hidden bg-slate-100 border border-slate-200">
+                <img src={autodetectedCover} alt="Portada detectada" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+              </div>
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={isLoadingInfo}
+            className="w-full bg-[#0F172A] hover:bg-blue-600 disabled:bg-slate-400 text-white rounded-xl py-3.5 text-xs font-black uppercase tracking-widest transition-all shadow-lg flex items-center justify-center gap-2 cursor-pointer"
+          >
+            {isLoadingInfo ? 'Guardando...' : 'Guardar Historia'}
+          </button>
+        </form>
+      </motion.div>
+    </div>
+  );
+};
+
+const AssetCard: React.FC<{ asset: BrandAsset; onClick: () => void; onDeleted?: (id: string) => void }> = ({
+  asset,
+  onClick,
+  onDeleted,
+}) => {
   const handleDelete = async (e: React.MouseEvent) => {
     e.stopPropagation();
     if (confirm('¿Eliminar este recurso?')) {
       try {
         onDeleted?.(asset.id);
         await deleteDoc(doc(db, 'brand_assets', asset.id));
-        invalidateFsCache(`brand_assets_${asset.categoryId}`);
+        invalidateFsCache('brand_assets_');
         toast.success('Recurso eliminado');
       } catch (err) {
         console.error(err);
@@ -500,7 +954,7 @@ const AssetCard: React.FC<{ asset: BrandAsset, onClick: () => void, onDeleted?: 
   };
 
   return (
-    <motion.div 
+    <motion.div
       initial={{ opacity: 0, scale: 0.95 }}
       animate={{ opacity: 1, scale: 1 }}
       onClick={onClick}
@@ -530,7 +984,7 @@ const AssetCard: React.FC<{ asset: BrandAsset, onClick: () => void, onDeleted?: 
         <img src={asset.value} className="w-16 h-10 rounded-xl object-cover flex-shrink-0" alt={asset.name} />
       )}
 
-      <button 
+      <button
         onClick={handleDelete}
         className="p-2 text-slate-300 hover:text-red-500 transition-colors opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
       >
@@ -540,7 +994,7 @@ const AssetCard: React.FC<{ asset: BrandAsset, onClick: () => void, onDeleted?: 
   );
 };
 
-const AssetDetailModal: React.FC<{ asset: BrandAsset, onClose: () => void }> = ({ asset, onClose }) => {
+const AssetDetailModal: React.FC<{ asset: BrandAsset; onClose: () => void }> = ({ asset, onClose }) => {
   const copyToClipboard = (text: string) => {
     navigator.clipboard.writeText(text);
     toast.success('Copiado al portapapeles');
@@ -548,15 +1002,15 @@ const AssetDetailModal: React.FC<{ asset: BrandAsset, onClose: () => void }> = (
 
   return (
     <div className="fixed inset-0 z-[110] flex items-center justify-center p-4">
-      <motion.div 
-        initial={{ opacity: 0 }} 
-        animate={{ opacity: 1 }} 
-        exit={{ opacity: 0 }} 
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
         onClick={onClose}
-        className="absolute inset-0 bg-slate-900/60 backdrop-blur-md" 
+        className="absolute inset-0 bg-slate-900/60 backdrop-blur-md"
       />
-      
-      <motion.div 
+
+      <motion.div
         initial={{ scale: 0.9, y: 20 }}
         animate={{ scale: 1, y: 0 }}
         exit={{ scale: 0.9, y: 20 }}
@@ -575,15 +1029,21 @@ const AssetDetailModal: React.FC<{ asset: BrandAsset, onClose: () => void }> = (
             <div>
               <h2 className="text-2xl font-black text-[#0F172A] italic uppercase tracking-tighter leading-none">{asset.name}</h2>
               <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-2 italic">
-                {asset.type === 'color' ? 'Color de marca' : 
-                 asset.type === 'image' ? 'Recurso visual' : 
-                 asset.type === 'link' ? 'Acceso directo' : 
-                 asset.type === 'font' ? 'Tipografía' : 
-                 asset.type === 'text' ? 'Lineamiento' : 'Archivo'}
+                {asset.type === 'color'
+                  ? 'Color de marca'
+                  : asset.type === 'image'
+                    ? 'Recurso visual'
+                    : asset.type === 'link'
+                      ? 'Acceso directo'
+                      : asset.type === 'font'
+                        ? 'Tipografía'
+                        : asset.type === 'text'
+                          ? 'Lineamiento'
+                          : 'Archivo'}
               </p>
             </div>
           </div>
-          <button 
+          <button
             onClick={onClose}
             className="p-3 bg-white text-slate-400 hover:text-slate-600 rounded-2xl shadow-sm transition-all"
           >
@@ -594,11 +1054,11 @@ const AssetDetailModal: React.FC<{ asset: BrandAsset, onClose: () => void }> = (
         <div className="p-8 space-y-8">
           {asset.type === 'color' && (
             <div className="space-y-6">
-              <div 
+              <div
                 className="w-full h-32 rounded-[32px] shadow-inner border border-slate-100 flex items-center justify-center"
                 style={{ backgroundColor: asset.value }}
               >
-                <span className={`text-sm font-black uppercase tracking-widest px-4 py-2 rounded-full bg-white/20 backdrop-blur-md border border-white/30 text-white mix-blend-difference`}>
+                <span className="text-sm font-black uppercase tracking-widest px-4 py-2 rounded-full bg-white/20 backdrop-blur-md border border-white/30 text-white mix-blend-difference">
                   {asset.value}
                 </span>
               </div>
@@ -607,7 +1067,7 @@ const AssetDetailModal: React.FC<{ asset: BrandAsset, onClose: () => void }> = (
                   <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Código Hex</p>
                   <p className="text-lg font-black text-[#0F172A] font-mono">{asset.value}</p>
                 </div>
-                <button 
+                <button
                   onClick={() => copyToClipboard(asset.value)}
                   className="p-4 bg-white text-[#0F172A] rounded-2xl shadow-sm hover:shadow-md active:scale-95 transition-all flex items-center gap-2"
                 >
@@ -623,16 +1083,16 @@ const AssetDetailModal: React.FC<{ asset: BrandAsset, onClose: () => void }> = (
                 <img src={asset.value} className="w-full h-auto object-contain max-h-[300px]" alt={asset.name} />
               </div>
               <div className="flex items-center gap-3">
-                <a 
-                  href={asset.value} 
-                  target="_blank" 
+                <a
+                  href={asset.value}
+                  target="_blank"
                   rel="noopener noreferrer"
                   className="flex-1 py-4 bg-[#0F172A] text-white rounded-[20px] font-black uppercase italic tracking-tighter text-sm flex items-center justify-center gap-2 hover:bg-blue-600 transition-all shadow-lg"
                 >
                   <ExternalLink size={18} />
                   Ver original
                 </a>
-                <button 
+                <button
                   onClick={() => copyToClipboard(asset.value)}
                   className="p-4 bg-slate-100 text-[#0F172A] rounded-[20px] hover:bg-slate-200 transition-all"
                   title="Copiar URL"
@@ -650,16 +1110,16 @@ const AssetDetailModal: React.FC<{ asset: BrandAsset, onClose: () => void }> = (
                 <p className="text-sm font-bold text-blue-600 truncate underline">{asset.value}</p>
               </div>
               <div className="flex items-center gap-3">
-                <a 
-                  href={asset.value} 
-                  target="_blank" 
+                <a
+                  href={asset.value}
+                  target="_blank"
                   rel="noopener noreferrer"
                   className="flex-1 py-4 bg-[#0F172A] text-white rounded-[20px] font-black uppercase italic tracking-tighter text-sm flex items-center justify-center gap-2 hover:bg-blue-600 transition-all shadow-lg"
                 >
                   <ExternalLink size={18} />
                   Abrir enlace
                 </a>
-                <button 
+                <button
                   onClick={() => copyToClipboard(asset.value)}
                   className="p-4 bg-slate-100 text-[#0F172A] rounded-[20px] hover:bg-slate-200 transition-all"
                   title="Copiar Link"
@@ -674,14 +1134,16 @@ const AssetDetailModal: React.FC<{ asset: BrandAsset, onClose: () => void }> = (
             <div className="space-y-6">
               <div className="p-8 bg-slate-50 rounded-[32px] border border-slate-200 text-center">
                 <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">Muestra de tipografía</p>
-                <div 
+                <div
                   className="text-4xl text-[#0F172A] min-h-[60px] flex items-center justify-center"
                   style={{ fontFamily: asset.metadata?.family || 'inherit' }}
                 >
                   {asset.value}
                 </div>
                 {asset.metadata?.family && (
-                  <p className="text-sm font-black text-[#0F172A] mt-4 uppercase tracking-tighter italic">Familia: {asset.metadata.family}</p>
+                  <p className="text-sm font-black text-[#0F172A] mt-4 uppercase tracking-tighter italic">
+                    Familia: {asset.metadata.family}
+                  </p>
                 )}
               </div>
             </div>
@@ -707,7 +1169,7 @@ const AssetDetailModal: React.FC<{ asset: BrandAsset, onClose: () => void }> = (
         </div>
 
         <div className="p-8 bg-slate-50 border-t border-slate-200">
-          <button 
+          <button
             onClick={onClose}
             className="w-full py-4 bg-white text-[#0F172A] border border-slate-200 rounded-[20px] font-black uppercase italic tracking-tighter text-sm hover:bg-slate-100 transition-all"
           >
@@ -719,113 +1181,33 @@ const AssetDetailModal: React.FC<{ asset: BrandAsset, onClose: () => void }> = (
   );
 };
 
-const CategoryModal: React.FC<{ onClose: () => void, onCreated?: (cat: BrandCategory) => void, clientId: string, order: number }> = ({ onClose, onCreated, clientId, order }) => {
+const AssetModal: React.FC<{
+  onClose: () => void;
+  onCreated?: (asset: BrandAsset) => void;
+  categoryId: string;
+  clientId: string;
+  menuId: BrandMenuId;
+  subcategoryId: string;
+  subcategoryName: string;
+  defaultType?: BrandAssetType;
+}> = ({ onClose, onCreated, categoryId, clientId, menuId, subcategoryId, subcategoryName, defaultType = 'image' }) => {
+  const [type, setType] = useState<BrandAssetType>(defaultType);
   const [name, setName] = useState('');
-  const [cover, setCover] = useState(CATEGORY_DEFAULTS[0].cover);
-  const [desc, setDesc] = useState('');
-
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const id = Math.random().toString(36).substr(2, 9);
-    const newCat: BrandCategory = {
-      id,
-      clientId,
-      name,
-      coverImage: cover,
-      description: desc,
-      order
-    };
-    await setDoc(doc(db, 'brand_categories', id), newCat);
-    invalidateFsCache(`brand_categories_${clientId}`);
-    onCreated?.(newCat);
-    onClose();
-  };
-
-  return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-      <motion.div 
-        initial={{ opacity: 0 }} 
-        animate={{ opacity: 1 }} 
-        exit={{ opacity: 0 }} 
-        onClick={onClose}
-        className="absolute inset-0 bg-slate-900/60 backdrop-blur-md" 
-      />
-      
-      <motion.div 
-        initial={{ scale: 0.9, y: 20 }}
-        animate={{ scale: 1, y: 0 }}
-        exit={{ scale: 0.9, y: 20 }}
-        className="relative w-full max-w-xl bg-white rounded-[40px] shadow-2xl overflow-hidden"
-      >
-        <div className="p-10 bg-slate-50 border-b border-slate-200">
-          <h2 className="text-3xl font-black text-[#0F172A] italic uppercase tracking-tighter leading-none">Nueva Categoría</h2>
-          <p className="text-slate-500 font-bold uppercase tracking-widest text-xs mt-3">ADN de Marca</p>
-        </div>
-
-        <form onSubmit={handleSave} className="p-10 space-y-6">
-          <div className="space-y-2">
-            <label className="text-[10px] font-black text-[#0F172A] uppercase tracking-widest ml-4">Nombre de la categoría</label>
-            <input 
-              required
-              value={name}
-              onChange={e => setName(e.target.value)}
-              className="w-full h-16 px-8 bg-slate-50 rounded-[20px] border border-slate-200 focus:border-blue-500 outline-none transition-all font-bold text-[#0F172A]"
-              placeholder="Ej: Voz de la marca, Iconografía..."
-            />
-          </div>
-
-          <div className="space-y-2">
-            <label className="text-[10px] font-black text-[#0F172A] uppercase tracking-widest ml-4">Imagen de Portada (URL)</label>
-            <input 
-              required
-              value={cover}
-              onChange={e => setCover(e.target.value)}
-              className="w-full h-16 px-8 bg-slate-50 rounded-[20px] border border-slate-200 focus:border-blue-500 outline-none transition-all font-bold text-[#0F172A]"
-              placeholder="URL de imagen..."
-            />
-          </div>
-
-          <div className="space-y-2">
-            <label className="text-[10px] font-black text-[#0F172A] uppercase tracking-widest ml-4">Descripción breve</label>
-            <textarea 
-              value={desc}
-              onChange={e => setDesc(e.target.value)}
-              className="w-full p-8 bg-slate-50 rounded-[20px] border border-slate-200 focus:border-blue-500 outline-none transition-all font-bold text-[#0F172A] min-h-[100px]"
-              placeholder="¿Qué contiene esta sección?"
-            />
-          </div>
-
-          <div className="flex gap-4 pt-4">
-            <button 
-              type="button"
-              onClick={onClose}
-              className="flex-1 py-4 bg-slate-100 text-slate-500 rounded-[20px] font-black uppercase italic tracking-tighter text-sm hover:bg-slate-200 transition-all"
-            >
-              Cancelar
-            </button>
-            <button 
-              type="submit"
-              className="flex-1 py-4 bg-[#0F172A] text-white rounded-[20px] font-black uppercase italic tracking-tighter text-sm hover:bg-blue-600 transition-all shadow-lg"
-            >
-              Crear Categoría
-            </button>
-          </div>
-        </form>
-      </motion.div>
-    </div>
-  );
-};
-
-const AssetModal: React.FC<{ onClose: () => void, onCreated?: (asset: BrandAsset) => void, categoryId: string, clientId: string }> = ({ onClose, onCreated, categoryId, clientId }) => {
-  const [type, setType] = useState<BrandAssetType>('image');
-  const [name, setName] = useState('');
-  const [value, setValue] = useState('');
+  const [value, setValue] = useState(defaultType === 'color' ? '#0F172A' : '');
   const [desc, setDesc] = useState('');
   const [fontFamily, setFontFamily] = useState('');
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     const id = Math.random().toString(36).substr(2, 9);
+    const metadata: Record<string, any> = {
+      menuId,
+      subcategoryId,
+    };
+    if (type === 'font' && fontFamily.trim()) {
+      metadata.family = fontFamily.trim();
+    }
+
     const newAsset: BrandAsset = {
       id,
       categoryId,
@@ -834,39 +1216,48 @@ const AssetModal: React.FC<{ onClose: () => void, onCreated?: (asset: BrandAsset
       type,
       value,
       description: desc,
-      metadata: type === 'font' ? { family: fontFamily } : {},
-      createdAt: new Date().toISOString()
+      metadata,
+      createdAt: new Date().toISOString(),
     };
     await setDoc(doc(db, 'brand_assets', id), newAsset);
-    invalidateFsCache(`brand_assets_${categoryId}`);
+    invalidateFsCache('brand_assets_');
     onCreated?.(newAsset);
+    toast.success('Recurso guardado');
     onClose();
   };
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-      <motion.div 
-        initial={{ opacity: 0 }} 
-        animate={{ opacity: 1 }} 
-        exit={{ opacity: 0 }} 
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
         onClick={onClose}
-        className="absolute inset-0 bg-slate-900/60 backdrop-blur-md" 
+        className="absolute inset-0 bg-slate-900/60 backdrop-blur-md"
       />
-      
-      <motion.div 
+
+      <motion.div
         initial={{ scale: 0.9, y: 20 }}
         animate={{ scale: 1, y: 0 }}
         exit={{ scale: 0.9, y: 20 }}
         className="relative w-full max-w-xl bg-white rounded-[40px] shadow-2xl overflow-hidden"
       >
         <div className="p-10 bg-slate-50 border-b border-slate-200">
+          <span className="text-[10px] font-black text-blue-600 uppercase tracking-widest block mb-2">
+            {subcategoryName}
+          </span>
           <h2 className="text-3xl font-black text-[#0F172A] italic uppercase tracking-tighter leading-none">Añadir Recurso</h2>
-          <div className="flex gap-2 mt-4">
+          <div className="flex flex-wrap gap-2 mt-4">
             {(['image', 'color', 'font', 'text', 'link', 'file'] as BrandAssetType[]).map(t => (
               <button
                 key={t}
+                type="button"
                 onClick={() => setType(t)}
-                className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${type === t ? 'bg-blue-600 text-white shadow-lg shadow-blue-900/20' : 'bg-white text-slate-400 hover:text-slate-600 border border-slate-200'}`}
+                className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
+                  type === t
+                    ? 'bg-blue-600 text-white shadow-lg shadow-blue-900/20'
+                    : 'bg-white text-slate-400 hover:text-slate-600 border border-slate-200'
+                }`}
               >
                 {t === 'image' && 'Imagen'}
                 {t === 'color' && 'Color'}
@@ -882,28 +1273,28 @@ const AssetModal: React.FC<{ onClose: () => void, onCreated?: (asset: BrandAsset
         <form onSubmit={handleSave} className="p-10 space-y-6">
           <div className="space-y-2">
             <label className="text-[10px] font-black text-[#0F172A] uppercase tracking-widest ml-4">Nombre del recurso</label>
-            <input 
+            <input
               required
               value={name}
               onChange={e => setName(e.target.value)}
               className="w-full h-16 px-8 bg-slate-50 rounded-[20px] border border-slate-200 focus:border-blue-500 outline-none transition-all font-bold text-[#0F172A]"
-              placeholder="Ej: Logo Principal, Color Primario..."
+              placeholder={`Ej: ${subcategoryName} principal...`}
             />
           </div>
 
           <div className="space-y-2">
             <label className="text-[10px] font-black text-[#0F172A] uppercase tracking-widest ml-4">
-              {type === 'color' ? 'Valor Hexadecimal' : (type === 'font' ? 'Texto de Muestra' : (type === 'text' ? 'Contenido' : 'URL'))}
+              {type === 'color' ? 'Valor Hexadecimal' : type === 'font' ? 'Texto de Muestra' : type === 'text' ? 'Contenido' : 'URL'}
             </label>
             {type === 'color' ? (
               <div className="flex gap-4">
-                <input 
+                <input
                   type="color"
                   value={value || '#000000'}
                   onChange={e => setValue(e.target.value)}
                   className="w-16 h-16 rounded-xl overflow-hidden border-none"
                 />
-                <input 
+                <input
                   required
                   value={value}
                   onChange={e => setValue(e.target.value)}
@@ -912,7 +1303,7 @@ const AssetModal: React.FC<{ onClose: () => void, onCreated?: (asset: BrandAsset
                 />
               </div>
             ) : type === 'text' ? (
-              <textarea 
+              <textarea
                 required
                 value={value}
                 onChange={e => setValue(e.target.value)}
@@ -920,7 +1311,7 @@ const AssetModal: React.FC<{ onClose: () => void, onCreated?: (asset: BrandAsset
                 placeholder="Escribe el lineamiento aquí..."
               />
             ) : (
-              <input 
+              <input
                 required
                 value={value}
                 onChange={e => setValue(e.target.value)}
@@ -932,8 +1323,10 @@ const AssetModal: React.FC<{ onClose: () => void, onCreated?: (asset: BrandAsset
 
           {type === 'font' && (
             <div className="space-y-2">
-              <label className="text-[10px] font-black text-[#0F172A] uppercase tracking-widest ml-4">Nombre de la Familia tipográfica</label>
-              <input 
+              <label className="text-[10px] font-black text-[#0F172A] uppercase tracking-widest ml-4">
+                Nombre de la Familia tipográfica
+              </label>
+              <input
                 value={fontFamily}
                 onChange={e => setFontFamily(e.target.value)}
                 className="w-full h-16 px-8 bg-slate-50 rounded-[20px] border border-slate-200 focus:border-blue-500 outline-none transition-all font-bold text-[#0F172A]"
@@ -944,7 +1337,7 @@ const AssetModal: React.FC<{ onClose: () => void, onCreated?: (asset: BrandAsset
 
           <div className="space-y-2">
             <label className="text-[10px] font-black text-[#0F172A] uppercase tracking-widest ml-4">Descripción (opcional)</label>
-            <input 
+            <input
               value={desc}
               onChange={e => setDesc(e.target.value)}
               className="w-full h-16 px-8 bg-slate-50 rounded-[20px] border border-slate-200 focus:border-blue-500 outline-none transition-all font-bold text-[#0F172A]"
@@ -953,14 +1346,14 @@ const AssetModal: React.FC<{ onClose: () => void, onCreated?: (asset: BrandAsset
           </div>
 
           <div className="flex gap-4 pt-4">
-            <button 
+            <button
               type="button"
               onClick={onClose}
               className="flex-1 py-4 bg-slate-100 text-slate-500 rounded-[20px] font-black uppercase italic tracking-tighter text-sm hover:bg-slate-200 transition-all"
             >
               Cancelar
             </button>
-            <button 
+            <button
               type="submit"
               className="flex-1 py-4 bg-blue-600 text-white rounded-[20px] font-black uppercase italic tracking-tighter text-sm hover:bg-blue-700 transition-all shadow-lg shadow-blue-900/20"
             >

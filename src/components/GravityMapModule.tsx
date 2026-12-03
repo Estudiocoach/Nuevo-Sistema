@@ -3,6 +3,9 @@ import { motion } from 'motion/react';
 import { Star, Eye, Calendar, Filter, Maximize, ZoomIn, ZoomOut, RotateCcw, UserCircle2, SlidersHorizontal } from 'lucide-react';
 import { Follower, Interaction, InteractionType } from '../types';
 import { TransformWrapper, TransformComponent } from 'react-zoom-pan-pinch';
+import { PaginationControls } from './PaginationControls';
+
+const ITEMS_PER_PAGE = 25;
 
 interface GravityMapModuleProps {
   followers: Follower[];
@@ -21,6 +24,7 @@ export const GravityMapModule: React.FC<GravityMapModuleProps> = ({ followers })
   const [timeFilter, setTimeFilter] = useState<'all' | '30d' | '7d' | '24h'>('all');
   const [minScore, setMinScore] = useState<number>(0);
   const [maxScoreFilter, setMaxScoreFilter] = useState<number>(100);
+  const [currentPage, setCurrentPage] = useState<number>(1);
 
   // Set initial max score filter when followers are loaded
   const [hasInitializedMax, setHasInitializedMax] = useState(false);
@@ -56,6 +60,17 @@ export const GravityMapModule: React.FC<GravityMapModuleProps> = ({ followers })
     result = result.filter(f => f.totalScore >= min && f.totalScore <= max);
     return result;
   }, [followers, timeFilter, minScore, maxScoreFilter]);
+
+  React.useEffect(() => {
+    setCurrentPage(1);
+  }, [timeFilter, minScore, maxScoreFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredFollowers.length / ITEMS_PER_PAGE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedFollowers = useMemo(() => {
+    const start = (safePage - 1) * ITEMS_PER_PAGE;
+    return filteredFollowers.slice(start, start + ITEMS_PER_PAGE);
+  }, [filteredFollowers, safePage]);
 
   const maxScore = Math.max(...filteredFollowers.map(f => f.totalScore), 10);
 
@@ -463,8 +478,8 @@ export const GravityMapModule: React.FC<GravityMapModuleProps> = ({ followers })
           </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-h-[500px] overflow-y-auto pr-1 custom-scrollbar">
-          {filteredFollowers.map((f) => {
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {paginatedFollowers.map((f) => {
             const zoneInfo = getZoneInfo(f.totalScore);
             return (
               <div
@@ -501,6 +516,14 @@ export const GravityMapModule: React.FC<GravityMapModuleProps> = ({ followers })
             );
           })}
         </div>
+
+        <PaginationControls
+          currentPage={safePage}
+          totalItems={filteredFollowers.length}
+          itemsPerPage={ITEMS_PER_PAGE}
+          onPageChange={setCurrentPage}
+          itemLabel="personas"
+        />
 
         {filteredFollowers.length === 0 && (
           <div className="py-12 text-center bg-slate-50 rounded-2xl border border-slate-100 text-slate-400 text-xs font-bold uppercase tracking-wider">
@@ -540,7 +563,7 @@ export const GravityMapModule: React.FC<GravityMapModuleProps> = ({ followers })
                   <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest border-b border-slate-100 pb-2">Últimas interacciones</h4>
                   <div className="max-h-[300px] gap-2 flex flex-col overflow-y-auto pr-2 custom-scrollbar">
                     {selectedProfile.history && selectedProfile.history.length > 0 ? (
-                      [...selectedProfile.history].sort((a,b) => new Date(b.date).getTime() - new Date(a.date).getTime()).map((h: Interaction) => (
+                      [...selectedProfile.history].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()).map((h: Interaction) => (
                          <div key={h.id} className="bg-slate-50 rounded-xl p-3 flex justify-between items-center text-xs border border-slate-100 transition-hover hover:border-blue-200">
                            <div className="flex flex-col">
                              <span className="font-bold text-slate-700">{

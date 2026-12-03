@@ -30,6 +30,7 @@ import {
   countCampaignSprints,
   matchesCampaignClient,
   matchesCampaignQuarter,
+  getFilteredUsersForContent,
 } from '../lib/campaignUtils';
 
 interface PrioridadesModuleProps {
@@ -205,6 +206,11 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
   const [selectedContentIds, setSelectedContentIds] = useState<string[]>([]);
   const [isApprovedModalOpen, setIsApprovedModalOpen] = useState(false);
 
+  const [selectedSuperviseMemberId, setSelectedSuperviseMemberId] = useState<string>(() => {
+    return users[0]?.id || 'unassigned';
+  });
+  const [showAllClientsForMember, setShowAllClientsForMember] = useState(false);
+
   // Modal state for "A revisar" (requires comment on card)
   const [reviewModalTarget, setReviewModalTarget] = useState<{
     content: CalendarContent;
@@ -237,7 +243,7 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [activeQuarter, activeClientId, selectedMonthIndex]);
+  }, [activeQuarter, activeClientId, selectedMonthIndex, selectedSuperviseMemberId, showAllClientsForMember]);
 
   const selectedClient = useMemo(() => {
     if (activeClientId === 'all') return undefined;
@@ -277,7 +283,7 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
     orderedPool.forEach(camp => {
       if (activeQuarter && !matchesCampaignQuarter(camp, activeQuarter)) return;
 
-      if (activeClientId !== 'all') {
+      if (!showAllClientsForMember && activeClientId !== 'all') {
         if (!matchesCampaignClient(camp, activeClientId, clients, selectedClient)) return;
       }
 
@@ -299,9 +305,18 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
 
             if (content.status === 'Aprobado' || content.status === 'Publicado') return;
 
-            const isAssigned = !currentUser || 
-              ['admin', 'director', 'client'].includes(currentUser.role) || 
-              content.memberId === currentUser.id;
+            let isAssigned = false;
+            if (effectiveIsAdmin) {
+              if (selectedSuperviseMemberId === 'unassigned') {
+                isAssigned = !content.memberId || content.memberId === '';
+              } else {
+                isAssigned = content.memberId === selectedSuperviseMemberId;
+              }
+            } else {
+              isAssigned = !currentUser || 
+                ['director', 'client'].includes(currentUser.role) || 
+                content.memberId === currentUser.id;
+            }
 
             if (isAssigned) {
               list.push({
@@ -322,7 +337,7 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
       const pB = b.content.isPriority ? 1 : 0;
       return pB - pA;
     });
-  }, [pool, clients, activeQuarter, currentUser, activeClientId, selectedClient, selectedMonthIndex]);
+  }, [pool, clients, activeQuarter, currentUser, activeClientId, selectedClient, selectedMonthIndex, effectiveIsAdmin, selectedSuperviseMemberId, showAllClientsForMember]);
 
   const totalPages = Math.max(1, Math.ceil(teamContents.length / ITEMS_PER_PAGE));
   const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
@@ -771,6 +786,38 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
 
       {/* SINGLE LINE COMPACT LIST VIEW */}
       <section className="bg-white rounded-[32px] md:rounded-[40px] border-2 border-slate-100 p-5 md:p-7 shadow-sm space-y-5">
+        {effectiveIsAdmin && (
+          <div className="flex flex-wrap items-center justify-between gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-200">
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Supervisar Miembro:</span>
+              <select
+                value={selectedSuperviseMemberId}
+                onChange={(e) => setSelectedSuperviseMemberId(e.target.value)}
+                className="bg-white border border-slate-200 focus:border-blue-500 rounded-xl px-3 py-2 text-xs font-bold text-[#0F172A] outline-none cursor-pointer"
+              >
+                <option value="unassigned">Sin asignar</option>
+                {users.map(u => (
+                  <option key={u.id} value={u.id}>
+                    {u.name || u.email} ({u.role})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <label className="flex items-center gap-2 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={showAllClientsForMember}
+                onChange={(e) => setShowAllClientsForMember(e.target.checked)}
+                className="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer"
+              />
+              <span className="text-xs font-black text-slate-700 uppercase italic">
+                Mostrar todo el contenido asignado en todas las cuentas
+              </span>
+            </label>
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
           <div className="flex flex-wrap items-center gap-3">
             <h3 className="text-base font-black text-slate-900 uppercase italic flex items-center gap-2">
@@ -875,9 +922,9 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
                             className="w-full bg-white border border-slate-200 focus:border-blue-500 rounded-lg px-2 py-1 text-[11px] font-bold text-[#0F172A] outline-none cursor-pointer truncate"
                           >
                             <option value="" className="bg-white text-[#0F172A]">Sin asignar</option>
-                            {users.map(u => (
+                            {getFilteredUsersForContent(content.format, clientId, clients, users).map(u => (
                               <option key={u.id} value={u.id} className="bg-white text-[#0F172A]">
-                                {u.name || u.email}
+                                {u.name || u.email} ({u.role})
                               </option>
                             ))}
                           </select>

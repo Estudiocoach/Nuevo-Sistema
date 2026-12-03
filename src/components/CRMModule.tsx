@@ -683,6 +683,7 @@ export const CRMModule: React.FC<CRMModuleProps> = ({
               <div className="opacity-80 scale-105 pointer-events-none rotate-2">
                 <ContactCard
                   contact={contacts.find((c) => c.id === activeContactId)!}
+                  crmTab={crmTab}
                   isSelected={selectedContactIds.includes(activeContactId)}
                   isDragging
                 />

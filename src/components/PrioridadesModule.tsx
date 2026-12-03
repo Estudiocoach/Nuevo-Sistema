@@ -206,10 +206,22 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
   const [selectedContentIds, setSelectedContentIds] = useState<string[]>([]);
   const [isApprovedModalOpen, setIsApprovedModalOpen] = useState(false);
 
-  const [selectedSuperviseMemberId, setSelectedSuperviseMemberId] = useState<string>(() => {
-    return users[0]?.id || 'unassigned';
-  });
+  const [selectedSuperviseMemberId, setSelectedSuperviseMemberId] = useState<string>('all');
   const [showAllClientsForMember, setShowAllClientsForMember] = useState(false);
+
+  const superviseMembers = useMemo(() => {
+    const allowed = new Set(['editor', 'designer', 'diseñador', 'disenador', 'cm', 'community manager', 'director', 'director creativo']);
+    return users.filter(u => allowed.has((u.role || '').trim().toLowerCase()));
+  }, [users]);
+
+  const getSuperviseRoleLabel = (role?: string) => {
+    const normalized = (role || '').trim().toLowerCase();
+    if (normalized === 'editor') return 'Editor';
+    if (normalized === 'designer' || normalized === 'diseñador' || normalized === 'disenador') return 'Diseñador';
+    if (normalized === 'cm' || normalized === 'community manager') return 'CM';
+    if (normalized === 'director' || normalized === 'director creativo') return 'Director Creativo';
+    return role || '';
+  };
 
   // Modal state for "A revisar" (requires comment on card)
   const [reviewModalTarget, setReviewModalTarget] = useState<{
@@ -238,6 +250,14 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
 
   const quarterMonths = useMemo(() => getQuarterMonths(activeQuarter), [activeQuarter]);
   const [selectedMonthIndex, setSelectedMonthIndex] = useState<number | 'all'>('all');
+  const hasActiveSuperviseFilters =
+    selectedSuperviseMemberId !== 'all' || showAllClientsForMember || selectedMonthIndex !== 'all';
+
+  const handleClearSuperviseFilters = () => {
+    setSelectedSuperviseMemberId('all');
+    setShowAllClientsForMember(false);
+    setSelectedMonthIndex('all');
+  };
   const ITEMS_PER_PAGE = 12;
   const [currentPage, setCurrentPage] = useState(1);
 
@@ -307,7 +327,9 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
 
             let isAssigned = false;
             if (effectiveIsAdmin) {
-              if (selectedSuperviseMemberId === 'unassigned') {
+              if (selectedSuperviseMemberId === 'all') {
+                isAssigned = true;
+              } else if (selectedSuperviseMemberId === 'unassigned') {
                 isAssigned = !content.memberId || content.memberId === '';
               } else {
                 isAssigned = content.memberId === selectedSuperviseMemberId;
@@ -786,38 +808,6 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
 
       {/* SINGLE LINE COMPACT LIST VIEW */}
       <section className="bg-white rounded-[32px] md:rounded-[40px] border-2 border-slate-100 p-5 md:p-7 shadow-sm space-y-5">
-        {effectiveIsAdmin && (
-          <div className="flex flex-wrap items-center justify-between gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-200">
-            <div className="flex items-center gap-2">
-              <span className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Supervisar Miembro:</span>
-              <select
-                value={selectedSuperviseMemberId}
-                onChange={(e) => setSelectedSuperviseMemberId(e.target.value)}
-                className="bg-white border border-slate-200 focus:border-blue-500 rounded-xl px-3 py-2 text-xs font-bold text-[#0F172A] outline-none cursor-pointer"
-              >
-                <option value="unassigned">Sin asignar</option>
-                {users.map(u => (
-                  <option key={u.id} value={u.id}>
-                    {u.name || u.email} ({u.role})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <label className="flex items-center gap-2 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={showAllClientsForMember}
-                onChange={(e) => setShowAllClientsForMember(e.target.checked)}
-                className="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer"
-              />
-              <span className="text-xs font-black text-slate-700 uppercase italic">
-                Mostrar todo el contenido asignado en todas las cuentas
-              </span>
-            </label>
-          </div>
-        )}
-
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
           <div className="flex flex-wrap items-center gap-3">
             <h3 className="text-base font-black text-slate-900 uppercase italic flex items-center gap-2">
@@ -1064,6 +1054,78 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
           </>
         )}
       </section>
+
+      {/* STANDALONE SUPERVISION CONTROL CARD (Debajo de Listado de Prioridades) */}
+      {effectiveIsAdmin && (
+        <section className="bg-white rounded-[28px] md:rounded-[34px] border-2 border-slate-100 p-5 md:p-6 shadow-sm">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5 shrink-0">
+              <div className="w-11 h-11 rounded-2xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
+                <UserIcon size={20} />
+              </div>
+              <div>
+                <span className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] block leading-none mb-1">
+                  Control de Equipo
+                </span>
+                <h4 className="text-sm font-black text-[#0F172A] uppercase italic tracking-tight">
+                  Supervisar Miembro
+                </h4>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 flex-1 lg:justify-end">
+              <div className="relative min-w-[230px] sm:max-w-[300px] flex-1 sm:flex-initial">
+                <select
+                  value={selectedSuperviseMemberId}
+                  onChange={(e) => setSelectedSuperviseMemberId(e.target.value)}
+                  className="w-full bg-slate-50 hover:bg-slate-100/80 border-2 border-slate-200 focus:border-blue-500 focus:bg-white rounded-2xl px-4 py-2.5 text-xs font-extrabold text-[#0F172A] outline-none transition-all cursor-pointer"
+                >
+                  <option value="all">Todos los miembros (Ver toda la cuenta)</option>
+                  <option value="unassigned">Sin miembro asignado</option>
+                  {superviseMembers.map(u => (
+                    <option key={u.id} value={u.id}>
+                      {u.name || u.email} ({getSuperviseRoleLabel(u.role)})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowAllClientsForMember((prev) => !prev)}
+                aria-pressed={showAllClientsForMember}
+                className={`inline-flex items-center justify-center gap-2.5 px-4 py-2.5 rounded-2xl border-2 text-xs font-black uppercase tracking-wide italic transition-all cursor-pointer active:scale-[0.98] ${
+                  showAllClientsForMember
+                    ? 'bg-blue-600 border-blue-600 text-white shadow-md shadow-blue-500/20'
+                    : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
+                }`}
+              >
+                {showAllClientsForMember ? (
+                  <CheckSquare size={16} className="shrink-0 text-white" />
+                ) : (
+                  <Square size={16} className="shrink-0 text-slate-400" />
+                )}
+                <span>Mostrar todo el contenido asignado en todas las cuentas</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleClearSuperviseFilters}
+                disabled={!hasActiveSuperviseFilters}
+                title="Quitar filtro de miembro y ver todo el contenido de la cuenta"
+                className={`inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-2xl border-2 text-xs font-black uppercase tracking-wide italic transition-all ${
+                  hasActiveSuperviseFilters
+                    ? 'bg-rose-50 hover:bg-rose-100 border-rose-200 text-rose-700 cursor-pointer active:scale-[0.98]'
+                    : 'bg-slate-50 border-slate-100 text-slate-300 cursor-not-allowed'
+                }`}
+              >
+                <X size={15} className="shrink-0" />
+                <span>Limpiar filtros</span>
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* MODAL: A REVISAR (Solicitar comentario en la tarjeta) */}
       {reviewModalTarget && (

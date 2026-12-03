@@ -4227,6 +4227,17 @@ export default function App() {
       </div>
       )}
       
+      {(isModuleAllowed('properties') || isModuleAllowed('cliente') || isModuleAllowed('brand')) && (
+      <div className="mb-10 pt-2">
+          <label className="text-[9px] font-black text-slate-400 uppercase mb-4 block tracking-[0.3em] italic pl-3 opacity-50">Cliente</label>
+          <div className="space-y-1">
+              {isModuleAllowed('properties') && <NavItem icon={<Presentation size={18} />} label="Cartera Activa" active={activeTab === 'properties'} onClick={() => handleNavSelect('properties')} />}
+              {isModuleAllowed('cliente') && <NavItem icon={<Rocket size={18} />} label="Plan de MKT" active={activeTab === 'cliente'} onClick={() => handleNavSelect('cliente')} />}
+              {isModuleAllowed('brand') && <NavItem icon={<Fingerprint size={18} />} label="ADN de Marca" active={activeTab === 'brand'} onClick={() => handleNavSelect('brand')} />}
+          </div>
+      </div>
+      )}
+
       {(isModuleAllowed('anuncios') || isModuleAllowed('landing') || isModuleAllowed('property_landings') || isModuleAllowed('pixel_guide')) && (
       <div className="mb-10 pt-2">
           <label className="text-[9px] font-black text-slate-400 uppercase mb-4 block tracking-[0.3em] italic pl-3 opacity-50">Captación y Relaciones</label>
@@ -4235,17 +4246,6 @@ export default function App() {
               {isModuleAllowed('landing') && <NavItem icon={<Sparkles size={18} />} label="Landing Pages" active={activeTab === 'landing'} onClick={() => handleNavSelect('landing')} />}
               {isModuleAllowed('property_landings') && <NavItem icon={<Video size={18} />} label="Landings Propiedades (SEO)" active={activeTab === 'property_landings'} onClick={() => handleNavSelect('property_landings')} />}
               {isModuleAllowed('pixel_guide') && <NavItem icon={<Globe size={18} />} label="Guía Pixel y Reseñas" active={activeTab === 'pixel_guide'} onClick={() => handleNavSelect('pixel_guide')} />}
-          </div>
-      </div>
-      )}
-
-      {(isModuleAllowed('properties') || isModuleAllowed('cliente') || isModuleAllowed('brand')) && (
-      <div className="mb-10 pt-2">
-          <label className="text-[9px] font-black text-slate-400 uppercase mb-4 block tracking-[0.3em] italic pl-3 opacity-50">Cliente</label>
-          <div className="space-y-1">
-              {isModuleAllowed('properties') && <NavItem icon={<Presentation size={18} />} label="Cartera Activa" active={activeTab === 'properties'} onClick={() => handleNavSelect('properties')} />}
-              {isModuleAllowed('cliente') && <NavItem icon={<Rocket size={18} />} label="Plan de MKT" active={activeTab === 'cliente'} onClick={() => handleNavSelect('cliente')} />}
-              {isModuleAllowed('brand') && <NavItem icon={<Fingerprint size={18} />} label="ADN de Marca" active={activeTab === 'brand'} onClick={() => handleNavSelect('brand')} />}
           </div>
       </div>
       )}

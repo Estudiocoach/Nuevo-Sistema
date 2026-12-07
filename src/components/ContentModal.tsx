@@ -2,12 +2,14 @@ import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import { 
   X, Plus, CheckCircle2, Clock, MessageSquare, 
-  TrendingUp, ExternalLink, ClipboardCheck, Layers, FolderPlus, Folder, Send 
+  TrendingUp, ExternalLink, ClipboardCheck, Layers, FolderPlus, Folder, Send,
+  Link2, Check
 } from 'lucide-react';
 import { CalendarContent, Property, ContentMetrics, Shooting, ElementValue, User, CampaignStatus, ContentComment, Client } from '../types';
 import { getStatusColor } from '../lib/statusStyles';
 import { createAndNotify } from '../lib/notificationService';
-import { getFilteredUsersForContent } from '../lib/campaignUtils';
+import { getFilteredUsersForContent, getContentCardUrl, copyContentCardLink } from '../lib/campaignUtils';
+import { toast } from 'sonner';
 
 interface ContentModalProps {
   selectedContent: CalendarContent;
@@ -70,14 +72,25 @@ export function ContentModal({
   const [localPropertyId, setLocalPropertyId] = React.useState(selectedContent.propertyId || '');
   const [localMemberId, setLocalMemberId] = React.useState(selectedContent.memberId || '');
   const [localCreatedAt, setLocalCreatedAt] = React.useState(selectedContent.createdAt ? selectedContent.createdAt.slice(0, 10) : '');
-  const [localSampleDate, setLocalSampleDate] = React.useState(selectedContent.sampleDate || '');
   const [localDeliveryDate, setLocalDeliveryDate] = React.useState(selectedContent.deliveryDate || '');
   const [localPublishDate, setLocalPublishDate] = React.useState(selectedContent.publishDate || '');
   const [localDeliveryCompleted, setLocalDeliveryCompleted] = React.useState(selectedContent.deliveryCompleted || false);
-  const [localSampleCompleted, setLocalSampleCompleted] = React.useState(selectedContent.sampleCompleted || false);
   const [localPublishCompleted, setLocalPublishCompleted] = React.useState(selectedContent.publishCompleted || false);
   const [localMetrics, setLocalMetrics] = React.useState(selectedContent.metrics || { views: 0, likes: 0, interactions: 0, shares: 0, clicks: 0 });
   const [newCommentText, setNewCommentText] = useState('');
+  const [linkCopied, setLinkCopied] = useState(false);
+
+  const shareUrl = getContentCardUrl(selectedContent.id);
+  const handleCopyCardLink = async () => {
+    const ok = await copyContentCardLink(selectedContent.id);
+    if (ok) {
+      setLinkCopied(true);
+      toast.success('Link de la tarjeta copiado al portapapeles');
+      setTimeout(() => setLinkCopied(false), 2000);
+    } else {
+      toast.error('No se pudo copiar el link');
+    }
+  };
 
   // Synchronize local state whenever selectedContent ID changes
   React.useEffect(() => {
@@ -94,13 +107,12 @@ export function ContentModal({
     setLocalPropertyId(selectedContent.propertyId || '');
     setLocalMemberId(selectedContent.memberId || '');
     setLocalCreatedAt(selectedContent.createdAt ? selectedContent.createdAt.slice(0, 10) : '');
-    setLocalSampleDate(selectedContent.sampleDate || '');
     setLocalDeliveryDate(selectedContent.deliveryDate || '');
     setLocalPublishDate(selectedContent.publishDate || '');
     setLocalDeliveryCompleted(selectedContent.deliveryCompleted || false);
-    setLocalSampleCompleted(selectedContent.sampleCompleted || false);
     setLocalPublishCompleted(selectedContent.publishCompleted || false);
     setLocalMetrics(selectedContent.metrics || { views: 0, likes: 0, interactions: 0, shares: 0, clicks: 0 });
+    setLinkCopied(false);
   }, [selectedContent.id]);
 
   // SINGLE UNIFIED SAVE FUNCTION: Called ONLY when closing or finalizing the card modal
@@ -125,11 +137,9 @@ export function ContentModal({
     if (localCreatedAt && localCreatedAt !== (selectedContent.createdAt ? selectedContent.createdAt.slice(0, 10) : '')) {
       updates.createdAt = new Date(localCreatedAt).toISOString();
     }
-    if (localSampleDate !== (selectedContent.sampleDate || '')) updates.sampleDate = localSampleDate;
     if (localDeliveryDate !== (selectedContent.deliveryDate || '')) updates.deliveryDate = localDeliveryDate;
     if (localPublishDate !== (selectedContent.publishDate || '')) updates.publishDate = localPublishDate;
     if (localDeliveryCompleted !== !!selectedContent.deliveryCompleted) updates.deliveryCompleted = localDeliveryCompleted;
-    if (localSampleCompleted !== !!selectedContent.sampleCompleted) updates.sampleCompleted = localSampleCompleted;
     if (localPublishCompleted !== !!selectedContent.publishCompleted) updates.publishCompleted = localPublishCompleted;
     if (JSON.stringify(localMetrics) !== JSON.stringify(selectedContent.metrics || {})) {
       updates.metrics = localMetrics;
@@ -252,7 +262,20 @@ export function ContentModal({
               </div>
            </div>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={handleCopyCardLink}
+            className={`px-3.5 py-2.5 rounded-full text-[11px] font-black uppercase tracking-wider italic flex items-center gap-2 transition-all cursor-pointer border ${
+              linkCopied
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                : 'bg-blue-50 text-blue-700 hover:bg-blue-100 border-blue-200'
+            }`}
+            title="Copiar enlace directo de esta tarjeta"
+          >
+            {linkCopied ? <Check size={15} /> : <Link2 size={15} />}
+            <span className="hidden sm:inline">{linkCopied ? 'Link copiado' : 'Copiar link'}</span>
+          </button>
           <button 
             onClick={handleSaveAndClose} 
             className="p-3 bg-slate-100 text-[#0F172A] hover:bg-slate-200 rounded-full transition-all cursor-pointer"
@@ -311,14 +334,14 @@ export function ContentModal({
           ) : (
             <div className="space-y-10 animate-in fade-in slide-in-from-bottom-4">
               
-              {/* 1. LAS 3 FECHAS Y SUS CHECKBOXES DE COMPLETADO */}
+              {/* 1. LAS 2 FECHAS Y SUS CHECKBOXES DE COMPLETADO */}
               <div className="bg-white p-6 md:p-8 rounded-[32px] border border-slate-200 shadow-sm space-y-6">
                 <div className="flex items-center gap-3">
                   <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-black text-xs">01</div>
                   <h3 className="text-sm font-black text-[#0F172A] uppercase tracking-tighter">Fechas y Control de Entrega</h3>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   {/* Fecha de Entrega */}
                   <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
                     <div className="flex items-center justify-between">
@@ -338,30 +361,6 @@ export function ContentModal({
                       disabled={!effectiveCanEditParams}
                       value={localDeliveryDate}
                       onChange={(e) => setLocalDeliveryDate(e.target.value)}
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-[#0F172A] outline-none"
-                      onClick={(e) => (e.target as any).showPicker?.()}
-                    />
-                  </div>
-
-                  {/* Fecha de Muestra / Presentación */}
-                  <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <label className="text-[10px] font-black text-slate-700 uppercase tracking-wider italic">Presentación</label>
-                      <label className="flex items-center gap-1.5 cursor-pointer text-[10px] font-bold text-slate-600">
-                        <input 
-                          type="checkbox"
-                          checked={localSampleCompleted}
-                          onChange={(e) => setLocalSampleCompleted(e.target.checked)}
-                          className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 cursor-pointer"
-                        />
-                        Listo
-                      </label>
-                    </div>
-                    <input 
-                      type="date"
-                      disabled={!effectiveCanEditParams}
-                      value={localSampleDate}
-                      onChange={(e) => setLocalSampleDate(e.target.value)}
                       className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-[#0F172A] outline-none"
                       onClick={(e) => (e.target as any).showPicker?.()}
                     />
@@ -625,6 +624,32 @@ export function ContentModal({
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-bold text-[#0F172A] outline-none"
                   onClick={(e) => (e.target as any).showPicker?.()}
                 />
+              </div>
+
+              {/* Link directo de la tarjeta */}
+              <div className="space-y-1.5 pt-2 border-t border-slate-100">
+                <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest italic">Link Directo de la Tarjeta</label>
+                <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+                  <input
+                    type="text"
+                    readOnly
+                    value={shareUrl}
+                    onClick={(e) => (e.target as HTMLInputElement).select()}
+                    className="flex-1 min-w-0 bg-transparent text-[11px] font-bold text-slate-600 outline-none truncate"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleCopyCardLink}
+                    className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider italic flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors ${
+                      linkCopied
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-[#0F172A] hover:bg-blue-600 text-white'
+                    }`}
+                  >
+                    {linkCopied ? <Check size={12} /> : <Link2 size={12} />}
+                    {linkCopied ? 'Copiado' : 'Copiar'}
+                  </button>
+                </div>
               </div>
             </div>
           </div>

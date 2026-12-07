@@ -106,21 +106,8 @@ export const uploadFile = async (file: File, path: string, options: ResizeOption
     const downloadURL = await getDownloadURL(snapshot.ref);
     return downloadURL;
   } catch (error) {
-    console.warn("Storage upload failed, attempting local data URL fallback.", error);
-    
-    // Create base64 fallback
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        console.log("Using base64 fallback URL (Warning: large strings)");
-        resolve(reader.result as string);
-      };
-      reader.onerror = () => {
-        console.error("Fallback FileReader failed");
-        reject(new Error("Upload and fallback failed"));
-      };
-      reader.readAsDataURL(fileToUpload);
-    });
+    console.error("Storage upload failed:", error);
+    throw new Error("No se pudo subir el archivo a Firebase Storage. Verifica tu conexión o permisos.");
   }
 };
 
@@ -213,14 +200,8 @@ export const uploadOptimizedSeoWebp = async (
     const url = await getDownloadURL(snapshot.ref);
     return { url, fileName: finalFileName, sizeKb };
   } catch (error) {
-    console.warn('Storage upload failed for WebP, falling back to Data URL.', error);
-    const url = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onloadend = () => resolve(reader.result as string);
-      reader.onerror = () => reject(new Error('No se pudo convertir WebP'));
-      reader.readAsDataURL(blob);
-    });
-    return { url, fileName: finalFileName, sizeKb };
+    console.error('Storage upload failed for WebP:', error);
+    throw new Error('No se pudo subir la imagen WebP a Firebase Storage.');
   }
 };
 

@@ -9,8 +9,7 @@ import {
   RefreshCw, CheckSquare, Square
 } from 'lucide-react';
 import { Follower, InteractionType, Interaction, Quarter } from '../types';
-import { jsPDF } from 'jspdf';
-import autoTable from 'jspdf-autotable';
+import { loadPdfLibs } from '../lib/loadPdfLibs';
 import { addLogoToPDF } from '../lib/pdfUtils';
 import { PaginationControls } from './PaginationControls';
 
@@ -489,6 +488,7 @@ export const CommunityManagerModule: React.FC<CommunityManagerModuleProps> = ({
 
   // PDF Export
   const handleExportPDF = async () => {
+    const { jsPDF, autoTable } = await loadPdfLibs();
     const doc = new jsPDF();
     
     doc.setFontSize(22);

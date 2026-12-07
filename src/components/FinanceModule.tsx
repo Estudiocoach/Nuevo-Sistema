@@ -1,7 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { jsPDF } from 'jspdf';
-import autoTable from 'jspdf-autotable';
+import { loadPdfLibs } from '../lib/loadPdfLibs';
 import { addLogoToPDF } from '../lib/pdfUtils';
 import { 
   DollarSign, 
@@ -186,6 +185,7 @@ const FinanceModule: React.FC<FinanceModuleProps> = ({
   const generatePDF = async (payout: TeamPayout, userName: string, detailedOutputs: any[], groupedByClient: any[]) => {
     try {
       console.log('Generating PDF for:', userName);
+      const { jsPDF, autoTable } = await loadPdfLibs();
       const doc = new jsPDF();
       
       if (typeof (doc as any).autoTable !== 'function' && typeof autoTable !== 'function') {

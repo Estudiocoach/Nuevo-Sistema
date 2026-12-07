@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Home, Clock, ClipboardCheck, Activity, MessageSquare, Plus, Trash2, Calendar, AlertCircle, FileText, TrendingUp, Save, CheckCircle2, ChevronRight, ChevronLeft, ChevronDown, ChevronUp, Search, ExternalLink, X as XIcon, Loader2, Edit2, ClipboardList, Folder, Info, Users, Download, Check, Star, History, RefreshCw, Archive, DollarSign, Handshake } from 'lucide-react';
-import { jsPDF } from 'jspdf';
-import autoTable from 'jspdf-autotable';
+import type { jsPDF } from 'jspdf';
+import { loadPdfLibs } from '../lib/loadPdfLibs';
 import { addLogoToPDF } from '../lib/pdfUtils';
 import { Property, PropertyStatus, PropertyCategory, PropertyMetric, PropertyLog, PropertyMonthlyReport, PropertyChangeEvent, CalendarContent, Platform, DocumentRef, MarketingChecklist, User, PropertyChecklist, Contact, ContentFormat } from '../types';
 import { googleCalendarService, GoogleCalendarEvent } from '../services/googleCalendarService';
@@ -227,6 +227,7 @@ export const PropertyModule: React.FC<PropertyModuleProps> = ({
   const exportPortfolioReport = async () => {
     setIsExportingPortfolio(true);
     try {
+      const { jsPDF, autoTable } = await loadPdfLibs();
       const doc = new jsPDF('l', 'mm', 'a4');
       
       // 1. Header and Styling
@@ -2536,6 +2537,7 @@ const PropertyDetailSheet: React.FC<{
 
   const handleExportMonthlyPDF = async (monthName: string) => {
     try {
+      const { jsPDF, autoTable } = await loadPdfLibs();
       const doc = new jsPDF();
 
       // Header con logo a la izquierda
@@ -2651,6 +2653,7 @@ const PropertyDetailSheet: React.FC<{
 
   const handleExportGeneralPDF = async () => {
     try {
+      const { jsPDF, autoTable } = await loadPdfLibs();
       const doc = new jsPDF();
 
       // Header con logo a la izquierda
@@ -2766,6 +2769,7 @@ const PropertyDetailSheet: React.FC<{
 
   const handleExportPDF = async () => {
     try {
+      const { jsPDF, autoTable } = await loadPdfLibs();
       const doc = new jsPDF();
       
       // Header decorativo con logo a la izquierda

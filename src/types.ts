@@ -261,7 +261,6 @@ export interface CalendarContent {
   createdAt: string;
   publishDate?: string;
   deliveryDate?: string;
-  sampleDate?: string;
   driveFinalUrl?: string;
   photosProcessUrl?: string;
   coverCopy?: string;
@@ -288,7 +287,6 @@ export interface CalendarContent {
   shootingObservations?: string;
   isPriority?: boolean;
   deliveryCompleted?: boolean;
-  sampleCompleted?: boolean;
   publishCompleted?: boolean;
   clientId?: string;
   companyId?: string;

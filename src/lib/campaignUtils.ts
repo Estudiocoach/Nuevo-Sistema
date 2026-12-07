@@ -69,7 +69,6 @@ export const inferQuarterFromSprints = (sprints?: CalendarSprint[]): Quarter | n
       (week?.contents || []).forEach((content) => {
         addDate(content?.publishDate);
         addDate(content?.deliveryDate);
-        addDate(content?.sampleDate);
       });
     });
   });
@@ -398,3 +397,76 @@ export const getFilteredUsersForContent = (
     return ['designer', 'diseno'].includes(role);
   });
 };
+
+export const getContentCardUrl = (contentId: string): string => {
+  const encoded = encodeURIComponent(contentId);
+  if (typeof window === 'undefined') return `/tarjeta/${encoded}`;
+  return `${window.location.origin}/tarjeta/${encoded}`;
+};
+
+export const extractCardIdFromLocation = (
+  loc?: { pathname?: string; search?: string }
+): string | null => {
+  if (typeof window === 'undefined' && !loc) return null;
+  const pathname = loc?.pathname ?? window.location.pathname;
+  const search = loc?.search ?? window.location.search;
+
+  const pathMatch = pathname.match(/^\/tarjeta\/([^/?#]+)/i);
+  if (pathMatch && pathMatch[1]) {
+    try {
+      const decoded = decodeURIComponent(pathMatch[1]).trim();
+      if (decoded) return decoded;
+    } catch {
+      const raw = pathMatch[1].trim();
+      if (raw) return raw;
+    }
+  }
+
+  const params = new URLSearchParams(search || '');
+  const paramId = params.get('card') || params.get('contentId') || params.get('tarjeta');
+  return paramId ? paramId.trim() || null : null;
+};
+
+export const copyContentCardLink = async (contentId: string): Promise<boolean> => {
+  const url = getContentCardUrl(contentId);
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(url);
+      return true;
+    }
+  } catch {
+    // Fallback below
+  }
+
+  if (typeof document === 'undefined') return false;
+  try {
+    const textarea = document.createElement('textarea');
+    textarea.value = url;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(textarea);
+    return ok;
+  } catch {
+    return false;
+  }
+};
+
+export const orderSprintsByCompletion = (sprints: CalendarSprint[]): CalendarSprint[] => {
+  if (!Array.isArray(sprints) || sprints.length <= 1) return sprints;
+  const pending: CalendarSprint[] = [];
+  const completed: CalendarSprint[] = [];
+  for (const sprint of sprints) {
+    if (sprint?.status === 'Completado') {
+      completed.push(sprint);
+    } else {
+      pending.push(sprint);
+    }
+  }
+  return [...pending, ...completed];
+};
+
+

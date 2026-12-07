@@ -26,6 +26,9 @@ export default defineConfig(() => {
               if (id.includes('xlsx') || id.includes('jspdf') || id.includes('pdfjs-dist')) {
                 return 'heavy-vendor';
               }
+              if (id.includes('recharts') || id.includes('d3-') || id.includes('victory-vendor')) {
+                return 'charts-vendor';
+              }
               return 'vendor';
             }
           },

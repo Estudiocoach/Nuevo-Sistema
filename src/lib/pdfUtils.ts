@@ -1,4 +1,4 @@
-import { jsPDF } from 'jspdf';
+import type { jsPDF } from 'jspdf';
 
 export const LOGO_URL = "https://i.ibb.co/ns0BghnP/Group-135-Photoroom.png";
 

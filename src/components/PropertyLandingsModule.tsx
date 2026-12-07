@@ -73,6 +73,7 @@ interface PropertyLandingsModuleProps {
   properties: Property[];
   activeQuarter?: Quarter;
   onNavigateToAgentLanding?: () => void;
+  onClientChange?: (clientId: string) => void;
 }
 
 type PropertyEditorTab = 'content' | 'seo' | 'form';
@@ -84,6 +85,7 @@ export default function PropertyLandingsModule({
   properties,
   activeQuarter = 'Q1',
   onNavigateToAgentLanding,
+  onClientChange,
 }: PropertyLandingsModuleProps) {
   const [selectedClientId, setSelectedClientId] = useState<string>(
     activeClientId && activeClientId !== 'all' ? activeClientId : clients[0]?.id || ''
@@ -704,7 +706,11 @@ export default function PropertyLandingsModule({
             </span>
             <select
               value={selectedClientId}
-              onChange={(e) => setSelectedClientId(e.target.value)}
+              onChange={(e) => {
+                const nextId = e.target.value;
+                setSelectedClientId(nextId);
+                onClientChange?.(nextId);
+              }}
               className="bg-slate-50 border border-slate-200 rounded-2xl px-4 py-2.5 text-xs font-black uppercase tracking-wider text-[#0F172A] outline-none focus:border-blue-500 cursor-pointer"
             >
               {clients.map((c) => (

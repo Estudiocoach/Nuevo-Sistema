@@ -17,7 +17,8 @@ import {
   TrendingUp,
   Eye,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  Link2
 } from 'lucide-react';
 import { Client, Campaign, User, CampaignStatus, CalendarContent, ContentComment } from '../types';
 import { ContentPlanningModule } from './ContentPlanningModule';
@@ -31,6 +32,7 @@ import {
   matchesCampaignClient,
   matchesCampaignQuarter,
   getFilteredUsersForContent,
+  copyContentCardLink,
 } from '../lib/campaignUtils';
 
 interface PrioridadesModuleProps {
@@ -45,6 +47,7 @@ interface PrioridadesModuleProps {
   client?: Client | undefined;
   onUpdateContentFields?: (contentId: string, updates: Partial<CalendarContent>) => Promise<void> | void;
   onNavigateToContent?: (contentId: string) => void;
+  onRequestAllClientsCampaigns?: () => void;
 }
 
 const getQuarterMonths = (quarter: string) => {
@@ -199,7 +202,8 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
   activeClientId,
   client,
   onUpdateContentFields,
-  onNavigateToContent
+  onNavigateToContent,
+  onRequestAllClientsCampaigns
 }) => {
   const pool = (allCampaigns && allCampaigns.length > 0) ? allCampaigns : campaigns;
   const effectiveIsAdmin = isAdmin ?? (currentUser?.role === 'admin');
@@ -208,6 +212,12 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
 
   const [selectedSuperviseMemberId, setSelectedSuperviseMemberId] = useState<string>('all');
   const [showAllClientsForMember, setShowAllClientsForMember] = useState(false);
+
+  useEffect(() => {
+    if (showAllClientsForMember) {
+      onRequestAllClientsCampaigns?.();
+    }
+  }, [showAllClientsForMember, onRequestAllClientsCampaigns]);
 
   const superviseMembers = useMemo(() => {
     const allowed = new Set(['editor', 'designer', 'diseñador', 'disenador', 'cm', 'community manager', 'director', 'director creativo']);
@@ -233,7 +243,7 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
   const [reviewComment, setReviewComment] = useState('');
   const [isSubmittingReview, setIsSubmittingReview] = useState(false);
 
-  // Modal state for "Listo" (3 dates + delivery checkboxes + "Aprobado" button)
+  // Modal state for "Listo" (2 dates + delivery checkboxes + "Aprobado" button)
   const [readyModalTarget, setReadyModalTarget] = useState<{
     content: CalendarContent;
     campaignId: string;
@@ -241,10 +251,8 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
     clientName: string;
   } | null>(null);
   const [modalDeliveryDate, setModalDeliveryDate] = useState('');
-  const [modalSampleDate, setModalSampleDate] = useState('');
   const [modalPublishDate, setModalPublishDate] = useState('');
   const [modalDeliveryCompleted, setModalDeliveryCompleted] = useState(false);
-  const [modalSampleCompleted, setModalSampleCompleted] = useState(false);
   const [modalPublishCompleted, setModalPublishCompleted] = useState(false);
   const [isSubmittingReady, setIsSubmittingReady] = useState(false);
 
@@ -315,7 +323,7 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
         (sprint.weeks || []).forEach(week => {
           (week.contents || []).forEach(content => {
             if (selectedMonthIndex !== 'all') {
-              const d = parseStrictDate(content.deliveryDate || content.sampleDate || content.publishDate);
+              const d = parseStrictDate(content.deliveryDate || content.publishDate);
               if (!d || d.getMonth() !== selectedMonthIndex) return;
             }
 
@@ -616,10 +624,8 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
   const handleOpenReadyModal = (item: { content: CalendarContent; campaignId: string; clientId: string; clientName: string }) => {
     setReadyModalTarget(item);
     setModalDeliveryDate(item.content.deliveryDate || '');
-    setModalSampleDate(item.content.sampleDate || '');
     setModalPublishDate(item.content.publishDate || '');
     setModalDeliveryCompleted(!!item.content.deliveryCompleted);
-    setModalSampleCompleted(!!item.content.sampleCompleted);
     setModalPublishCompleted(!!item.content.publishCompleted);
   };
 
@@ -630,10 +636,8 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
       const { content, campaignId } = readyModalTarget;
       const updates: Partial<CalendarContent> = {
         deliveryDate: modalDeliveryDate,
-        sampleDate: modalSampleDate,
         publishDate: modalPublishDate,
         deliveryCompleted: modalDeliveryCompleted,
-        sampleCompleted: modalSampleCompleted,
         publishCompleted: modalPublishCompleted,
         ...(markApproved ? { status: 'Aprobado' as CampaignStatus } : {})
       };
@@ -841,7 +845,7 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
         ) : (
           <>
           <div className="overflow-x-auto">
-            <table className="w-full table-fixed text-left border-collapse min-w-[1180px]">
+            <table className="w-full table-fixed text-left border-collapse min-w-[1060px]">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-[9px] font-black text-slate-400 uppercase tracking-wider italic whitespace-nowrap">
                   <th className="py-3 px-2 w-[42px] text-center">
@@ -857,10 +861,9 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
                   <th className="py-3 px-4">Título de la Tarjeta</th>
                   <th className="py-3 px-3 w-[165px]">Responsable</th>
                   <th className="py-3 px-2 w-[112px] text-center">Entrega</th>
-                  <th className="py-3 px-2 w-[124px] text-center">Presentación</th>
                   <th className="py-3 px-2 w-[120px] text-center">Publicación</th>
                   <th className="py-3 px-2 w-[48px] text-center">Prio</th>
-                  <th className="py-3 px-3 w-[235px] text-right">Acciones</th>
+                  <th className="py-3 px-3 w-[265px] text-right">Acciones</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -868,7 +871,6 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
                   const isSelected = selectedContentIds.includes(content.id);
                   const isPriority = !!content.isPriority;
                   const deliveryInfo = getCountdownInfo(content.deliveryDate, content.deliveryCompleted);
-                  const sampleInfo = getCountdownInfo(content.sampleDate, content.sampleCompleted);
                   const publishInfo = getCountdownInfo(content.publishDate, content.publishCompleted);
                   const assignedUser = users.find(u => u.id === content.memberId);
                   const assignedUserName = assignedUser?.name || assignedUser?.email || 'Sin asignar';
@@ -936,17 +938,7 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
                         </span>
                       </td>
 
-                      {/* 6. FECHA DE PRESENTACION */}
-                      <td className="py-3 px-2 w-[124px] text-center">
-                        <span
-                          title={sampleInfo.tooltip}
-                          className={`inline-flex items-center justify-center w-[64px] h-7 rounded-lg text-xs tabular-nums select-none ${sampleInfo.colorClass}`}
-                        >
-                          {sampleInfo.isCompleted ? <Check size={13} strokeWidth={3} /> : sampleInfo.label}
-                        </span>
-                      </td>
-
-                      {/* 7. FECHA DE PUBLICACION */}
+                      {/* 6. FECHA DE PUBLICACION */}
                       <td className="py-3 px-2 w-[120px] text-center">
                         <span
                           title={publishInfo.tooltip}
@@ -956,7 +948,7 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
                         </span>
                       </td>
 
-                      {/* 8. PRIORIDAD BUTTON (STAR) - Moved to the right */}
+                      {/* 7. PRIORIDAD BUTTON (STAR) - Moved to the right */}
                       <td className="py-3 px-2 w-[48px] text-center">
                         <button
                           onClick={() => togglePriority(content.id, campaignId, isPriority)}
@@ -969,9 +961,21 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
                         </button>
                       </td>
 
-                      {/* 9. ACTIONS: 3 BUTTONS */}
-                      <td className="py-3 px-3 w-[235px] text-right">
+                      {/* 8. ACTIONS: COPY LINK + 3 BUTTONS */}
+                      <td className="py-3 px-3 w-[265px] text-right">
                         <div className="inline-flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const ok = await copyContentCardLink(content.id);
+                              if (ok) toast.success('Link de la tarjeta copiado');
+                              else toast.error('No se pudo copiar el link');
+                            }}
+                            title="Copiar link de la tarjeta"
+                            className="p-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg transition-transform active:scale-95 cursor-pointer"
+                          >
+                            <Link2 size={12} />
+                          </button>
                           <button
                             onClick={() => onNavigateToContent?.(content.id)}
                             title="Ir a la tarjeta"
@@ -1198,7 +1202,7 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
         </div>
       )}
 
-      {/* MODAL: LISTO (Las 3 fechas + Marcar entregada + Aprobar video) */}
+      {/* MODAL: LISTO (Las 2 fechas + Marcar entregada + Aprobar video) */}
       {readyModalTarget && (
         <div
           className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-[#0F172A]/80 backdrop-blur-sm"
@@ -1250,31 +1254,6 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
                     type="checkbox"
                     checked={modalDeliveryCompleted}
                     onChange={(e) => setModalDeliveryCompleted(e.target.checked)}
-                    className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
-                  />
-                  <span className="text-xs font-black text-[#0F172A] uppercase tracking-wider">Entregada</span>
-                </label>
-              </div>
-
-              {/* Presentación */}
-              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="space-y-1 flex-1">
-                  <label className="text-[10px] font-black text-slate-700 uppercase tracking-wider italic block">
-                    Fecha de Presentación
-                  </label>
-                  <input
-                    type="date"
-                    value={modalSampleDate}
-                    onChange={(e) => setModalSampleDate(e.target.value)}
-                    onClick={(e) => (e.target as any).showPicker?.()}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-[#0F172A] outline-none"
-                  />
-                </div>
-                <label className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-slate-200 cursor-pointer shrink-0 select-none">
-                  <input
-                    type="checkbox"
-                    checked={modalSampleCompleted}
-                    onChange={(e) => setModalSampleCompleted(e.target.checked)}
                     className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
                   />
                   <span className="text-xs font-black text-[#0F172A] uppercase tracking-wider">Entregada</span>
@@ -1383,7 +1362,6 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
                         <th className="py-3 px-3">Formato</th>
                         <th className="py-3 px-3">Responsable</th>
                         <th className="py-3 px-3 text-center">Entrega</th>
-                        <th className="py-3 px-3 text-center">Presentación</th>
                         <th className="py-3 px-3 text-center">Publicación</th>
                         <th className="py-3 px-3 text-right">Estado</th>
                       </tr>
@@ -1405,9 +1383,6 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
                             </td>
                             <td className="py-3 px-3 text-center text-[11px] font-semibold text-slate-500 tabular-nums whitespace-nowrap">
                               {parseStrictDate(content.deliveryDate) ? formatDateTooltip(content.deliveryDate) : '—'}
-                            </td>
-                            <td className="py-3 px-3 text-center text-[11px] font-semibold text-slate-500 tabular-nums whitespace-nowrap">
-                              {parseStrictDate(content.sampleDate) ? formatDateTooltip(content.sampleDate) : '—'}
                             </td>
                             <td className="py-3 px-3 text-center text-[11px] font-semibold text-slate-500 tabular-nums whitespace-nowrap">
                               {parseStrictDate(content.publishDate) ? formatDateTooltip(content.publishDate) : '—'}

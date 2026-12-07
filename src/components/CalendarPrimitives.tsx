@@ -2,9 +2,11 @@ import React from 'react';
 import { useDroppable } from '@dnd-kit/core';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { Clock, Trash2, ListTree, Eye } from 'lucide-react';
+import { Clock, Trash2, ListTree, Eye, Link2 } from 'lucide-react';
 import { CalendarContent, CalendarSprint, CampaignStatus } from '../types';
 import { getStatusColor } from '../lib/statusStyles';
+import { copyContentCardLink } from '../lib/campaignUtils';
+import { toast } from 'sonner';
 
 export const getCountdown = (
   dateString: string | undefined,
@@ -163,7 +165,20 @@ export const DraggableContent: React.FC<{
           </div>
         </div>
       </div>
-      <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+      <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+        <button
+          type="button"
+          onClick={async (e) => {
+            e.stopPropagation();
+            const ok = await copyContentCardLink(content.id);
+            if (ok) toast.success('Link de la tarjeta copiado');
+            else toast.error('No se pudo copiar el link');
+          }}
+          title="Copiar link de la tarjeta"
+          className="p-2 text-[#94A3B8] hover:text-blue-600 transition-colors rounded-lg hover:bg-blue-50 cursor-pointer"
+        >
+          <Link2 size={14} />
+        </button>
         {isAdmin && (
           <button
             onClick={onDelete}
@@ -227,10 +242,15 @@ export const SortableSprintCard: React.FC<{
         <ListTree size={20} className="text-slate-400 group-hover:text-blue-500" />
       </div>
 
-      <div className="flex-1 min-w-0">
+      <div className="flex-1 min-w-0 flex items-center gap-2">
         <h4 className="text-sm font-black text-[#0F172A] uppercase italic leading-none truncate">
           {sprint.name}
         </h4>
+        {sprint.status === 'Completado' && (
+          <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200 text-[9px] font-black uppercase tracking-wider shrink-0">
+            Completado
+          </span>
+        )}
       </div>
 
       <div className="flex items-center gap-2 shrink-0">

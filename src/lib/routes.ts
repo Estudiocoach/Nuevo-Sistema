@@ -1,0 +1,152 @@
+import { AppModule } from '../types';
+
+export const MODULE_PATHS: Record<AppModule, string> = {
+  prioridades: '/Prioridades',
+  notifications: '/Notificaciones',
+  calendar: '/Calendario',
+  filmmaker: '/Producciones',
+  editor: '/Edicion-de-Video',
+  diseno: '/Diseno-Grafico',
+  publicador: '/Publicacion',
+  stats: '/Reportes',
+  seguimiento_organico: '/Seguimiento-Organico',
+  community_manager: '/Sobre-la-Audiencia',
+  cercania: '/Cercania',
+  estadisticas_organico: '/Estadisticas-Organico',
+  properties: '/Cartera-Activa',
+  cliente: '/Plan-de-MKT',
+  brand: '/ADN-de-Marca',
+  anuncios: '/Ads-y-Campana',
+  landing: '/Landing-Pages',
+  property_landings: '/Landings-Propiedades',
+  pixel_guide: '/Guia-Pixel',
+  finance: '/Contable',
+  admin: '/Administracion',
+  users: '/Equipo-y-Roles',
+  profile: '/Mi-Cuenta',
+  crm: '/CRM',
+  appointments: '/Citas',
+  help: '/Guia-Usuario',
+};
+
+const normalizeSlug = (raw: string): string =>
+  raw
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[\s_]+/g, '-')
+    .replace(/-+/g, '-');
+
+const ROUTE_LOOKUP: Record<string, AppModule> = (() => {
+  const map: Record<string, AppModule> = {};
+
+  (Object.entries(MODULE_PATHS) as [AppModule, string][]).forEach(([mod, path]) => {
+    map[normalizeSlug(path.replace(/^\/+/, ''))] = mod;
+    map[normalizeSlug(mod)] = mod;
+  });
+
+  // Helpful short/natural aliases
+  const aliases: Record<string, AppModule> = {
+    calendario: 'calendar',
+    prioridades: 'prioridades',
+    notificaciones: 'notifications',
+    producciones: 'filmmaker',
+    edicion: 'editor',
+    'edicion-video': 'editor',
+    diseno: 'diseno',
+    'diseno-grafico': 'diseno',
+    publicacion: 'publicador',
+    publicador: 'publicador',
+    reporte: 'stats',
+    reportes: 'stats',
+    'seguimiento-organico': 'seguimiento_organico',
+    audiencia: 'community_manager',
+    'sobre-la-audiencia': 'community_manager',
+    cercania: 'cercania',
+    'estadisticas-organico': 'estadisticas_organico',
+    cartera: 'properties',
+    'cartera-activa': 'properties',
+    propiedades: 'properties',
+    'plan-de-mkt': 'cliente',
+    'plan-mkt': 'cliente',
+    adn: 'brand',
+    'adn-de-marca': 'brand',
+    marca: 'brand',
+    anuncios: 'anuncios',
+    ads: 'anuncios',
+    'ads-y-campana': 'anuncios',
+    landings: 'landing',
+    'landing-pages': 'landing',
+    'landings-propiedades': 'property_landings',
+    'landings-propiedades-seo': 'property_landings',
+    pixel: 'pixel_guide',
+    'guia-pixel': 'pixel_guide',
+    'guia-pixel-y-resenas': 'pixel_guide',
+    contable: 'finance',
+    finanzas: 'finance',
+    administracion: 'admin',
+    admin: 'admin',
+    equipo: 'users',
+    usuarios: 'users',
+    'equipo-y-roles': 'users',
+    'mi-cuenta': 'profile',
+    cuenta: 'profile',
+    perfil: 'profile',
+    crm: 'crm',
+    citas: 'appointments',
+    guia: 'help',
+    ayuda: 'help',
+    'guia-usuario': 'help',
+    'manual-del-cliente': 'help',
+  };
+
+  Object.entries(aliases).forEach(([slug, mod]) => {
+    map[normalizeSlug(slug)] = mod;
+  });
+
+  return map;
+})();
+
+export const getPathForModule = (module: AppModule): string => {
+  return MODULE_PATHS[module] || '/Prioridades';
+};
+
+export const resolveModuleFromPath = (pathname?: string): AppModule | null => {
+  const rawPath = pathname ?? (typeof window !== 'undefined' ? window.location.pathname : '/');
+  if (!rawPath || rawPath === '/') return null;
+
+  const trimmed = rawPath.replace(/^\/+/, '');
+  if (!trimmed) return null;
+
+  const firstSegment = trimmed.split('/')[0];
+  let decoded = firstSegment;
+  try {
+    decoded = decodeURIComponent(firstSegment);
+  } catch {
+    decoded = firstSegment;
+  }
+
+  const normalized = normalizeSlug(decoded);
+
+  // Exclude non-module routes (including public property landings /propiedades/:slug)
+  if (/^\/propiedades?\/.+/i.test(rawPath)) {
+    return null;
+  }
+  if (
+    normalized === 'login' ||
+    normalized === 'tarjeta' ||
+    normalized === 'propiedad' ||
+    normalized === 'landing' ||
+    normalized === 'servicios' ||
+    normalized === 'servicios-de-la-agencia' ||
+    normalized === 'productos' ||
+    normalized === 'precios' ||
+    normalized === 'blog' ||
+    normalized.startsWith('casas-en-venta-en-')
+  ) {
+    return null;
+  }
+
+  return ROUTE_LOOKUP[normalized] || null;
+};

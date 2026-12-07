@@ -37,8 +37,7 @@ import {
   Star,
   Download,
 } from "lucide-react";
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
+import { loadPdfLibs } from '../lib/loadPdfLibs';
 import {
   DndContext,
   PointerSensor,
@@ -304,9 +303,10 @@ export const CRMModule: React.FC<CRMModuleProps> = ({
 
   const stages = ["CAFE", "PRE", "ACM", "CAPTACION", "CIERRE"];
 
-  const exportReport = () => {
+  const exportReport = async () => {
     setIsExporting(true);
     try {
+      const { jsPDF, autoTable } = await loadPdfLibs();
       const doc = new jsPDF('l', 'mm', 'a4');
       
       // Header

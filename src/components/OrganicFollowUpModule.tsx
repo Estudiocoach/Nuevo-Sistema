@@ -10,8 +10,7 @@ import {
   CheckCircle2, AlertTriangle, FileSpreadsheet, Send, UserCheck, Layers, HelpCircle
 } from 'lucide-react';
 import { Follower, OrganicFollow, InteractionType, Quarter } from '../types';
-import { jsPDF } from 'jspdf';
-import autoTable from 'jspdf-autotable';
+import { loadPdfLibs } from '../lib/loadPdfLibs';
 import { addLogoToPDF } from '../lib/pdfUtils';
 import { PaginationControls } from './PaginationControls';
 
@@ -377,6 +376,7 @@ export const OrganicFollowUpModule: React.FC<OrganicFollowUpModuleProps> = ({
 
   // EXPORT Growth Report PDF
   const handleExportGrowthMarketingReport = async (exportType: 'all' | 'converted' | 'not_converted' = 'all') => {
+    const { jsPDF, autoTable } = await loadPdfLibs();
     const doc = new jsPDF();
     
     // Header Settings

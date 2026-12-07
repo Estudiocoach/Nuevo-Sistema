@@ -199,7 +199,7 @@ export const ContentPlanningModule: React.FC<Props> = ({
       (camp.sprints || []).forEach(sprint => {
         (sprint.weeks || []).forEach(week => {
           (week.contents || []).forEach(content => {
-            const dateStr = content.deliveryDate || content.sampleDate || content.publishDate;
+            const dateStr = content.deliveryDate || content.publishDate;
             const parsed = parseStrictDate(dateStr);
             if (parsed) {
               const key = formatDateKey(parsed);

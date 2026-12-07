@@ -16,6 +16,8 @@ interface AuthPortalProps {
   setResetPasswordCode: (code: string | null) => void;
   onSubmitLogin: (email: string, password: string) => Promise<void>;
   onGoogleLogin: () => Promise<void>;
+  hasPendingDeepLink?: boolean;
+  pendingDeepLinkMessage?: string;
 }
 
 const GoogleLogoIcon = () => (
@@ -38,6 +40,8 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
   setResetPasswordCode,
   onSubmitLogin,
   onGoogleLogin,
+  hasPendingDeepLink = false,
+  pendingDeepLinkMessage = 'Inicia sesión con tu cuenta para abrir directamente la tarjeta compartida.',
 }) => {
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
@@ -368,6 +372,11 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
           <p className="text-slate-500 text-[12px] font-black uppercase tracking-[0.4em] italic opacity-70">
             {isRecoverMode ? 'Recuperar Cuenta' : 'Portal de Gestión Integrada'}
           </p>
+          {hasPendingDeepLink && !isRecoverMode && (
+            <div className="mt-6 px-4 py-3 rounded-2xl bg-blue-50 border border-blue-200 text-blue-800 text-xs font-bold">
+              {pendingDeepLinkMessage}
+            </div>
+          )}
         </div>
 
         {!isRecoverMode ? (
@@ -375,7 +384,7 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
             onSubmit={async (e) => {
               e.preventDefault();
               await onSubmitLogin(loginEmail, loginPassword);
-              if (auth.currentUser && onExitToWeb) {
+              if (auth.currentUser && onExitToWeb && !hasPendingDeepLink) {
                 window.history.pushState({}, '', '/');
               }
             }}
@@ -474,7 +483,7 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
                 type="button"
                 onClick={async () => {
                   await onGoogleLogin();
-                  if (auth.currentUser && onExitToWeb) {
+                  if (auth.currentUser && onExitToWeb && !hasPendingDeepLink) {
                     window.history.pushState({}, '', '/');
                   }
                 }}

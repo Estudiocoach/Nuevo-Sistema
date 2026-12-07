@@ -2,6 +2,7 @@ import React, { Suspense, lazy, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Calendar,
+  CheckCircle2,
   ChevronDown,
   Clock,
   Kanban,
@@ -27,12 +28,14 @@ import {
 } from '@dnd-kit/core';
 import {
   SortableContext,
+  arrayMove,
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { toast } from 'sonner';
 import { CalendarContent, CalendarSprint, Client, Quarter, StoryItem, User } from '../types';
 import { DraggableContent, DroppableWeek, SortableSprintCard, getCountdown } from './CalendarPrimitives';
+import { orderSprintsByCompletion } from '../lib/campaignUtils';
 
 const ContentCalendar = lazy(() =>
   import('./ContentCalendar').then((m) => ({ default: m.ContentCalendar }))
@@ -92,7 +95,6 @@ interface CalendarStrategyViewProps {
   onRequestDeleteSprint: (sprintId: string) => void;
   onOpenTemplateModal: () => void;
   onOpenImportModal: () => void;
-  onSprintDragEnd: (event: DragEndEvent) => void;
 }
 
 export const CalendarStrategyView: React.FC<CalendarStrategyViewProps> = ({
@@ -127,7 +129,6 @@ export const CalendarStrategyView: React.FC<CalendarStrategyViewProps> = ({
   onRequestDeleteSprint,
   onOpenTemplateModal,
   onOpenImportModal,
-  onSprintDragEnd,
 }) => {
   const [editingSprintId, setEditingSprintId] = useState<string | null>(null);
   const [editingSprintGoalId, setEditingSprintGoalId] = useState<string | null>(null);
@@ -139,6 +140,19 @@ export const CalendarStrategyView: React.FC<CalendarStrategyViewProps> = ({
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   );
+
+  const handleSprintDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (over && active.id !== over.id) {
+      const ordered = orderSprintsByCompletion(sprints);
+      const oldIndex = ordered.findIndex((s) => s.id === active.id);
+      const newIndex = ordered.findIndex((s) => s.id === over.id);
+      if (oldIndex !== -1 && newIndex !== -1) {
+        const nextSprints = orderSprintsByCompletion(arrayMove(ordered, oldIndex, newIndex) as CalendarSprint[]);
+        onSyncCampaignSprints(nextSprints);
+      }
+    }
+  };
 
   return (
     <>
@@ -306,7 +320,7 @@ export const CalendarStrategyView: React.FC<CalendarStrategyViewProps> = ({
                           { weekNumber: nextSprintNum * 2, contents: [] },
                         ],
                       };
-                      onSyncCampaignSprints([...sprints, newSprint]);
+                      onSyncCampaignSprints(orderSprintsByCompletion([...sprints, newSprint]));
                     }}
                     className="flex-1 sm:flex-none justify-center bg-[#0F172A] text-white px-8 py-4 rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] hover:scale-105 transition-all flex items-center gap-2 shadow-xl shadow-slate-200"
                   >
@@ -358,6 +372,12 @@ export const CalendarStrategyView: React.FC<CalendarStrategyViewProps> = ({
 
               <div className="grid grid-cols-1 gap-16">
                 {visibleSprints.map((sprint, sIndex) => {
+                  const isCompletedSprint = sprint.status === 'Completado';
+                  const isFirstCompletedSprint =
+                    isCompletedSprint && (sIndex === 0 || visibleSprints[sIndex - 1]?.status !== 'Completado');
+                  const completedSprintsCount = isFirstCompletedSprint
+                    ? visibleSprints.filter((s) => s.status === 'Completado').length
+                    : 0;
                   const isCollapsed = collapsedSprints.includes(sprint.id);
                   const toggleCollapse = () => {
                     if (isCollapsed) {
@@ -368,13 +388,28 @@ export const CalendarStrategyView: React.FC<CalendarStrategyViewProps> = ({
                   };
 
                   return (
-                    <div key={sprint.id} id={sprint.id} className="relative group/sprint">
+                    <React.Fragment key={sprint.id}>
+                      {isFirstCompletedSprint && (
+                        <div className="flex items-center gap-4 pt-4">
+                          <div className="h-px flex-1 bg-emerald-200/80" />
+                          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-black uppercase tracking-[0.2em] italic shrink-0">
+                            <CheckCircle2 size={13} />
+                            Sprints Completados ({completedSprintsCount})
+                          </div>
+                          <div className="h-px flex-1 bg-emerald-200/80" />
+                        </div>
+                      )}
+                    <div id={sprint.id} className={`relative group/sprint transition-opacity ${isCompletedSprint ? 'opacity-85 hover:opacity-100' : ''}`}>
                       <div className="flex items-center justify-between mb-6">
                         <div className="flex items-center gap-4 flex-1">
                           <button
                             onClick={toggleCollapse}
                             className={`w-12 h-12 rounded-2xl flex items-center justify-center text-white font-bold text-lg hover:scale-110 transition-transform shadow-lg shadow-slate-200 cursor-pointer ${
-                              isCollapsed ? 'bg-blue-600' : 'bg-[#0F172A]'
+                              isCompletedSprint
+                                ? 'bg-emerald-600'
+                                : isCollapsed
+                                  ? 'bg-blue-600'
+                                  : 'bg-[#0F172A]'
                             }`}
                             title={isCollapsed ? 'Expandir Sprint' : 'Comprimir Sprint'}
                           >
@@ -645,6 +680,7 @@ export const CalendarStrategyView: React.FC<CalendarStrategyViewProps> = ({
                         )}
                       </AnimatePresence>
                     </div>
+                    </React.Fragment>
                   );
                 })}
               </div>
@@ -681,7 +717,7 @@ export const CalendarStrategyView: React.FC<CalendarStrategyViewProps> = ({
               </div>
 
               <div className="flex-1 overflow-y-auto p-8 custom-scrollbar">
-                <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onSprintDragEnd}>
+                <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleSprintDragEnd}>
                   <SortableContext
                     items={visibleSprints.map((s) => s.id)}
                     strategy={verticalListSortingStrategy}

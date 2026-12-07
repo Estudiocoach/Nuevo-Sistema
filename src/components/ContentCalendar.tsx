@@ -243,8 +243,8 @@ export const ContentCalendar: React.FC<ContentCalendarProps> = ({
     filteredContents.forEach(item => {
       const dateStr =
         view === 'publicador'
-          ? item.content.publishDate || item.content.deliveryDate || item.content.sampleDate
-          : item.content.deliveryDate || item.content.sampleDate || item.content.publishDate;
+          ? item.content.publishDate || item.content.deliveryDate
+          : item.content.deliveryDate || item.content.publishDate;
       const parsed = parseStrictDate(dateStr);
       if (parsed) {
         const key = formatDateKey(parsed);

@@ -281,12 +281,9 @@ export const UserManagement: React.FC<UserManagementProps> = ({
       setIsUploading(true);
       console.log(`Starting upload for ${file.name}...`);
       
-      // Local preview
-      const localUrl = URL.createObjectURL(file);
-      if (clientId) {
-        const client = clients.find(c => c.id === clientId);
-        if (client) onUpdateClient({ ...client, logo: localUrl });
-      } else {
+      // Local preview (only for unsaved draft client; existing clients wait for uploaded URL)
+      if (!clientId) {
+        const localUrl = URL.createObjectURL(file);
         setTempLogo(localUrl);
       }
 

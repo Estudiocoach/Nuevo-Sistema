@@ -2,8 +2,7 @@ import { toast } from "sonner";
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import Papa from 'papaparse';
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
+import { loadPdfLibs } from '../lib/loadPdfLibs';
 import { db } from '../services/firebase';
 import { getDocsSmart, invalidateFsCache, FS_TTL_LISTS } from '../services/firestoreCache';
 import { collection, setDoc, doc, deleteDoc } from 'firebase/firestore';
@@ -1703,7 +1702,8 @@ const WeeklyReportDetails: React.FC<{
         document.body.removeChild(link);
     };
 
-    const handleExportPDF = () => {
+    const handleExportPDF = async () => {
+        const { jsPDF, autoTable } = await loadPdfLibs();
         const doc = new jsPDF();
         const pageWidth = doc.internal.pageSize.getWidth();
         

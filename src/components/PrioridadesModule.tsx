@@ -1060,7 +1060,7 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
       </section>
 
       {/* STANDALONE SUPERVISION CONTROL CARD (Debajo de Listado de Prioridades) */}
-      {effectiveIsAdmin && (
+      {effectiveIsAdmin ? (
         <section className="bg-white rounded-[28px] md:rounded-[34px] border-2 border-slate-100 p-5 md:p-6 shadow-sm">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="flex items-center gap-3.5 shrink-0">
@@ -1109,7 +1109,7 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
                 ) : (
                   <Square size={16} className="shrink-0 text-slate-400" />
                 )}
-                <span>Mostrar todo el contenido asignado en todas las cuentas</span>
+                <span>Ver todo mi contenido asignado en todas las cuentas</span>
               </button>
 
               <button
@@ -1125,6 +1125,44 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
               >
                 <X size={15} className="shrink-0" />
                 <span>Limpiar filtros</span>
+              </button>
+            </div>
+          </div>
+        </section>
+      ) : (
+        <section className="bg-white rounded-[28px] md:rounded-[34px] border-2 border-slate-100 p-5 md:p-6 shadow-sm">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5">
+              <div className="w-11 h-11 rounded-2xl bg-blue-50 border border-blue-100 text-blue-600 flex items-center justify-center shrink-0">
+                <UserIcon size={20} />
+              </div>
+              <div>
+                <span className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] block leading-none mb-1">
+                  Vista Personal
+                </span>
+                <h4 className="text-sm font-black text-[#0F172A] uppercase italic tracking-tight">
+                  Ver Todo Mi Contenido Asignado
+                </h4>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setShowAllClientsForMember((prev) => !prev)}
+                aria-pressed={showAllClientsForMember}
+                className={`inline-flex items-center justify-center gap-2.5 px-5 py-3 rounded-2xl border-2 text-xs font-black uppercase tracking-wide italic transition-all cursor-pointer active:scale-[0.98] ${
+                  showAllClientsForMember
+                    ? 'bg-blue-600 border-blue-600 text-white shadow-md shadow-blue-500/20'
+                    : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
+                }`}
+              >
+                {showAllClientsForMember ? (
+                  <CheckSquare size={16} className="shrink-0 text-white" />
+                ) : (
+                  <Square size={16} className="shrink-0 text-slate-400" />
+                )}
+                <span>Ver todo mi contenido asignado en todas las cuentas</span>
               </button>
             </div>
           </div>

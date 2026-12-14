@@ -103,46 +103,46 @@ export const StoriesPerformanceModal: React.FC<StoriesPerformanceModalProps> = (
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-[130] flex items-center justify-center p-0 md:p-6 bg-sky-900/20 backdrop-blur-3xl" onClick={onClose}>
+        <div className="fixed inset-0 z-[130] flex items-center justify-center p-2.5 sm:p-4 md:p-6 bg-sky-900/20 backdrop-blur-3xl" onClick={onClose}>
           <motion.div
             initial={{ y: 50, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 50, opacity: 0 }}
-            className="relative w-full h-full md:h-auto md:max-h-[90vh] md:max-w-6xl bg-white md:rounded-[48px] shadow-[0_50px_100px_-20px_rgba(0,0,0,0.5)] overflow-hidden flex flex-col"
+            className="relative w-full h-auto max-h-[92dvh] md:max-h-[90vh] md:max-w-6xl bg-white rounded-3xl md:rounded-[48px] shadow-[0_50px_100px_-20px_rgba(0,0,0,0.5)] overflow-hidden flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
-            <div className="p-8 md:p-12 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-6 bg-white sticky top-0 z-10">
-              <div className="flex items-center gap-6">
-                <div className="w-20 h-20 rounded-[32px] bg-gradient-to-br from-sky-500 to-cyan-600 flex items-center justify-center text-white shadow-2xl shadow-sky-200 shrink-0">
-                  <span className="text-3xl font-black italic tracking-tighter">S</span>
+            <div className="p-4 sm:p-8 md:p-12 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white sticky top-0 z-10 shrink-0">
+              <div className="flex items-center gap-3 sm:gap-6 min-w-0">
+                <div className="w-12 h-12 sm:w-20 sm:h-20 rounded-2xl sm:rounded-[32px] bg-gradient-to-br from-sky-500 to-cyan-600 flex items-center justify-center text-white shadow-2xl shadow-sky-200 shrink-0">
+                  <span className="text-xl sm:text-3xl font-black italic tracking-tighter">S</span>
                 </div>
-                <div>
-                  <h3 className="text-3xl font-black text-[#0F172A] uppercase italic tracking-tighter">Métricas de Historias</h3>
-                  <p className="text-xs font-bold text-slate-400 uppercase tracking-[0.3em] mt-2">Seguimiento Narrativo y Engagement Diario</p>
+                <div className="min-w-0">
+                  <h3 className="text-xl sm:text-3xl font-black text-[#0F172A] uppercase italic tracking-tighter">Métricas de Historias</h3>
+                  <p className="text-xs font-bold text-slate-400 uppercase tracking-[0.2em] sm:tracking-[0.3em] mt-1 sm:mt-2">Seguimiento Narrativo y Engagement Diario</p>
                 </div>
               </div>
-              <div className="flex items-center gap-4">
+              <div className="flex items-center gap-2.5 sm:gap-4 self-end sm:self-auto shrink-0">
                 <button 
                   onClick={onOpenImport}
-                  className="p-5 bg-sky-50 text-sky-600 hover:bg-sky-100 rounded-full transition-all flex items-center gap-2 group"
+                  className="p-3 sm:p-5 bg-sky-50 text-sky-600 hover:bg-sky-100 rounded-full transition-all flex items-center gap-2 group"
                 >
-                  <FileSpreadsheet size={24} />
-                  <span className="text-[10px] font-black uppercase tracking-widest overflow-hidden w-0 group-hover:w-32 transition-all">Importar Stories</span>
+                  <FileSpreadsheet size={20} className="sm:w-6 sm:h-6" />
+                  <span className="text-[10px] font-black uppercase tracking-widest hidden sm:inline-block overflow-hidden w-0 group-hover:w-32 transition-all">Importar Stories</span>
                 </button>
                 <button 
                   onClick={onClose}
-                  className="p-5 bg-slate-100 text-slate-400 hover:text-red-500 rounded-full transition-all"
+                  className="p-3 sm:p-5 bg-slate-100 text-slate-400 hover:text-red-500 rounded-full transition-all"
                 >
-                  <X size={24} />
+                  <X size={20} className="sm:w-6 sm:h-6" />
                 </button>
               </div>
             </div>
 
             {/* Content area */}
-            <div className="flex-1 overflow-y-auto overscroll-contain p-8 md:p-12 custom-scrollbar">
+            <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-8 md:p-12 custom-scrollbar">
               {/* Metric Selectors */}
-              <div className="flex flex-wrap gap-3 mb-12">
+              <div className="flex flex-wrap gap-2.5 sm:gap-3 mb-6 sm:mb-12">
                 {(Object.keys(metricsConfig) as StoryMetricKey[]).map(key => {
                   const isSelected = selectedMetrics.includes(key);
                   const config = metricsConfig[key];
@@ -150,9 +150,9 @@ export const StoriesPerformanceModal: React.FC<StoriesPerformanceModalProps> = (
                     <button 
                       key={key}
                       onClick={() => toggleMetric(key)}
-                      className={`flex items-center gap-3 px-6 py-4 rounded-2xl transition-all border ${
+                      className={`flex items-center gap-2 sm:gap-3 px-3.5 sm:px-6 py-2.5 sm:py-4 rounded-2xl transition-all border ${
                         isSelected 
-                          ? 'bg-[#0F172A] border-[#0F172A] text-white shadow-xl translate-y-[-2px]' 
+                          ? 'bg-[#0F172A] border-[#0F172A] text-white shadow-xl sm:translate-y-[-2px]' 
                           : 'bg-white border-slate-100 text-slate-400 hover:border-sky-200 hover:text-sky-600'
                       }`}
                     >
@@ -164,7 +164,7 @@ export const StoriesPerformanceModal: React.FC<StoriesPerformanceModalProps> = (
               </div>
 
               {/* Chart */}
-              <div className="h-[450px] w-full bg-slate-50/30 p-10 rounded-[48px] border border-slate-100 shadow-inner mb-12">
+              <div className="h-[260px] sm:h-[450px] w-full bg-slate-50/30 p-3 sm:p-10 rounded-3xl sm:rounded-[48px] border border-slate-100 shadow-inner mb-8 sm:mb-12">
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={chartData} margin={{ top: 20, right: 30, left: 10, bottom: 0 }}>
                     <defs>
@@ -210,19 +210,19 @@ export const StoriesPerformanceModal: React.FC<StoriesPerformanceModalProps> = (
               </div>
 
               {/* Stats Summary Bento Grid */}
-              <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-6">
+              <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3 sm:gap-6">
                 {(Object.keys(metricsConfig) as StoryMetricKey[]).map(key => {
                   const config = metricsConfig[key];
                   const total = chartData.reduce((acc, d) => acc + (parseFloat(d[key]) || 0), 0);
                   const avg = (total / chartData.length).toFixed(1);
                   
                   return (
-                    <div key={key} className="p-8 rounded-[40px] bg-white border border-slate-100 shadow-sm hover:shadow-xl hover:border-sky-100 transition-all group overflow-hidden relative">
+                    <div key={key} className="p-4 sm:p-8 rounded-3xl sm:rounded-[40px] bg-white border border-slate-100 shadow-sm hover:shadow-xl hover:border-sky-100 transition-all group overflow-hidden relative">
                       <div className="absolute top-0 right-0 w-20 h-20 bg-slate-50 rounded-bl-full -mr-4 -mt-4 group-hover:bg-sky-50 transition-colors" />
                       <div className="relative z-10">
                         <div className="mb-4" style={{ color: config.color }}>{config.icon}</div>
                         <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">{config.label}</p>
-                        <h4 className="text-2xl font-black text-slate-900 italic tracking-tighter">
+                        <h4 className="text-xl sm:text-2xl font-black text-slate-900 italic tracking-tighter">
                           {key === 'engagement' ? `${avg}%` : total.toLocaleString()}
                         </h4>
                       </div>
@@ -233,7 +233,7 @@ export const StoriesPerformanceModal: React.FC<StoriesPerformanceModalProps> = (
             </div>
 
             {/* Footer */}
-            <div className="p-10 bg-slate-50 border-t border-slate-100 flex items-center justify-between">
+            <div className="p-4 sm:p-8 md:p-10 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-between gap-4 shrink-0">
                <div className="flex items-center gap-4 italic font-black text-[10px] text-slate-400 uppercase tracking-widest">
                   <Star size={16} className="text-sky-500" />
                   Auditoria de Historias - Consolidado Q2 2026

@@ -12,11 +12,11 @@ export const FinancePasscodeGate: React.FC<FinancePasscodeGateProps> = ({ onUnlo
   const [financePasscodeError, setFinancePasscodeError] = useState(false);
 
   return (
-    <div className="flex flex-col items-center justify-center min-h-[60vh] p-6">
+    <div className="flex flex-col items-center justify-center min-h-[60vh] p-3 sm:p-6">
       <motion.div
         initial={{ opacity: 0, scale: 0.95, y: 20 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        className="bg-[#0F172A] text-white p-10 rounded-[40px] shadow-2xl max-w-md w-full text-center border border-slate-800 space-y-6 relative overflow-hidden"
+        className="bg-[#0F172A] text-white p-6 sm:p-10 rounded-3xl sm:rounded-[40px] shadow-2xl max-w-md w-full text-center border border-slate-800 space-y-6 relative overflow-hidden"
       >
         <div className="w-20 h-20 bg-blue-600/20 text-blue-400 border border-blue-500/30 rounded-3xl mx-auto flex items-center justify-center shadow-lg">
           <ShieldCheck size={40} />

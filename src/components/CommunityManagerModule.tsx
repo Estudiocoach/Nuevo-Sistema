@@ -540,27 +540,27 @@ export const CommunityManagerModule: React.FC<CommunityManagerModuleProps> = ({
   };
 
   return (
-    <div className="max-w-4xl mx-auto space-y-12 pb-24 animate-fade-in px-4">
+    <div className="max-w-4xl mx-auto space-y-8 sm:space-y-12 pb-24 animate-fade-in px-1 sm:px-4">
       {/* HEADER BAR */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 pb-6 border-b border-slate-100">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6 pb-6 border-b border-slate-100">
         <div>
-          <h2 className="text-3xl font-black text-[#0F172A] uppercase italic tracking-tighter">Audiencia & Cercanía</h2>
+          <h2 className="text-2xl sm:text-3xl font-black text-[#0F172A] uppercase italic tracking-tighter">Audiencia & Cercanía</h2>
           <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mt-1">Sincronización de engagement exclusivo para Estudio Coach</p>
         </div>
         
-        <div className="flex flex-col sm:flex-row gap-3 self-start">
+        <div className="flex flex-col sm:flex-row gap-3 w-full md:w-auto">
           <button
             onClick={() => setShowInteractionMenu(!showInteractionMenu)}
-            className="flex items-center gap-2.5 px-6 py-3.5 bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer"
+            className="flex items-center justify-center gap-2.5 px-4 sm:px-6 py-3 sm:py-3.5 bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer w-full sm:w-auto"
           >
-            <SlidersHorizontal size={15} /> Configurar Interacciones
+            <SlidersHorizontal size={15} className="shrink-0" /> Configurar Interacciones
           </button>
           {isAdmin && (
             <button
               onClick={handleExportPDF}
-              className="flex items-center gap-2.5 px-6 py-3.5 bg-[#0F172A] text-white hover:bg-slate-800 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all shadow-xl shadow-slate-200 cursor-pointer"
+              className="flex items-center justify-center gap-2.5 px-4 sm:px-6 py-3 sm:py-3.5 bg-[#0F172A] text-white hover:bg-slate-800 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all shadow-xl shadow-slate-200 cursor-pointer w-full sm:w-auto"
             >
-              <Download size={15} /> Descargar Reporte Completo PDF
+              <Download size={15} className="shrink-0" /> Descargar Reporte Completo PDF
             </button>
           )}
         </div>
@@ -583,7 +583,7 @@ export const CommunityManagerModule: React.FC<CommunityManagerModuleProps> = ({
               </button>
             </div>
             
-            <div className="flex flex-col md:flex-row gap-4 items-end">
+            <div className="flex flex-col md:flex-row gap-4 items-stretch md:items-end">
               <div className="flex-1 space-y-2">
                 <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Nombre de la Acción</label>
                 <input
@@ -594,7 +594,7 @@ export const CommunityManagerModule: React.FC<CommunityManagerModuleProps> = ({
                   className="w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-800 outline-none focus:border-blue-500 transition-all"
                 />
               </div>
-              <div className="w-32 space-y-2">
+              <div className="w-full sm:w-32 space-y-2">
                 <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Puntaje</label>
                 <input
                   type="number"
@@ -614,7 +614,7 @@ export const CommunityManagerModule: React.FC<CommunityManagerModuleProps> = ({
                   }
                 }}
                 disabled={!newInteractionLabel.trim()}
-                className="px-6 py-3 bg-blue-600 text-white hover:bg-blue-700 rounded-xl text-[10px] font-black uppercase tracking-widest disabled:opacity-50 cursor-pointer shadow-md"
+                className="w-full md:w-auto px-6 py-3 bg-blue-600 text-white hover:bg-blue-700 rounded-xl text-[10px] font-black uppercase tracking-widest disabled:opacity-50 cursor-pointer shadow-md"
               >
                 Agregar
               </button>
@@ -668,7 +668,7 @@ export const CommunityManagerModule: React.FC<CommunityManagerModuleProps> = ({
       {/* 1. SECCIÓN SUPERIOR: INGRESO RÁPIDO & CARGA EN MASA */}
       {/* ==================================================== */}
       <div className="space-y-6">
-        <div className="bg-white p-8 rounded-[36px] border border-slate-100 shadow-xl shadow-slate-100/40 relative overflow-hidden">
+        <div className="bg-white p-4 sm:p-6 md:p-8 rounded-3xl sm:rounded-[36px] border border-slate-100 shadow-xl shadow-slate-100/40 relative overflow-hidden">
           
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-slate-100/60">
             <div>
@@ -683,7 +683,7 @@ export const CommunityManagerModule: React.FC<CommunityManagerModuleProps> = ({
                 // Clear any staged records on close to avoid stale states
                 if (showMassUpload) setStagedRecords([]);
               }}
-              className="flex items-center gap-2 px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-black uppercase tracking-wider rounded-xl transition-all cursor-pointer"
+              className="w-full sm:w-auto justify-center flex items-center gap-2 px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-black uppercase tracking-wider rounded-xl transition-all cursor-pointer"
             >
               <Users size={14} className="text-slate-500" />
               {showMassUpload ? 'Ocultar Carga Masiva' : 'Carga en Masa 📦'}
@@ -768,7 +768,7 @@ export const CommunityManagerModule: React.FC<CommunityManagerModuleProps> = ({
               initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
-              className="bg-slate-50/90 border border-slate-200/60 p-8 rounded-[40px] space-y-6"
+              className="bg-slate-50/90 border border-slate-200/60 p-4 sm:p-6 md:p-8 rounded-3xl sm:rounded-[40px] space-y-6"
             >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-200/60 pb-4 gap-4">
                 <div>
@@ -778,16 +778,16 @@ export const CommunityManagerModule: React.FC<CommunityManagerModuleProps> = ({
                   <p className="text-[10px] text-slate-400 mt-0.5">Sigue los 3 pasos: Cargar ➡️ Verificar ➡️ Impactar el Ranking</p>
                 </div>
 
-                <div className="flex bg-slate-200 p-1 rounded-xl w-fit">
+                <div className="flex flex-wrap sm:flex-nowrap bg-slate-200 p-1 rounded-xl w-full sm:w-fit gap-1">
                   <button
                     onClick={() => setMassUploadMethod('lote')}
-                    className={`px-4 py-2 rounded-lg text-[9px] font-black uppercase tracking-wider transition-all cursor-pointer ${massUploadMethod === 'lote' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}
+                    className={`flex-1 sm:flex-none px-3 sm:px-4 py-2 rounded-lg text-[9px] font-black uppercase tracking-wider transition-all cursor-pointer ${massUploadMethod === 'lote' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}
                   >
                     1. Matriz/Lote Texto
                   </button>
                   <button
                     onClick={() => setMassUploadMethod('ocr')}
-                    className={`px-4 py-2 rounded-lg text-[9px] font-black uppercase tracking-wider transition-all cursor-pointer ${massUploadMethod === 'ocr' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}
+                    className={`flex-1 sm:flex-none px-3 sm:px-4 py-2 rounded-lg text-[9px] font-black uppercase tracking-wider transition-all cursor-pointer ${massUploadMethod === 'ocr' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}
                   >
                     2. Capturas OCR
                   </button>
@@ -826,7 +826,7 @@ export const CommunityManagerModule: React.FC<CommunityManagerModuleProps> = ({
                     <button
                       onClick={processBulkIntoStaging}
                       disabled={!bulkTextInput.trim()}
-                      className="px-6 py-4 bg-[#0F172A] hover:bg-slate-800 text-white text-[10px] font-black uppercase tracking-widest rounded-xl transition-all disabled:opacity-40 self-end flex items-center gap-2 cursor-pointer"
+                      className="w-full sm:w-auto justify-center px-6 py-4 bg-[#0F172A] hover:bg-slate-800 text-white text-[10px] font-black uppercase tracking-widest rounded-xl transition-all disabled:opacity-40 sm:self-end flex items-center gap-2 cursor-pointer"
                     >
                       Procesar Lote para Verificación <ArrowRight size={14} />
                     </button>
@@ -960,7 +960,7 @@ export const CommunityManagerModule: React.FC<CommunityManagerModuleProps> = ({
                     
                     <button
                       onClick={handleConfirmAndImpactRanking}
-                      className="px-6 py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-black uppercase text-[10px] tracking-widest rounded-xl shadow-md cursor-pointer flex items-center gap-2"
+                      className="w-full sm:w-auto justify-center px-5 sm:px-6 py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-black uppercase text-[10px] tracking-widest rounded-xl shadow-md cursor-pointer flex items-center gap-2"
                     >
                       <Check size={14} /> Paso 3: Aceptar e Impactar en el Ranking
                     </button>
@@ -975,25 +975,25 @@ export const CommunityManagerModule: React.FC<CommunityManagerModuleProps> = ({
       {/* ==================================================== */}
       {/* 2. SECCIÓN CENTRAL: LEADERBOARD O AUDIENCIA FILTRADA */}
       {/* ==================================================== */}
-      <div className="bg-white p-8 rounded-[40px] border border-slate-100 shadow-xl shadow-slate-200/40 space-y-6">
+      <div className="bg-white p-4 sm:p-6 md:p-8 rounded-3xl sm:rounded-[40px] border border-slate-100 shadow-xl shadow-slate-200/40 space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
           <div className="flex items-center gap-2">
             <Award className="text-amber-500 shrink-0" size={22} />
-            <h3 className="text-xl font-black text-slate-800 uppercase tracking-tight italic">
+            <h3 className="text-lg sm:text-xl font-black text-slate-800 uppercase tracking-tight italic">
               Ranking de Audiencia Activa
             </h3>
           </div>
 
-          <div className="flex bg-slate-100 p-1.5 rounded-2xl">
+          <div className="flex bg-slate-100 p-1.5 rounded-2xl w-full sm:w-auto">
             <button
               onClick={() => setRankingMode('ranking')}
-              className={`px-4 py-2 rounded-xl text-[9px] font-black uppercase tracking-wider transition-all cursor-pointer ${rankingMode === 'ranking' ? 'bg-white text-blue-600 shadow-md' : 'text-slate-400 hover:text-slate-600'}`}
+              className={`flex-1 sm:flex-none justify-center px-3 sm:px-4 py-2 rounded-xl text-[9px] font-black uppercase tracking-wider transition-all cursor-pointer ${rankingMode === 'ranking' ? 'bg-white text-blue-600 shadow-md' : 'text-slate-400 hover:text-slate-600'}`}
             >
               Top 10 🏆
             </button>
             <button
               onClick={() => setRankingMode('completa')}
-              className={`px-4 py-2 rounded-xl text-[9px] font-black uppercase tracking-wider transition-all cursor-pointer ${rankingMode === 'completa' ? 'bg-white text-blue-600 shadow-md' : 'text-slate-400 hover:text-slate-600'}`}
+              className={`flex-1 sm:flex-none justify-center px-3 sm:px-4 py-2 rounded-xl text-[9px] font-black uppercase tracking-wider transition-all cursor-pointer ${rankingMode === 'completa' ? 'bg-white text-blue-600 shadow-md' : 'text-slate-400 hover:text-slate-600'}`}
             >
               Toda la Audiencia 👤
             </button>
@@ -1389,30 +1389,30 @@ export const CommunityManagerModule: React.FC<CommunityManagerModuleProps> = ({
       {/* TIMELINE PROFILE FEED DETAILS MODAL */}
       <AnimatePresence>
         {selectedProfile && (
-          <div className="fixed inset-0 z-50 bg-[#0F172A]/75 flex items-center justify-center p-4 backdrop-blur-xs">
+          <div className="fixed inset-0 z-50 bg-[#0F172A]/75 flex items-center justify-center p-2.5 sm:p-4 backdrop-blur-xs">
             <motion.div
-              className="bg-white rounded-[40px] w-full max-w-lg overflow-hidden shadow-2xl border border-slate-100"
+              className="bg-white rounded-3xl sm:rounded-[40px] w-full max-w-lg max-h-[92dvh] overflow-y-auto flex flex-col shadow-2xl border border-slate-100"
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
             >
               {/* Profile Card Header */}
-              <div className="bg-[#0F172A] text-white p-8 relative overflow-hidden">
+              <div className="bg-[#0F172A] text-white p-5 sm:p-8 relative overflow-hidden shrink-0">
                 <button
                   onClick={() => setSelectedProfile(null)}
-                  className="absolute top-6 right-6 p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition-all cursor-pointer"
+                  className="absolute top-4 right-4 sm:top-6 sm:right-6 p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition-all cursor-pointer"
                 >
                   <X size={16} />
                 </button>
 
-                <div className="flex items-center gap-4">
-                  <div className="w-14 h-14 rounded-2xl bg-blue-600 flex items-center justify-center text-white text-2xl font-black italic shadow-inner">
+                <div className="flex items-center gap-3 sm:gap-4 pr-10">
+                  <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-blue-600 flex items-center justify-center text-white text-xl sm:text-2xl font-black italic shadow-inner shrink-0">
                     @{selectedProfile.username.substring(0, 1).toUpperCase()}
                   </div>
-                  <div>
-                    <h3 className="text-lg font-black text-white flex items-center gap-1.5">
-                      @{selectedProfile.username}
-                      {selectedProfile.totalScore >= 30 && <span className="bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[9px] font-bold px-1.5 py-0.5 rounded">VIP</span>}
+                  <div className="min-w-0">
+                    <h3 className="text-base sm:text-lg font-black text-white flex flex-wrap items-center gap-1.5">
+                      <span className="truncate">@{selectedProfile.username}</span>
+                      {selectedProfile.totalScore >= 30 && <span className="bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[9px] font-bold px-1.5 py-0.5 rounded shrink-0">VIP</span>}
                     </h3>
                     <p className="text-[10px] text-slate-400 mt-1 uppercase font-bold tracking-widest">
                       Puntaje Registrado: <span className="text-blue-400 font-extrabold">{selectedProfile.totalScore} pts</span>
@@ -1421,14 +1421,14 @@ export const CommunityManagerModule: React.FC<CommunityManagerModuleProps> = ({
                 </div>
 
                 {/* Subtitle Badge Info */}
-                <div className="flex gap-4 mt-6">
-                  <div className="flex-1 bg-white/5 border border-white/10 p-3 rounded-xl text-center">
+                <div className="flex flex-wrap gap-3 sm:gap-4 mt-5 sm:mt-6">
+                  <div className="flex-1 min-w-[130px] bg-white/5 border border-white/10 p-3 rounded-xl text-center">
                     <p className="text-[9px] text-slate-400 font-bold uppercase tracking-wider">Última interacción</p>
                     <p className="text-xs font-black mt-1 text-blue-300">
                       {selectedProfile.lastInteractionDate ? new Date(selectedProfile.lastInteractionDate).toLocaleDateString() : 'Nunca'}
                     </p>
                   </div>
-                  <div className="flex-1 bg-white/5 border border-white/10 p-3 rounded-xl text-center">
+                  <div className="flex-1 min-w-[130px] bg-white/5 border border-white/10 p-3 rounded-xl text-center">
                     <p className="text-[9px] text-slate-400 font-bold uppercase tracking-wider">Historial Total</p>
                     <p className="text-xs font-black mt-1 text-amber-300">
                       {selectedProfile.history ? selectedProfile.history.length : 0} acciones
@@ -1438,9 +1438,9 @@ export const CommunityManagerModule: React.FC<CommunityManagerModuleProps> = ({
               </div>
 
               {/* History Timeline feed list of actions */}
-              <div className="p-8 max-h-[300px] overflow-y-auto space-y-4 bg-slate-50/70">
+              <div className="p-5 sm:p-8 flex-1 min-h-0 overflow-y-auto space-y-4 bg-slate-50/70">
                 <h4 className="text-xs font-black text-slate-500 uppercase tracking-widest border-b border-slate-100 pb-2 flex items-center gap-1.5">
-                  <Flame size={12} className="text-blue-500" /> Historial de Engagement Sincronizado
+                  <Flame size={12} className="text-blue-500 shrink-0" /> Historial de Engagement Sincronizado
                 </h4>
 
                 <div className="relative border-l border-slate-200 pl-5 space-y-4 ml-2">
@@ -1453,8 +1453,8 @@ export const CommunityManagerModule: React.FC<CommunityManagerModuleProps> = ({
                           <div key={item.id} className="relative">
                             <div className="absolute -left-[26px] top-1 w-2.5 h-2.5 rounded-full bg-blue-600 border-2 border-white ring-4 ring-blue-50" />
                             
-                            <div className="bg-white p-3.5 rounded-xl border border-slate-100 shadow-sm flex items-start justify-between text-xs">
-                              <div>
+                            <div className="bg-white p-3.5 rounded-xl border border-slate-100 shadow-sm flex flex-wrap items-start justify-between gap-2 text-xs">
+                              <div className="min-w-0">
                                 <h5 className="font-extrabold text-slate-800">{styleDesc.label}</h5>
                                 <p className="text-[9px] text-slate-400 mt-1">
                                   {new Date(item.timestamp).toLocaleDateString()} {new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
@@ -1474,10 +1474,10 @@ export const CommunityManagerModule: React.FC<CommunityManagerModuleProps> = ({
               </div>
 
               {/* Footer */}
-              <div className="p-6 bg-white border-t border-slate-100 flex justify-end">
+              <div className="p-4 sm:p-6 bg-white border-t border-slate-100 flex justify-end shrink-0">
                 <button
                   onClick={() => setSelectedProfile(null)}
-                  className="px-6 py-3 bg-[#0F172A] hover:bg-slate-850 text-white text-[10px] font-black uppercase tracking-widest rounded-xl cursor-pointer"
+                  className="w-full sm:w-auto px-6 py-3 bg-[#0F172A] hover:bg-slate-850 text-white text-[10px] font-black uppercase tracking-widest rounded-xl cursor-pointer"
                 >
                   Cerrar Perfil
                 </button>

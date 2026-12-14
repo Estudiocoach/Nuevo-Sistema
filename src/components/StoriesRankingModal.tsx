@@ -42,34 +42,39 @@ export const StoriesRankingModal: React.FC<StoriesRankingModalProps> = ({ isOpen
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-[130] flex items-center justify-center p-0 md:p-6 bg-[#0F172A]/90 backdrop-blur-xl" onClick={onClose}>
+        <div className="fixed inset-0 z-[130] flex items-center justify-center p-2.5 sm:p-6 bg-[#0F172A]/90 backdrop-blur-xl" onClick={onClose}>
           <motion.div
             initial={{ y: "100%", opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: "100%", opacity: 0 }}
             transition={{ type: "spring", damping: 25, stiffness: 200 }}
-            className="relative w-full h-full md:h-auto md:max-h-[90vh] md:max-w-6xl bg-white md:rounded-[40px] shadow-2xl overflow-hidden flex flex-col"
+            className="relative w-full max-h-[92dvh] md:max-h-[90vh] md:max-w-6xl bg-white rounded-3xl md:rounded-[40px] shadow-2xl overflow-hidden flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
-            <div className="p-8 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-6 bg-slate-50/50">
-              <div className="flex items-center gap-4">
-                <div className="w-14 h-14 rounded-2xl bg-sky-600 flex items-center justify-center text-white shadow-lg shadow-sky-200">
-                  <TrendingUp size={28} />
+            <div className="p-4 sm:p-6 md:p-8 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6 bg-slate-50/50">
+              <div className="flex items-start sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+                  <div className="w-11 h-11 sm:w-14 sm:h-14 rounded-2xl bg-sky-600 flex items-center justify-center text-white shadow-lg shadow-sky-200 shrink-0">
+                    <TrendingUp className="w-5 h-5 sm:w-7 sm:h-7" />
+                  </div>
+                  <div className="min-w-0">
+                    <h2 className="text-lg sm:text-2xl font-black text-slate-900 uppercase italic tracking-tighter leading-tight">Ranking Completo de Historias</h2>
+                    <p className="text-xs sm:text-sm text-slate-500 font-medium">Análisis detallado de rendimiento por Story.</p>
+                  </div>
                 </div>
-                <div>
-                  <h2 className="text-2xl font-black text-slate-900 uppercase italic tracking-tighter">Ranking Completo de Historias</h2>
-                  <p className="text-sm text-slate-500 font-medium">Análisis detallado de rendimiento por Story.</p>
-                </div>
+                <button onClick={onClose} className="md:hidden p-2.5 hover:bg-slate-200 rounded-full transition-colors text-slate-400 hover:text-slate-900 shrink-0">
+                  <X size={20} />
+                </button>
               </div>
               
-              <div className="flex items-center gap-2">
-                <div className="flex bg-slate-100 p-1 rounded-xl">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap bg-slate-100 p-1 rounded-xl w-full sm:w-auto">
                   {(['views', 'reach', 'er'] as SortOption[]).map(option => (
                     <button
                       key={option}
                       onClick={() => setSortBy(option)}
-                      className={`px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${
+                      className={`flex-1 sm:flex-none px-3 sm:px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${
                         sortBy === option ? 'bg-white text-sky-600 shadow-sm' : 'text-slate-400 hover:text-slate-600'
                       }`}
                     >
@@ -77,15 +82,15 @@ export const StoriesRankingModal: React.FC<StoriesRankingModalProps> = ({ isOpen
                     </button>
                   ))}
                 </div>
-                <button onClick={onClose} className="p-3 hover:bg-slate-200 rounded-full transition-colors text-slate-400 hover:text-slate-900">
+                <button onClick={onClose} className="hidden md:flex p-3 hover:bg-slate-200 rounded-full transition-colors text-slate-400 hover:text-slate-900">
                   <X size={24} />
                 </button>
               </div>
             </div>
 
             {/* Content Table */}
-            <div className="flex-1 overflow-y-auto custom-scrollbar">
-              <table className="w-full border-collapse">
+            <div className="flex-1 overflow-auto custom-scrollbar">
+              <table className="w-full min-w-[560px] border-collapse">
                 <thead className="sticky top-0 z-10 bg-white shadow-sm">
                   <tr>
                     <th className="px-8 py-5 text-left text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] border-b border-slate-100">#</th>
@@ -150,7 +155,7 @@ export const StoriesRankingModal: React.FC<StoriesRankingModalProps> = ({ isOpen
             </div>
             
             {/* Footer */}
-            <div className="p-6 bg-slate-50 border-t border-slate-100 flex justify-center">
+            <div className="p-4 sm:p-6 bg-slate-50 border-t border-slate-100 flex justify-center text-center">
               <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">G6 x Estudiocoach • {sortedStories.length} Historias Analizadas</p>
             </div>
           </motion.div>

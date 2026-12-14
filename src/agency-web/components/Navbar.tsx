@@ -24,12 +24,12 @@ export const Navbar: React.FC<NavbarProps> = ({ activeRoute, onNavigate, onApply
 
   return (
     <header className="sticky top-0 z-40 w-full bg-white/95 backdrop-blur-sm border-b border-neutral-200">
-      <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-6 px-6 lg:px-10">
+      <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-2 sm:gap-6 px-3 sm:px-6 lg:px-10">
         {/* Zone 1: Brand Wordmark */}
         <a
           href="/"
           onClick={(e) => handleLinkClick(e, '/', 'top')}
-          className="font-display text-2xl font-black tracking-tight text-[#111827] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#0056FF]"
+          className="font-display text-lg sm:text-2xl font-black tracking-tight text-[#111827] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#0056FF]"
         >
           Estudio Coach
         </a>
@@ -89,14 +89,14 @@ export const Navbar: React.FC<NavbarProps> = ({ activeRoute, onNavigate, onApply
         </nav>
 
         {/* Zone 3: Primary Action + Mobile Menu Trigger */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 min-w-0">
           <button
             type="button"
             onClick={() => {
               setMobileMenuOpen(false);
               onApplyClick();
             }}
-            className="inline-flex items-center gap-2 bg-[#0056FF] px-4 sm:px-5 py-2.5 text-xs sm:text-sm font-bold text-white transition-colors duration-150 hover:bg-[#0044CC] active:translate-y-px whitespace-nowrap shrink-0 cursor-pointer rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0056FF]"
+            className="inline-flex items-center gap-1.5 sm:gap-2 bg-[#0056FF] px-2.5 sm:px-5 py-2 sm:py-2.5 text-[11px] sm:text-sm font-bold text-white transition-colors duration-150 hover:bg-[#0044CC] active:translate-y-px whitespace-nowrap shrink-0 cursor-pointer rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0056FF]"
           >
             <span>Verificar Disponibilidad</span>
             <ArrowRight className="h-4 w-4 hidden sm:inline" aria-hidden="true" />
@@ -107,7 +107,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeRoute, onNavigate, onApply
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             aria-label={mobileMenuOpen ? 'Cerrar menú' : 'Abrir menú'}
             aria-expanded={mobileMenuOpen}
-            className="md:hidden inline-flex items-center justify-center h-10 w-10 border border-neutral-200 rounded-md text-[#111827] hover:bg-neutral-50 cursor-pointer"
+            className="md:hidden inline-flex items-center justify-center h-9 w-9 sm:h-10 sm:w-10 border border-neutral-200 rounded-md text-[#111827] hover:bg-neutral-50 cursor-pointer shrink-0"
           >
             {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
@@ -116,7 +116,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeRoute, onNavigate, onApply
 
       {/* Mobile Dropdown Navigation */}
       {mobileMenuOpen && (
-        <div className="md:hidden border-t border-neutral-200 bg-white px-6 py-4 space-y-3">
+        <div className="md:hidden border-t border-neutral-200 bg-white px-4 sm:px-6 py-4 space-y-3">
           <a
             href="/"
             onClick={(e) => handleLinkClick(e, '/', 'top')}

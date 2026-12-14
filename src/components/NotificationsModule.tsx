@@ -713,44 +713,44 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
   };
 
   return (
-    <div className="max-w-7xl mx-auto space-y-8 pb-32">
+    <div className="max-w-7xl mx-auto space-y-6 sm:space-y-8 pb-24 sm:pb-32">
       {/* Header Banner */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 border-b border-slate-200/60 pb-8">
-        <div>
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-6 border-b border-slate-200/60 pb-6 sm:pb-8">
+        <div className="min-w-0">
           <div className="flex items-center gap-3 mb-2">
-            <div className="p-3 bg-blue-50 text-blue-600 rounded-2xl shadow-sm">
-              <Bell size={24} />
+            <div className="p-2.5 sm:p-3 bg-blue-50 text-blue-600 rounded-2xl shadow-sm shrink-0">
+              <Bell size={22} className="sm:w-6 sm:h-6" />
             </div>
-            <div>
-              <div className="flex items-center gap-2 mb-1">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2 mb-1">
                 <span className="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 font-black text-[9px] uppercase tracking-wider">
                   {activeQuarter || 'Q1'}
                 </span>
-                <span className="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider">
+                <span className="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider truncate">
                   {client ? (client.fantasyName || client.name) : 'Todas las empresas'}
                 </span>
               </div>
-              <h2 className="text-3xl font-black text-[#0F172A] uppercase italic tracking-tighter leading-none">
+              <h2 className="text-2xl sm:text-3xl font-black text-[#0F172A] uppercase italic tracking-tighter leading-none">
                 Centro de Notificaciones <span className="text-blue-600">& Comentarios</span>
               </h2>
             </div>
           </div>
-          <p className="text-xs font-black text-slate-400 uppercase tracking-[0.2em] italic ml-1">
+          <p className="text-xs font-black text-slate-400 uppercase tracking-[0.15em] sm:tracking-[0.2em] italic ml-0 sm:ml-1">
             Visualiza alertas del sistema y comentarios en tarjetas para {client ? (client.fantasyName || client.name) : 'el cliente seleccionado'} en {activeQuarter || 'el Q seleccionado'}
           </p>
         </div>
 
         {/* Header Controls: Search, View Mode Switcher, and Master Bulk Action */}
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full lg:w-auto">
           {/* Search Bar */}
-          <div className="relative">
+          <div className="relative w-full sm:w-auto">
             <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Buscar por contacto, texto..."
-              className="bg-white border border-slate-200 rounded-2xl pl-10 pr-4 py-2 text-xs font-bold text-slate-700 placeholder-slate-400 outline-none focus:border-blue-500 shadow-xs w-60 md:w-64 transition-all focus:ring-2 focus:ring-blue-100"
+              className="bg-white border border-slate-200 rounded-2xl pl-10 pr-4 py-2 text-xs font-bold text-slate-700 placeholder-slate-400 outline-none focus:border-blue-500 shadow-xs w-full sm:w-60 md:w-64 transition-all focus:ring-2 focus:ring-blue-100"
             />
           </div>
 
@@ -789,13 +789,13 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
             type="button"
             onClick={handleResolveEverythingAction}
             disabled={isResolvingAll}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-black uppercase tracking-wider transition-all shadow-md cursor-pointer disabled:opacity-50"
+            className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-black uppercase tracking-wider transition-all shadow-md cursor-pointer disabled:opacity-50 w-full sm:w-auto text-center"
             title="Marcar todas las notificaciones y comentarios como resueltos (incluso las que tengan restricciones)"
           >
             {isResolvingAll ? (
-              <Loader2 size={16} className="animate-spin" />
+              <Loader2 size={16} className="animate-spin shrink-0" />
             ) : (
-              <CheckCheck size={16} />
+              <CheckCheck size={16} className="shrink-0" />
             )}
             <span>Marcar todo como resuelto</span>
           </button>
@@ -806,7 +806,7 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
       <div className="space-y-8">
         
         {/* SECTION 1: Card & Client Comments Stream */}
-        <div className="bg-white rounded-[32px] border-2 border-slate-100 p-6 md:p-8 shadow-sm space-y-6 flex flex-col">
+        <div className="bg-white rounded-3xl sm:rounded-[32px] border-2 border-slate-100 p-4 sm:p-6 md:p-8 shadow-sm space-y-6 flex flex-col">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
             <div className="flex items-center gap-2.5">
               <div className="p-2.5 bg-purple-50 text-purple-600 rounded-xl">
@@ -849,23 +849,23 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
           </div>
 
           {/* Status Filter Tabs (Pendientes vs Todos vs Resueltos) */}
-          <div className="flex items-center bg-slate-100 p-1.5 rounded-2xl gap-1">
+          <div className="flex flex-wrap sm:flex-nowrap items-center bg-slate-100 p-1.5 rounded-2xl gap-1">
             <button
               type="button"
               onClick={() => setCommentStatusFilter('unresolved')}
-              className={`flex-1 py-2 px-3 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+              className={`flex-1 min-w-[100px] py-2 px-2 sm:px-3 rounded-xl text-[9px] sm:text-[10px] font-black uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                 commentStatusFilter === 'unresolved'
                   ? 'bg-amber-500 text-white shadow-md'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
               }`}
             >
-              <AlertCircle size={13} />
+              <AlertCircle size={13} className="shrink-0" />
               <span>Pendientes ({unresolvedCommentsCount})</span>
             </button>
             <button
               type="button"
               onClick={() => setCommentStatusFilter('all')}
-              className={`flex-1 py-2 px-3 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all text-center cursor-pointer ${
+              className={`flex-1 min-w-[100px] py-2 px-2 sm:px-3 rounded-xl text-[9px] sm:text-[10px] font-black uppercase tracking-wider transition-all text-center cursor-pointer ${
                 commentStatusFilter === 'all'
                   ? 'bg-[#0F172A] text-white shadow-md'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
@@ -876,13 +876,13 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
             <button
               type="button"
               onClick={() => setCommentStatusFilter('resolved')}
-              className={`flex-1 py-2 px-3 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+              className={`flex-1 min-w-[100px] py-2 px-2 sm:px-3 rounded-xl text-[9px] sm:text-[10px] font-black uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                 commentStatusFilter === 'resolved'
                   ? 'bg-emerald-600 text-white shadow-md'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
               }`}
             >
-              <CheckCircle size={13} />
+              <CheckCircle size={13} className="shrink-0" />
               <span>Resueltos ({resolvedCommentsCount})</span>
             </button>
           </div>
@@ -1093,7 +1093,7 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                       {/* Inline Reply Drawer in List View */}
                       {activeReplyId === comm.id && (
                         <div className="mt-3 pt-3 border-t border-purple-100">
-                          <div className="flex items-center gap-2 bg-white p-2 rounded-xl border border-purple-200 shadow-xs">
+                          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 bg-white p-2 rounded-xl border border-purple-200 shadow-xs">
                             <input
                               type="text"
                               value={replyText}
@@ -1105,13 +1105,13 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                                 }
                               }}
                               placeholder={`Responder a ${comm.author}...`}
-                              className="flex-1 bg-slate-50 border-0 rounded-lg px-3 py-2 text-xs font-medium text-slate-800 placeholder-slate-400 outline-none focus:ring-1 focus:ring-purple-400"
+                              className="flex-1 min-w-0 bg-slate-50 border-0 rounded-lg px-3 py-2 text-xs font-medium text-slate-800 placeholder-slate-400 outline-none focus:ring-1 focus:ring-purple-400"
                             />
                             <button
                               type="button"
                               onClick={() => handleSendReply(comm)}
                               disabled={!replyText.trim() || isSubmittingReply}
-                              className="px-3 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-xs font-bold transition-all disabled:opacity-50 cursor-pointer flex items-center gap-1 shrink-0"
+                              className="px-3 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-xs font-bold transition-all disabled:opacity-50 cursor-pointer flex items-center justify-center gap-1 shrink-0 w-full sm:w-auto"
                             >
                               <Send size={12} />
                               <span>{isSubmittingReply ? 'Enviando...' : 'Enviar'}</span>
@@ -1143,7 +1143,7 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                 return (
                   <div
                     key={comm.id}
-                    className={`p-5 rounded-2xl border-2 transition-all space-y-3 group ${
+                    className={`p-3.5 sm:p-5 rounded-2xl border-2 transition-all space-y-3 group ${
                       !isResolved
                         ? 'bg-amber-50/30 border-amber-200/80 hover:border-amber-400 shadow-sm'
                         : 'bg-slate-50/50 border-slate-200/70 opacity-80 hover:opacity-100'
@@ -1199,12 +1199,12 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                         ? 'bg-white border-amber-100 shadow-xs'
                         : 'bg-white/80 border-slate-100'
                     }`}>
-                      <div className="flex items-center justify-between mb-2 pb-2 border-b border-slate-100">
-                        <div className="flex items-center gap-2">
-                          <div className={`w-6 h-6 rounded-full flex items-center justify-center font-black text-[10px] text-white ${avatarBg}`}>
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-2 pb-2 border-b border-slate-100">
+                        <div className="flex flex-wrap items-center gap-2 min-w-0">
+                          <div className={`w-6 h-6 rounded-full flex items-center justify-center font-black text-[10px] text-white shrink-0 ${avatarBg}`}>
                             {comm.author[0]?.toUpperCase() || 'U'}
                           </div>
-                          <span className="text-xs font-black uppercase tracking-tight text-slate-800">
+                          <span className="text-xs font-black uppercase tracking-tight text-slate-800 truncate">
                             {comm.author}
                           </span>
                           <span className="text-[9px] font-bold uppercase px-2 py-0.5 rounded-md bg-slate-100 text-slate-500">
@@ -1227,7 +1227,7 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/50">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         {onToggleResolveComment && (
                           <button
                             type="button"
@@ -1279,7 +1279,7 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                       <button
                         type="button"
                         onClick={() => onNavigateToContent(comm.contentId)}
-                        className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-black uppercase tracking-wider transition-all shadow-xs cursor-pointer active:scale-95 ml-auto"
+                        className="flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-black uppercase tracking-wider transition-all shadow-xs cursor-pointer active:scale-95 w-full sm:w-auto sm:ml-auto"
                       >
                         <span>Ir a Tarjeta</span>
                         <ArrowRight size={12} />
@@ -1293,7 +1293,7 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                         exit={{ opacity: 0, height: 0 }}
                         className="pt-2"
                       >
-                        <div className="flex items-center gap-2 bg-white p-2 rounded-xl border border-purple-200 shadow-xs">
+                        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 bg-white p-2 rounded-xl border border-purple-200 shadow-xs">
                           <input
                             type="text"
                             value={replyText}
@@ -1305,13 +1305,13 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                               }
                             }}
                             placeholder={`Responder a ${comm.author}...`}
-                            className="flex-1 bg-slate-50 border-0 rounded-lg px-3 py-2 text-xs font-medium text-slate-800 placeholder-slate-400 outline-none focus:ring-1 focus:ring-purple-400"
+                            className="flex-1 min-w-0 bg-slate-50 border-0 rounded-lg px-3 py-2 text-xs font-medium text-slate-800 placeholder-slate-400 outline-none focus:ring-1 focus:ring-purple-400"
                           />
                           <button
                             type="button"
                             onClick={() => handleSendReply(comm)}
                             disabled={!replyText.trim() || isSubmittingReply}
-                            className="px-3 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-xs font-bold transition-all disabled:opacity-50 cursor-pointer flex items-center gap-1 shrink-0"
+                            className="px-3 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-xs font-bold transition-all disabled:opacity-50 cursor-pointer flex items-center justify-center gap-1 shrink-0 w-full sm:w-auto"
                           >
                             <Send size={12} />
                             <span>{isSubmittingReply ? 'Enviando...' : 'Enviar'}</span>
@@ -1343,14 +1343,14 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
         </div>
 
         {/* SECTION 2: System Notifications */}
-        <div className="bg-white rounded-[32px] border-2 border-slate-100 p-6 md:p-8 shadow-sm space-y-6 flex flex-col">
+        <div className="bg-white rounded-3xl sm:rounded-[32px] border-2 border-slate-100 p-4 sm:p-6 md:p-8 shadow-sm space-y-6 flex flex-col">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2.5 bg-blue-50 text-blue-600 rounded-xl">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="p-2.5 bg-blue-50 text-blue-600 rounded-xl shrink-0">
                 <Bell size={18} />
               </div>
-              <div>
-                <h3 className="text-lg font-black text-[#0F172A] uppercase italic tracking-tighter">
+              <div className="min-w-0">
+                <h3 className="text-base sm:text-lg font-black text-[#0F172A] uppercase italic tracking-tighter">
                   Alertas del Sistema ({filteredNotifications.length})
                 </h3>
                 <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
@@ -1360,36 +1360,36 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
             </div>
 
             {/* Always visible action: Marcar todas como resueltas */}
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 w-full sm:w-auto">
               <button
                 type="button"
                 onClick={handleResolveAllNotifsAction}
                 disabled={isResolvingAll}
-                className="flex items-center gap-1.5 text-[9px] font-black text-blue-600 hover:text-white hover:bg-blue-600 uppercase tracking-widest bg-blue-50 px-3.5 py-2 rounded-xl transition-all cursor-pointer border border-blue-200 shadow-xs disabled:opacity-50"
+                className="flex items-center justify-center gap-1.5 text-[9px] font-black text-blue-600 hover:text-white hover:bg-blue-600 uppercase tracking-widest bg-blue-50 px-3.5 py-2 rounded-xl transition-all cursor-pointer border border-blue-200 shadow-xs disabled:opacity-50 w-full sm:w-auto"
                 title="Marcar todas las alertas del sistema como resueltas (incluso tareas y restringidas)"
               >
-                <CheckCheck size={13} />
+                <CheckCheck size={13} className="shrink-0" />
                 <span>Marcar todas como resueltas</span>
               </button>
             </div>
           </div>
 
           {/* Status Tabs for System Alerts: Default to 'unread' (Pendientes), NO 'comentarios' tab! */}
-          <div className="flex items-center gap-2 bg-slate-50 p-1.5 rounded-2xl">
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 sm:gap-2 bg-slate-50 p-1.5 rounded-2xl">
             <button
               type="button"
               onClick={() => setSystemFilterType('unread')}
-              className={`flex-1 py-2 px-3 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all text-center cursor-pointer flex items-center justify-center gap-1.5 ${
+              className={`flex-1 min-w-[110px] py-2 px-2 sm:px-3 rounded-xl text-[9px] sm:text-[10px] font-black uppercase tracking-wider transition-all text-center cursor-pointer flex items-center justify-center gap-1.5 ${
                 systemFilterType === 'unread' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-500 hover:text-slate-900'
               }`}
             >
-              <AlertCircle size={13} />
+              <AlertCircle size={13} className="shrink-0" />
               <span>Pendientes ({unreadCount})</span>
             </button>
             <button
               type="button"
               onClick={() => setSystemFilterType('all')}
-              className={`flex-1 py-2 px-3 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all text-center cursor-pointer ${
+              className={`flex-1 min-w-[110px] py-2 px-2 sm:px-3 rounded-xl text-[9px] sm:text-[10px] font-black uppercase tracking-wider transition-all text-center cursor-pointer ${
                 systemFilterType === 'all' ? 'bg-[#0F172A] text-white shadow-xs' : 'text-slate-500 hover:text-slate-900'
               }`}
             >
@@ -1560,7 +1560,7 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                         handleToggleResolveSingleNotif(notif);
                       }
                     }}
-                    className={`p-4 md:p-5 rounded-2xl border-2 transition-all cursor-pointer flex items-start gap-4 group ${
+                    className={`p-3.5 sm:p-4 md:p-5 rounded-2xl border-2 transition-all cursor-pointer flex flex-col sm:flex-row sm:items-start gap-3 sm:gap-4 group ${
                       isResolved
                         ? 'bg-slate-50/60 border-slate-100 opacity-80'
                         : notif.isPropertyAlert && notif.alertKind === 'exclusivity_15d'
@@ -1570,54 +1570,56 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                         : 'bg-white border-blue-100 shadow-sm hover:border-blue-300'
                     }`}
                   >
-                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                      notif.isPropertyAlert && notif.alertKind === 'exclusivity_15d'
-                        ? ((notif.daysRemaining ?? 15) <= 5 ? 'bg-red-100 text-red-600' : 'bg-amber-100 text-amber-700')
-                        : notif.isPropertyAlert && notif.alertKind === 'market_15d'
-                        ? 'bg-indigo-100 text-indigo-600'
-                        : notif.body?.includes('movida') || notif.body?.includes('📍') ? 'bg-amber-50 text-amber-600' :
-                        notif.body?.includes('creada') || notif.body?.includes('📅') ? 'bg-blue-50 text-blue-600' :
-                        notif.type === 'change' ? 'bg-amber-50 text-amber-600' : 'bg-emerald-50 text-emerald-600'
-                    }`}>
-                      {notif.isPropertyAlert && notif.alertKind === 'exclusivity_15d' ? (
-                        <Clock size={18} />
-                      ) : notif.isPropertyAlert && notif.alertKind === 'market_15d' ? (
-                        <Home size={18} />
-                      ) : notif.body?.includes('movida') || notif.body?.includes('📍') ? (
-                        <ArrowRight size={18} />
-                      ) : notif.body?.includes('creada') || notif.body?.includes('📅') ? (
-                        <Calendar size={18} />
-                      ) : notif.type === 'change' ? (
-                        <AlertCircle size={18} />
-                      ) : (
-                        <CheckCircle2 size={18} />
-                      )}
-                    </div>
-
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-2 mb-1">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest truncate">
-                            {notif.title}
-                          </span>
-                          {notif.isPropertyAlert && notif.alertKind === 'exclusivity_15d' && (
-                            <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-black text-[8px] uppercase tracking-wider shrink-0">
-                              Exclusividad ≤15d
-                            </span>
-                          )}
-                          {notif.isPropertyAlert && notif.alertKind === 'market_15d' && (
-                            <span className="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 font-black text-[8px] uppercase tracking-wider shrink-0">
-                              +15d en Mercado
-                            </span>
-                          )}
-                        </div>
-                        <span className="text-[9px] font-bold text-slate-400 shrink-0">
-                          {formatDisplayDate(notif.createdAt)}
-                        </span>
+                    <div className="flex items-start gap-3 sm:gap-4 flex-1 min-w-0 w-full">
+                      <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                        notif.isPropertyAlert && notif.alertKind === 'exclusivity_15d'
+                          ? ((notif.daysRemaining ?? 15) <= 5 ? 'bg-red-100 text-red-600' : 'bg-amber-100 text-amber-700')
+                          : notif.isPropertyAlert && notif.alertKind === 'market_15d'
+                          ? 'bg-indigo-100 text-indigo-600'
+                          : notif.body?.includes('movida') || notif.body?.includes('📍') ? 'bg-amber-50 text-amber-600' :
+                          notif.body?.includes('creada') || notif.body?.includes('📅') ? 'bg-blue-50 text-blue-600' :
+                          notif.type === 'change' ? 'bg-amber-50 text-amber-600' : 'bg-emerald-50 text-emerald-600'
+                      }`}>
+                        {notif.isPropertyAlert && notif.alertKind === 'exclusivity_15d' ? (
+                          <Clock size={18} />
+                        ) : notif.isPropertyAlert && notif.alertKind === 'market_15d' ? (
+                          <Home size={18} />
+                        ) : notif.body?.includes('movida') || notif.body?.includes('📍') ? (
+                          <ArrowRight size={18} />
+                        ) : notif.body?.includes('creada') || notif.body?.includes('📅') ? (
+                          <Calendar size={18} />
+                        ) : notif.type === 'change' ? (
+                          <AlertCircle size={18} />
+                        ) : (
+                          <CheckCircle2 size={18} />
+                        )}
                       </div>
-                      <p className="text-xs font-bold text-slate-800 leading-snug group-hover:text-blue-600 transition-colors">
-                        {notif.body}
-                      </p>
+
+                      <div className="flex-1 min-w-0">
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                          <div className="flex flex-wrap items-center gap-2 min-w-0">
+                            <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest truncate">
+                              {notif.title}
+                            </span>
+                            {notif.isPropertyAlert && notif.alertKind === 'exclusivity_15d' && (
+                              <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-black text-[8px] uppercase tracking-wider shrink-0">
+                                Exclusividad ≤15d
+                              </span>
+                            )}
+                            {notif.isPropertyAlert && notif.alertKind === 'market_15d' && (
+                              <span className="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 font-black text-[8px] uppercase tracking-wider shrink-0">
+                                +15d en Mercado
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-[9px] font-bold text-slate-400 shrink-0">
+                            {formatDisplayDate(notif.createdAt)}
+                          </span>
+                        </div>
+                        <p className="text-xs font-bold text-slate-800 leading-snug group-hover:text-blue-600 transition-colors break-words">
+                          {notif.body}
+                        </p>
+                      </div>
                     </div>
 
                     <button
@@ -1626,7 +1628,7 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                         e.stopPropagation();
                         handleToggleResolveSingleNotif(notif);
                       }}
-                      className={`flex items-center gap-1 px-3 py-1.5 rounded-xl transition-all shrink-0 text-[9px] font-black uppercase tracking-wider cursor-pointer ${
+                      className={`flex items-center justify-center gap-1 px-3 py-1.5 rounded-xl transition-all shrink-0 text-[9px] font-black uppercase tracking-wider cursor-pointer w-full sm:w-auto ${
                         isResolved 
                           ? 'bg-emerald-100 text-emerald-700 hover:bg-amber-100 hover:text-amber-800' 
                           : 'bg-blue-600 text-white hover:bg-blue-700 shadow-xs'

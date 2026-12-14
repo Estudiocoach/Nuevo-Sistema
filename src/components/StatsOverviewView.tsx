@@ -285,9 +285,9 @@ export const StatsOverviewView: React.FC<StatsOverviewViewProps> = ({
       : '0';
 
   return (
-    <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="space-y-8 pb-10">
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        <div className="bg-white p-6 rounded-[32px] border border-[#E2E8F0] shadow-sm relative overflow-hidden group">
+    <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="space-y-6 sm:space-y-8 pb-10">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
+        <div className="bg-white p-5 sm:p-6 rounded-3xl sm:rounded-[32px] border border-[#E2E8F0] shadow-sm relative overflow-hidden group">
           <div className="absolute top-0 right-0 w-24 h-24 bg-blue-50/50 rounded-bl-full -mr-4 -mt-4 transition-transform group-hover:scale-110" />
           <div className="relative z-10">
             <Eye size={20} className="text-blue-600 mb-4" />
@@ -385,10 +385,10 @@ export const StatsOverviewView: React.FC<StatsOverviewViewProps> = ({
         onOpenImport={onOpenStoriesImport}
       />
 
-      <div className="bg-white p-8 rounded-[40px] border border-[#E2E8F0] shadow-sm overflow-hidden">
-        <div className="flex items-center justify-between mb-10">
+      <div className="bg-white p-4 sm:p-6 md:p-8 rounded-3xl sm:rounded-[40px] border border-[#E2E8F0] shadow-sm overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-6 sm:mb-10">
           <div>
-            <h4 className="text-xl font-black text-[#0F172A] uppercase italic tracking-tighter">
+            <h4 className="text-lg sm:text-xl font-black text-[#0F172A] uppercase italic tracking-tighter">
               Engagement por Likes
             </h4>
             <p className="text-sm text-[#64748B] font-medium">
@@ -443,22 +443,22 @@ export const StatsOverviewView: React.FC<StatsOverviewViewProps> = ({
         </div>
       </div>
 
-      <div className="bg-white rounded-[40px] border border-[#E2E8F0] shadow-sm overflow-hidden">
-        <div className="p-8 border-b border-[#F1F5F9] flex items-center justify-between">
+      <div className="bg-white rounded-3xl sm:rounded-[40px] border border-[#E2E8F0] shadow-sm overflow-hidden">
+        <div className="p-4 sm:p-6 md:p-8 border-b border-[#F1F5F9] flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h4 className="text-xl font-black text-[#0F172A] uppercase italic tracking-tighter">
+            <h4 className="text-lg sm:text-xl font-black text-[#0F172A] uppercase italic tracking-tighter">
               Ranking de Contenido
             </h4>
-            <p className="text-sm text-[#64748B] font-medium">
+            <p className="text-xs sm:text-sm text-[#64748B] font-medium">
               Métricas individuales filtradas por mejor rendimiento.
             </p>
           </div>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse">
+          <table className="w-full min-w-[600px] border-collapse">
             <thead>
               <tr className="bg-[#F8FAFC]">
-                <th className="px-8 py-4 text-left text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em]">
+                <th className="px-4 sm:px-8 py-4 text-left text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em]">
                   Contenido
                 </th>
                 <th className="px-4 py-4 text-center text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em]">
@@ -485,7 +485,7 @@ export const StatsOverviewView: React.FC<StatsOverviewViewProps> = ({
                   className="hover:bg-slate-50 transition-colors group cursor-pointer"
                   onClick={() => onSelectContent(content)}
                 >
-                  <td className="px-8 py-5">
+                  <td className="px-4 sm:px-8 py-4 sm:py-5">
                     <div className="flex items-center gap-3">
                       <div
                         className={`w-8 h-8 rounded-lg flex items-center justify-center text-white font-black text-[10px] shadow-sm transform group-hover:scale-110 transition-transform ${
@@ -549,20 +549,20 @@ export const StatsOverviewView: React.FC<StatsOverviewViewProps> = ({
         )}
       </div>
 
-      <div className="bg-white rounded-[40px] border border-[#E2E8F0] shadow-sm overflow-hidden">
-        <div className="p-8 border-b border-[#F1F5F9] flex items-center justify-between">
+      <div className="bg-white rounded-3xl sm:rounded-[40px] border border-[#E2E8F0] shadow-sm overflow-hidden">
+        <div className="p-4 sm:p-6 md:p-8 border-b border-[#F1F5F9] flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h4 className="text-xl font-black text-[#0F172A] uppercase italic tracking-tighter">
+            <h4 className="text-lg sm:text-xl font-black text-[#0F172A] uppercase italic tracking-tighter">
               Ranking de Historias
             </h4>
-            <p className="text-sm text-[#64748B] font-medium">Análisis de alcance y engagement en Stories.</p>
+            <p className="text-xs sm:text-sm text-[#64748B] font-medium">Análisis de alcance y engagement en Stories.</p>
           </div>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse">
+          <table className="w-full min-w-[560px] border-collapse">
             <thead>
               <tr className="bg-[#F8FAFC]">
-                <th className="px-8 py-4 text-left text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em]">
+                <th className="px-4 sm:px-8 py-4 text-left text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em]">
                   Historia
                 </th>
                 <th className="px-4 py-4 text-right text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em]">
@@ -585,7 +585,7 @@ export const StatsOverviewView: React.FC<StatsOverviewViewProps> = ({
             <tbody className="divide-y divide-[#F1F5F9]">
               {rankedStories.slice(0, 5).map((story, i) => (
                 <tr key={story.id || i} className="hover:bg-slate-50 transition-colors group">
-                  <td className="px-8 py-5">
+                  <td className="px-4 sm:px-8 py-4 sm:py-5">
                     <div className="flex items-center gap-3">
                       <div className="w-8 h-8 rounded-lg bg-sky-600 flex items-center justify-center text-white font-black text-[10px] shadow-sm transform group-hover:scale-110 transition-transform">
                         S

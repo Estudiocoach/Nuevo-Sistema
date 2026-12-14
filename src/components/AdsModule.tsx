@@ -323,22 +323,22 @@ export const AdsModule: React.FC<AdsModuleProps> = ({
   return (
     <div className="space-y-8">
       {/* Header */}
-      <div className="bg-white rounded-[32px] p-8 border border-slate-200">
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
-          <div>
+      <div className="bg-white rounded-3xl sm:rounded-[32px] p-4 sm:p-6 md:p-8 border border-slate-200">
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 md:gap-6">
+          <div className="min-w-0">
             <div className="flex items-center gap-3 mb-2">
-              <div className="p-3 bg-blue-100 text-blue-600 rounded-2xl">
+              <div className="p-2.5 sm:p-3 bg-blue-100 text-blue-600 rounded-2xl shrink-0">
                 <Megaphone size={24} />
               </div>
-              <h2 className="text-3xl font-black text-[#0F172A] tracking-tighter uppercase italic">Ads & Informes</h2>
+              <h2 className="text-2xl sm:text-3xl font-black text-[#0F172A] tracking-tighter uppercase italic">Ads & Informes</h2>
             </div>
             <p className="text-sm font-medium text-slate-500">
               Gestiona campañas publicitarias en Meta, Google y TikTok. Importa estadísticas y gestiona leads.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full md:w-auto">
             {/* Indicador de Conexión a la Nube (Firestore) */}
-            <div className="flex items-center gap-2.5 bg-slate-50 border border-slate-200 px-4 py-3 rounded-2xl">
+            <div className="flex items-center justify-center sm:justify-start gap-2.5 bg-slate-50 border border-slate-200 px-3 sm:px-4 py-2.5 sm:py-3 rounded-2xl w-full sm:w-auto">
               {cloudStatus === 'connected' ? (
                 <div className="flex items-center gap-2 text-xs font-black text-emerald-700 uppercase tracking-wider">
                   <span className="relative flex h-2.5 w-2.5">
@@ -369,10 +369,10 @@ export const AdsModule: React.FC<AdsModuleProps> = ({
               type="button"
               onClick={() => scanAndUploadLocalData(true)}
               disabled={isSyncingCloud}
-              className="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 px-5 py-4 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2 shadow-xs cursor-pointer active:scale-98 disabled:opacity-60"
+              className="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 px-4 sm:px-5 py-3 sm:py-4 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center justify-center gap-2 shadow-xs cursor-pointer active:scale-98 disabled:opacity-60 w-full sm:w-auto"
               title="Escanea datos locales y los sube a la base de datos en la nube"
             >
-              <UploadCloud size={16} className={isSyncingCloud ? 'animate-bounce text-emerald-600' : 'text-emerald-600'} />
+              <UploadCloud size={16} className={isSyncingCloud ? 'animate-bounce text-emerald-600 shrink-0' : 'text-emerald-600 shrink-0'} />
               <span>{isSyncingCloud ? 'Subiendo a la nube...' : 'Subir Datos a la Nube'}</span>
             </button>
 
@@ -380,18 +380,18 @@ export const AdsModule: React.FC<AdsModuleProps> = ({
               <button 
                 type="button"
                 onClick={downloadWeeklyAdsSimpleTemplateCsv}
-                className="bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 px-6 py-4 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2 shadow-xs cursor-pointer active:scale-98"
+                className="bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 px-4 sm:px-6 py-3 sm:py-4 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center justify-center gap-2 shadow-xs cursor-pointer active:scale-98 w-full sm:w-auto"
                 title="Descargar modelo CSV para ingresar datos de Gestión Semanal"
               >
-                <Download size={16} />
+                <Download size={16} className="shrink-0" />
                 <span>Descargar Modelo CSV</span>
               </button>
             )}
             <button 
               onClick={() => adsViewMode === 'weekly' ? setIsCreatingWeekly(true) : setIsCreating(true)}
-              className="bg-[#0F172A] hover:bg-black text-white px-8 py-4 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all shadow-xl shadow-slate-200 flex items-center gap-2 cursor-pointer"
+              className="bg-[#0F172A] hover:bg-black text-white px-4 sm:px-8 py-3 sm:py-4 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all shadow-xl shadow-slate-200 flex items-center justify-center gap-2 cursor-pointer w-full sm:w-auto"
             >
-              <Plus size={16} />
+              <Plus size={16} className="shrink-0" />
               {adsViewMode === 'weekly' ? 'Nuevo Informe Semanal' : 'Nuevo Informe'}
             </button>
           </div>
@@ -439,16 +439,16 @@ export const AdsModule: React.FC<AdsModuleProps> = ({
       )}
 
       {/* Sub-tabs for Weekly Management / Full Campaigns */}
-      <div className="flex p-1 bg-slate-100 rounded-2xl border border-slate-200 w-fit">
+      <div className="flex flex-wrap sm:flex-nowrap p-1 bg-slate-100 rounded-2xl border border-slate-200 w-full sm:w-fit gap-1">
         <button 
           onClick={() => setAdsViewMode('weekly')}
-          className={`px-6 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2 ${adsViewMode === 'weekly' ? 'bg-white text-[#0F172A] shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}
+          className={`flex-1 sm:flex-none justify-center px-4 sm:px-6 py-2.5 sm:py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2 cursor-pointer ${adsViewMode === 'weekly' ? 'bg-white text-[#0F172A] shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}
         >
           <CalendarIcon size={14} /> Gestión Semanal
         </button>
         <button 
           onClick={() => setAdsViewMode('full')}
-          className={`px-6 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2 ${adsViewMode === 'full' ? 'bg-white text-[#0F172A] shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}
+          className={`flex-1 sm:flex-none justify-center px-4 sm:px-6 py-2.5 sm:py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2 cursor-pointer ${adsViewMode === 'full' ? 'bg-white text-[#0F172A] shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}
         >
           <Layers size={14} /> Campañas Completas
         </button>
@@ -479,13 +479,13 @@ export const AdsModule: React.FC<AdsModuleProps> = ({
         <div className="bg-white rounded-[32px] border border-slate-200 overflow-hidden">
           <div className="p-6 md:p-8 border-b border-slate-100 flex flex-col md:flex-row justify-between items-center gap-4">
               <h3 className="text-xl font-black text-[#0F172A] uppercase italic">Campañas Activas</h3>
-              <div className="flex flex-col sm:flex-row gap-4 w-full md:w-auto">
+              <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 w-full md:w-auto">
                   {/* Selector de ordenación */}
-                  <div className="relative">
+                  <div className="relative w-full sm:w-auto">
                       <select
                         value={sortOrder}
                         onChange={(e) => setSortOrder(e.target.value as any)}
-                        className="appearance-none bg-slate-50 border-2 border-slate-200 text-xs font-bold pl-4 pr-10 py-3 rounded-xl outline-none focus:border-blue-500 uppercase tracking-widest text-[#0F172A] cursor-pointer"
+                        className="w-full sm:w-auto appearance-none bg-slate-50 border-2 border-slate-200 text-xs font-bold pl-4 pr-10 py-3 rounded-xl outline-none focus:border-blue-500 uppercase tracking-widest text-[#0F172A] cursor-pointer"
                       >
                           <option value="none">SIN ORDENAR</option>
                           <option value="asc">NOMBRE (A-Z)</option>
@@ -596,28 +596,28 @@ export const AdsModule: React.FC<AdsModuleProps> = ({
 
       {/* Delete Confirmation Modal */}
       {campaignToDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0F172A]/80 backdrop-blur-sm">
-            <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="bg-white rounded-[32px] p-8 w-full max-w-md shadow-2xl relative">
-                <button onClick={() => setCampaignToDelete(null)} className="absolute right-6 top-6 text-slate-400 hover:text-[#0F172A]">
-                    <AlertCircle size={24} />
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-[#0F172A]/80 backdrop-blur-sm">
+            <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="bg-white rounded-3xl sm:rounded-[32px] p-5 sm:p-8 w-full max-w-md max-h-[92dvh] overflow-y-auto shadow-2xl relative">
+                <button onClick={() => setCampaignToDelete(null)} className="absolute right-4 top-4 sm:right-6 sm:top-6 text-slate-400 hover:text-[#0F172A]">
+                    <AlertCircle size={22} />
                 </button>
-                <div className="p-4 bg-rose-50 text-rose-600 rounded-2xl border border-rose-100 w-12 h-12 flex items-center justify-center mb-6">
-                    <Trash2 size={24} />
+                <div className="p-3.5 sm:p-4 bg-rose-50 text-rose-600 rounded-2xl border border-rose-100 w-11 h-11 sm:w-12 sm:h-12 flex items-center justify-center mb-5 sm:mb-6">
+                    <Trash2 size={22} />
                 </div>
-                <h3 className="text-xl font-black text-[#0F172A] uppercase italic mb-2">¿Eliminar Campaña?</h3>
+                <h3 className="text-lg sm:text-xl font-black text-[#0F172A] uppercase italic mb-2 pr-8">¿Eliminar Campaña?</h3>
                 <p className="text-slate-500 text-sm mb-6 leading-relaxed">
                     Estás a punto de eliminar permanentemente la campaña <span className="font-bold text-slate-800">"{campaignToDelete.name}"</span> y todo su historial de métricas, leads y creativos. Esta acción no se puede deshacer.
                 </p>
-                <div className="flex gap-4">
+                <div className="flex flex-col-reverse sm:flex-row gap-2.5 sm:gap-4">
                     <button 
                         onClick={() => setCampaignToDelete(null)}
-                        className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 px-6 py-4 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all text-center"
+                        className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 px-5 sm:px-6 py-3.5 sm:py-4 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all text-center"
                     >
                         Cancelar
                     </button>
                     <button 
                         onClick={() => handleDeleteCampaign(campaignToDelete.id)}
-                        className="flex-1 bg-rose-600 hover:bg-rose-700 text-white px-6 py-4 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all text-center"
+                        className="flex-1 bg-rose-600 hover:bg-rose-700 text-white px-5 sm:px-6 py-3.5 sm:py-4 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all text-center"
                     >
                         Eliminar
                     </button>
@@ -654,16 +654,16 @@ const CreateCampaignModal: React.FC<{ onClose: () => void, onSubmit: (c: AdCampa
     }
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0F172A]/80 backdrop-blur-sm">
-            <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="bg-white rounded-[32px] p-8 w-full max-w-lg shadow-2xl relative">
-                <button onClick={onClose} className="absolute right-6 top-6 text-slate-400 hover:text-[#0F172A]"><AlertCircle size={24} /></button>
-                <h3 className="text-2xl font-black text-[#0F172A] uppercase italic mb-6">Nuevo Informe</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-[#0F172A]/80 backdrop-blur-sm">
+            <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="bg-white rounded-3xl sm:rounded-[32px] p-5 sm:p-8 w-full max-w-lg max-h-[92dvh] overflow-y-auto shadow-2xl relative">
+                <button onClick={onClose} className="absolute right-4 top-4 sm:right-6 sm:top-6 text-slate-400 hover:text-[#0F172A]"><AlertCircle size={22} /></button>
+                <h3 className="text-xl sm:text-2xl font-black text-[#0F172A] uppercase italic mb-5 sm:mb-6 pr-8">Nuevo Informe</h3>
                 <form onSubmit={handleSubmit} className="space-y-4">
                     <div>
                         <label className="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Nombre</label>
                         <input required type="text" value={name} onChange={e => setName(e.target.value)} className="w-full bg-slate-50 border-2 border-slate-100 rounded-xl px-4 py-3 text-sm font-bold outline-none focus:border-blue-500" placeholder="Ej. Captación Nordelta" />
                     </div>
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                             <label className="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Plataforma</label>
                             <select value={platform} onChange={e => setPlatform(e.target.value as any)} className="w-full bg-slate-50 border-2 border-slate-100 rounded-xl px-4 py-3 text-sm font-bold outline-none focus:border-blue-500">
@@ -677,7 +677,7 @@ const CreateCampaignModal: React.FC<{ onClose: () => void, onSubmit: (c: AdCampa
                             <input required type="number" min="0" value={budget} onChange={e => setBudget(Number(e.target.value))} className="w-full bg-slate-50 border-2 border-slate-100 rounded-xl px-4 py-3 text-sm font-bold outline-none focus:border-blue-500" />
                         </div>
                     </div>
-                    <button type="submit" className="w-full bg-[#0F172A] text-white px-8 py-4 rounded-xl text-[10px] font-black uppercase tracking-widest mt-6">
+                    <button type="submit" className="w-full bg-[#0F172A] text-white px-6 sm:px-8 py-4 rounded-xl text-[10px] font-black uppercase tracking-widest mt-6">
                         Confirmar y Empezar
                     </button>
                 </form>
@@ -725,10 +725,10 @@ const CreateWeeklyReportModal: React.FC<{
     }
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0F172A]/80 backdrop-blur-sm">
-            <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="bg-white rounded-[32px] p-8 w-full max-w-lg shadow-2xl relative">
-                <button onClick={onClose} className="absolute right-6 top-6 text-slate-400 hover:text-[#0F172A]"><AlertCircle size={24} /></button>
-                <h3 className="text-2xl font-black text-[#0F172A] uppercase italic mb-6">Nuevo Informe Semanal</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-[#0F172A]/80 backdrop-blur-sm">
+            <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="bg-white rounded-3xl sm:rounded-[32px] p-5 sm:p-8 w-full max-w-lg max-h-[92dvh] overflow-y-auto shadow-2xl relative">
+                <button onClick={onClose} className="absolute right-4 top-4 sm:right-6 sm:top-6 text-slate-400 hover:text-[#0F172A]"><AlertCircle size={22} /></button>
+                <h3 className="text-xl sm:text-2xl font-black text-[#0F172A] uppercase italic mb-5 sm:mb-6 pr-8">Nuevo Informe Semanal</h3>
                 <form onSubmit={handleSubmit} className="space-y-4">
                     <div>
                         <label className="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Nombre de la Gestión / Anuncio</label>
@@ -3595,12 +3595,12 @@ const CreativesTab: React.FC<{
 
             {/* Modal to pick leads from Farming */}
             {farmingPickerCreativeId && (
-                <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-                    <div className="bg-white rounded-[32px] border border-slate-200 shadow-2xl max-w-2xl w-full overflow-hidden animate-in fade-in zoom-in-95 flex flex-col max-h-[85vh]">
-                        <div className="p-6 bg-emerald-600 text-white flex justify-between items-center shrink-0">
-                            <div className="flex items-center gap-3">
-                                <Sprout size={22} className="text-emerald-100" />
-                                <h3 className="text-lg font-black uppercase italic">
+                <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-2.5 sm:p-4">
+                    <div className="bg-white rounded-3xl sm:rounded-[32px] border border-slate-200 shadow-2xl max-w-2xl w-full overflow-hidden animate-in fade-in zoom-in-95 flex flex-col max-h-[92dvh]">
+                        <div className="p-4 sm:p-6 bg-emerald-600 text-white flex justify-between items-center gap-3 shrink-0">
+                            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                                <Sprout size={20} className="text-emerald-100 shrink-0" />
+                                <h3 className="text-sm sm:text-lg font-black uppercase italic truncate">
                                     Asignar Contactos desde Farming
                                 </h3>
                             </div>
@@ -3609,13 +3609,13 @@ const CreativesTab: React.FC<{
                                     setFarmingPickerCreativeId(null);
                                     setPickedFarmingLeadIds([]);
                                 }}
-                                className="text-emerald-200 hover:text-white font-black text-xl"
+                                className="text-emerald-200 hover:text-white font-black text-xl shrink-0"
                             >
                                 ✕
                             </button>
                         </div>
 
-                        <div className="p-6 space-y-4 overflow-y-auto flex-1">
+                        <div className="p-4 sm:p-6 space-y-4 overflow-y-auto flex-1">
                             <p className="text-xs font-bold text-slate-500">
                                 Selecciona uno o varios contactos de tu base de datos de Farming para asignarlos a este anuncio.
                             </p>
@@ -3625,8 +3625,8 @@ const CreativesTab: React.FC<{
                                     No hay contactos cargados en Farming. Importa un archivo CSV en la sección Farming primero.
                                 </div>
                             ) : (
-                                <div className="border border-slate-200 rounded-2xl overflow-hidden">
-                                    <table className="w-full text-xs">
+                                <div className="border border-slate-200 rounded-2xl overflow-x-auto">
+                                    <table className="w-full min-w-[480px] text-xs">
                                         <thead>
                                             <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-black uppercase tracking-wider text-[9px]">
                                                 <th className="p-3 w-10 text-center">
@@ -3679,14 +3679,14 @@ const CreativesTab: React.FC<{
                             )}
                         </div>
 
-                        <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-3 shrink-0">
+                        <div className="p-4 bg-slate-50 border-t border-slate-100 flex flex-wrap justify-end gap-2.5 sm:gap-3 shrink-0">
                             <button
                                 type="button"
                                 onClick={() => {
                                     setFarmingPickerCreativeId(null);
                                     setPickedFarmingLeadIds([]);
                                 }}
-                                className="px-5 py-2.5 text-xs font-bold text-slate-500 hover:text-slate-800"
+                                className="w-full sm:w-auto px-5 py-2.5 text-xs font-bold text-slate-500 hover:text-slate-800 text-center"
                             >
                                 Cancelar
                             </button>
@@ -3694,7 +3694,7 @@ const CreativesTab: React.FC<{
                                 type="button"
                                 disabled={pickedFarmingLeadIds.length === 0}
                                 onClick={() => handleAssignFarmingLeads(farmingPickerCreativeId)}
-                                className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all shadow-md shadow-emerald-200 flex items-center gap-2 cursor-pointer"
+                                className="w-full sm:w-auto justify-center bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all shadow-md shadow-emerald-200 flex items-center gap-2 cursor-pointer"
                             >
                                 <CheckCircle2 size={14} /> Asignar {pickedFarmingLeadIds.length} Contactos
                             </button>
@@ -4595,9 +4595,9 @@ const ImportMetaExcelModal: React.FC<{ onClose: () => void, onImport: (m: AdMetr
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0F172A]/80 backdrop-blur-sm">
-            <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="bg-white rounded-[32px] p-8 w-full max-w-2xl shadow-2xl relative max-h-[90vh] overflow-y-auto">
-                <button onClick={onClose} className="absolute right-6 top-6 text-slate-400 hover:text-[#0F172A]"><AlertCircle size={24} /></button>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-[#0F172A]/80 backdrop-blur-sm">
+            <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="bg-white rounded-3xl sm:rounded-[32px] p-5 sm:p-8 w-full max-w-2xl shadow-2xl relative max-h-[92dvh] overflow-y-auto">
+                <button onClick={onClose} className="absolute right-4 top-4 sm:right-6 sm:top-6 text-slate-400 hover:text-[#0F172A]"><AlertCircle size={22} /></button>
                 
                 {preview ? (
                     <div className="space-y-6">

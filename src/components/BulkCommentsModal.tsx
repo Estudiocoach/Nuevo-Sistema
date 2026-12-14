@@ -277,23 +277,23 @@ export const BulkCommentsModal: React.FC<BulkCommentsModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[140] flex items-center justify-center p-0 md:p-6 bg-[#0F172A]/80 backdrop-blur-xl"
+      className="fixed inset-0 z-[140] flex items-center justify-center p-2.5 sm:p-6 bg-[#0F172A]/80 backdrop-blur-xl"
       onClick={onClose}
     >
       <motion.div
         initial={{ scale: 0.95, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         exit={{ opacity: 0, scale: 0.95 }}
-        className="bg-white rounded-[40px] shadow-2xl w-full h-full md:h-auto md:max-h-[92vh] md:max-w-4xl p-6 md:p-10 flex flex-col"
+        className="bg-white rounded-3xl md:rounded-[40px] shadow-2xl w-full max-h-[92dvh] md:max-w-4xl p-4 sm:p-6 md:p-10 flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between mb-6 shrink-0">
-          <div>
+        <div className="flex items-start justify-between gap-3 mb-4 sm:mb-6 shrink-0">
+          <div className="min-w-0">
             <span className="text-[10px] bg-indigo-50 text-indigo-700 px-3 py-1 rounded-full font-black uppercase tracking-widest leading-none mb-2 inline-block">
               Historial de Comentarios
             </span>
-            <h3 className="text-2xl font-black text-[#0F172A] italic uppercase tracking-tighter">
+            <h3 className="text-xl sm:text-2xl font-black text-[#0F172A] italic uppercase tracking-tighter leading-tight">
               Agregar Comentarios en Masa (CRM)
             </h3>
             <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1">
@@ -302,7 +302,7 @@ export const BulkCommentsModal: React.FC<BulkCommentsModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="p-3 bg-slate-100 hover:bg-slate-200 rounded-2xl text-slate-500 transition-colors"
+            className="p-2.5 sm:p-3 bg-slate-100 hover:bg-slate-200 rounded-2xl text-slate-500 transition-colors shrink-0"
           >
             <XIcon size={20} />
           </button>
@@ -393,24 +393,24 @@ export const BulkCommentsModal: React.FC<BulkCommentsModalProps> = ({
         {step === "validation" && (
           <div className="flex-1 flex flex-col min-h-0 space-y-4">
             {/* Stat Row */}
-            <div className="grid grid-cols-3 gap-4 shrink-0 bg-slate-50 p-4 rounded-[24px] border border-slate-100">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 shrink-0 bg-slate-50 p-3 sm:p-4 rounded-2xl sm:rounded-[24px] border border-slate-100">
               <div className="text-center">
                 <p className="text-[10px] text-slate-400 font-black uppercase tracking-widest leading-none mb-1">Match Exacto</p>
-                <p className="text-xl font-black text-emerald-600 italic tracking-tighter">{exactMatches} de {parsedRows.length}</p>
+                <p className="text-lg sm:text-xl font-black text-emerald-600 italic tracking-tighter">{exactMatches} de {parsedRows.length}</p>
               </div>
-              <div className="text-center border-x border-slate-250">
+              <div className="text-center sm:border-x border-slate-200 py-2 sm:py-0 border-y sm:border-y-0">
                 <p className="text-[10px] text-slate-400 font-black uppercase tracking-widest leading-none mb-1">Sugerido</p>
-                <p className="text-xl font-black text-amber-600 italic tracking-tighter">{suggestedMatches} de {parsedRows.length}</p>
+                <p className="text-lg sm:text-xl font-black text-amber-600 italic tracking-tighter">{suggestedMatches} de {parsedRows.length}</p>
               </div>
               <div className="text-center">
                 <p className="text-[10px] text-slate-400 font-black uppercase tracking-widest leading-none mb-1">Sin Match / Omitidos</p>
-                <p className="text-xl font-black text-rose-600 italic tracking-tighter">{unmatched} omitidos</p>
+                <p className="text-lg sm:text-xl font-black text-rose-600 italic tracking-tighter">{unmatched} omitidos</p>
               </div>
             </div>
 
             {/* Verification Table */}
-            <div className="flex-1 overflow-y-auto border border-slate-100 rounded-3xl custom-scrollbar overscroll-contain">
-              <table className="w-full text-left border-collapse">
+            <div className="flex-1 overflow-auto border border-slate-100 rounded-2xl sm:rounded-3xl custom-scrollbar overscroll-contain">
+              <table className="w-full min-w-[600px] text-left border-collapse">
                 <thead>
                   <tr className="bg-slate-50/80 sticky top-0 backdrop-blur-md z-10 border-b border-slate-100 text-[10px] font-black uppercase tracking-widest text-[#0F172A] italic">
                     <th className="p-4 w-12 text-center text-slate-450">Fila</th>
@@ -491,24 +491,24 @@ export const BulkCommentsModal: React.FC<BulkCommentsModalProps> = ({
             </div>
 
             {/* Back & Confirm Action Panel */}
-            <div className="flex flex-col md:flex-row gap-4 mt-6 shrink-0 justify-between items-center bg-slate-50 p-6 rounded-3xl border border-slate-100">
+            <div className="flex flex-col md:flex-row gap-3 sm:gap-4 mt-4 sm:mt-6 shrink-0 justify-between items-stretch md:items-center bg-slate-50 p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-slate-100">
               <button
                 onClick={() => setStep("input")}
-                className="w-full md:w-auto px-6 py-3 border border-slate-300 text-slate-600 rounded-2xl font-black uppercase text-[10px] tracking-widest bg-white hover:bg-slate-50"
+                className="w-full md:w-auto px-5 py-3 border border-slate-300 text-slate-600 rounded-2xl font-black uppercase text-[10px] tracking-widest bg-white hover:bg-slate-50"
               >
                 ← Volver y Editar
               </button>
 
-              <div className="flex flex-col md:flex-row gap-4 w-full md:w-auto">
+              <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 w-full md:w-auto">
                 <button
                   onClick={onClose}
-                  className="px-6 py-3 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-2xl font-black uppercase text-[10px] tracking-widest text-center"
+                  className="w-full sm:w-auto px-5 py-3 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-2xl font-black uppercase text-[10px] tracking-widest text-center"
                 >
                   Cancelar Todo
                 </button>
                 <button
                   onClick={handleSaveBulkComments}
-                  className="px-8 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl font-black uppercase text-[10px] tracking-widest shadow-xl shadow-indigo-200 tracking-wider transition-all hover:scale-105 text-center flex items-center justify-center gap-2"
+                  className="w-full sm:w-auto px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl font-black uppercase text-[10px] tracking-widest shadow-xl shadow-indigo-200 transition-all hover:scale-105 text-center flex items-center justify-center gap-2"
                 >
                   <CheckCircle2 size={14} /> Confirmar {parsedRows.filter(r => r.matchedContactId !== "none").length} Comentarios
                 </button>

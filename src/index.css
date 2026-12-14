@@ -17,9 +17,20 @@
 }
 
 @layer base {
+  html,
+  body {
+    overflow-x: clip;
+    max-width: 100%;
+  }
+
   body {
     @apply text-slate-800 bg-slate-50 antialiased;
     font-family: var(--font-sans);
+  }
+
+  img,
+  video {
+    max-width: 100%;
   }
 
   h1, h2, h3, h4, h5, h6 {

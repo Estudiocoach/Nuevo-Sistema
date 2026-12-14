@@ -35,13 +35,13 @@ export const ClientPlanView: React.FC<ClientPlanViewProps> = ({
 
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="pb-20">
-      <div className="relative h-[240px] rounded-[32px] overflow-hidden mb-10 bg-[#0F172A] flex items-center px-12 group shadow-2xl">
+      <div className="relative min-h-[200px] sm:h-[240px] rounded-3xl sm:rounded-[32px] overflow-hidden mb-8 sm:mb-10 bg-[#0F172A] flex items-center py-6 sm:py-0 px-5 sm:px-12 group shadow-2xl">
         <div className="absolute inset-0 opacity-40">
           <div className="absolute inset-0 bg-gradient-to-r from-blue-600/30 to-purple-600/30 blur-2xl transform scale-150 rotate-12" />
           <div className="absolute top-0 right-0 w-64 h-64 bg-blue-400/20 rounded-full blur-3xl animate-pulse" />
         </div>
 
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between w-full gap-6">
+        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between w-full gap-5 sm:gap-6">
           <div className="space-y-2">
             <div className="flex items-center gap-2 mb-2">
               <span className="px-2 py-1 bg-blue-500/20 border border-blue-400/30 rounded text-[10px] font-bold text-blue-300 uppercase tracking-[0.2em]">
@@ -49,24 +49,24 @@ export const ClientPlanView: React.FC<ClientPlanViewProps> = ({
               </span>
               <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
             </div>
-            <h2 className="text-4xl md:text-5xl font-black text-white tracking-tighter leading-none italic uppercase flex items-center gap-4">
+            <h2 className="text-2xl sm:text-4xl md:text-5xl font-black text-white tracking-tighter leading-none italic uppercase flex items-center gap-4">
               {clients.find((c) => c.id === activeClientId)?.name || 'Tu Estrategia'}
             </h2>
-            <p className="text-blue-100/60 font-medium max-w-md">
+            <p className="text-sm sm:text-base text-blue-100/60 font-medium max-w-md">
               Visualización maestra de contenido y aprobaciones en tiempo real.
             </p>
           </div>
 
-          <div className="flex gap-4">
-            <div className="bg-white/5 backdrop-blur-md border border-white/10 p-4 rounded-2xl min-w-[140px]">
+          <div className="flex flex-wrap gap-3 sm:gap-4">
+            <div className="flex-1 sm:flex-none bg-white/5 backdrop-blur-md border border-white/10 p-3.5 sm:p-4 rounded-2xl min-w-[120px] sm:min-w-[140px]">
               <p className="text-[10px] font-bold text-blue-200/50 uppercase mb-1">Publicado</p>
               <div className="flex items-end gap-1">
-                <span className="text-3xl font-black text-white leading-none">{publishedPct}%</span>
+                <span className="text-2xl sm:text-3xl font-black text-white leading-none">{publishedPct}%</span>
               </div>
             </div>
-            <div className="bg-white/5 backdrop-blur-md border border-white/10 p-4 rounded-2xl min-w-[140px]">
+            <div className="flex-1 sm:flex-none bg-white/5 backdrop-blur-md border border-white/10 p-3.5 sm:p-4 rounded-2xl min-w-[120px] sm:min-w-[140px]">
               <p className="text-[10px] font-bold text-blue-200/50 uppercase mb-1">Total Piezas</p>
-              <span className="text-3xl font-black text-white leading-none">{visibleTotalPieces}</span>
+              <span className="text-2xl sm:text-3xl font-black text-white leading-none">{visibleTotalPieces}</span>
             </div>
           </div>
         </div>
@@ -96,7 +96,7 @@ export const ClientPlanView: React.FC<ClientPlanViewProps> = ({
                   {sprint.storiesStatus === 'Sent' && (
                     <button
                       onClick={() => onSelectStorySprint(sprint.id)}
-                      className="w-full p-5 bg-gradient-to-br from-pink-50 to-blue-50 border-2 border-pink-100 rounded-3xl hover:shadow-lg transition-all text-left flex items-center justify-between group mb-6"
+                      className="w-full p-4 sm:p-5 bg-gradient-to-br from-pink-50 to-blue-50 border-2 border-pink-100 rounded-3xl hover:shadow-lg transition-all text-left flex flex-wrap items-center justify-between gap-3 group mb-6"
                     >
                       <div className="flex items-center gap-4">
                         <div className="w-12 h-12 rounded-2xl bg-white shadow-sm flex items-center justify-center text-pink-500 group-hover:scale-110 transition-transform">
@@ -145,8 +145,8 @@ export const ClientPlanView: React.FC<ClientPlanViewProps> = ({
                                       : 'bg-white border-[#F1F5F9] hover:border-[#E2E8F0]'
                               }`}
                             >
-                              <div className="flex items-center justify-between gap-4">
-                                <div className="flex items-center gap-4">
+                              <div className="flex items-start sm:items-center justify-between gap-3 sm:gap-4">
+                                <div className="flex items-center gap-3 sm:gap-4 min-w-0">
                                   <div
                                     className={`w-12 h-12 rounded-2xl flex items-center justify-center font-black shadow-inner transform -rotate-3 transition-transform group-hover:rotate-0 ${
                                       content.format === 'Reel'

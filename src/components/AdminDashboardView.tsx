@@ -68,13 +68,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
   return (
     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-12 pb-20">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-8 text-[#0F172A]">
-        <div className="flex items-center gap-6">
-          <div className="w-16 h-16 bg-[#0F172A] rounded-[24px] flex items-center justify-center shadow-xl shadow-slate-900/10">
-            <Shield className="text-white" size={32} />
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6 text-[#0F172A]">
+        <div className="flex items-center gap-4 sm:gap-6 min-w-0">
+          <div className="w-14 h-14 sm:w-16 sm:h-16 bg-[#0F172A] rounded-2xl sm:rounded-[24px] flex items-center justify-center shadow-xl shadow-slate-900/10 shrink-0">
+            <Shield className="text-white" size={28} />
           </div>
-          <div>
-            <h2 className="text-3xl font-black text-[#0F172A] italic uppercase tracking-tighter leading-none">
+          <div className="min-w-0">
+            <h2 className="text-2xl sm:text-3xl font-black text-[#0F172A] italic uppercase tracking-tighter leading-none">
               Control <span className="text-blue-600">Operativo</span>
             </h2>
             <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.25em] mt-2 italic">
@@ -108,7 +108,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 }
               }
             }}
-            className="px-4 py-2 bg-red-50 text-red-600 border border-red-100 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-red-100 transition-all flex items-center gap-2"
+            className="w-full md:w-auto justify-center px-4 py-2.5 bg-red-50 text-red-600 border border-red-100 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-red-100 transition-all flex items-center gap-2 shrink-0"
           >
             <Trash2 size={14} />
             Restablecer Equipos
@@ -241,23 +241,27 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         </div>
 
         <div className="bg-white rounded-2xl border border-[#E2E8F0] table-shadow overflow-hidden overflow-x-auto">
-          <div className="px-6 py-4 border-b border-[#E2E8F0] bg-[#F8FAFC] flex justify-between items-center">
+          <div className="px-4 sm:px-6 py-4 border-b border-[#E2E8F0] bg-[#F8FAFC] flex flex-wrap gap-3 justify-between items-center">
             <h4 className="font-bold text-xs uppercase text-[#64748B]">Auditoría de Actividad</h4>
           </div>
-          <div className="p-6">
-            <ActivityLogsReport />
+          <div className="p-3 sm:p-6">
+            <ActivityLogsReport 
+              activeQuarter={activeQuarter}
+              activeClientId={activeClientId}
+              clients={clients}
+            />
           </div>
         </div>
 
         <div className="bg-white rounded-2xl border border-[#E2E8F0] table-shadow overflow-hidden overflow-x-auto">
-          <div className="px-6 py-4 border-b border-[#E2E8F0] bg-[#F8FAFC] flex justify-between items-center">
+          <div className="px-4 sm:px-6 py-4 border-b border-[#E2E8F0] bg-[#F8FAFC] flex flex-wrap gap-3 justify-between items-center">
             <h4 className="font-bold text-xs uppercase text-[#64748B]">Estado de Propiedades (Anual)</h4>
-            <div className="flex gap-2 items-center">
+            <div className="flex flex-wrap gap-2 items-center">
               <span className="text-[10px] text-[#94A3B8]">Filtrar por Cliente:</span>
               <select
                 value={activeClientId || ''}
                 onChange={(e) => setActiveClientId(e.target.value || null)}
-                className="text-[10px] bg-white border border-[#E2E8F0] rounded px-2 py-0.5 outline-none"
+                className="text-[10px] bg-white border border-[#E2E8F0] rounded px-2 py-1 outline-none max-w-full"
               >
                 <option value="">Todos los Clientes</option>
                 {clients.map((c) => (
@@ -268,7 +272,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               </select>
             </div>
           </div>
-          <table className="w-full border-collapse">
+          <div className="overflow-x-auto">
+          <table className="w-full border-collapse min-w-[640px]">
             <thead>
               <tr className="bg-[#F8FAFC]">
                 <th className="px-6 py-4 text-left text-xs font-semibold text-[#64748B] uppercase tracking-wider border-b border-[#E2E8F0]">
@@ -367,6 +372,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               })}
             </tbody>
           </table>
+          </div>
         </div>
       </div>
     </motion.div>

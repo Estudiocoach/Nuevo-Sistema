@@ -430,22 +430,22 @@ export const CRMModule: React.FC<CRMModuleProps> = ({
                 : `Archivo histórico total (${matrizDeDatos.length} registros)`}
             </p>
           </div>
-          <div className="bg-white p-1 rounded-2xl border border-[#E2E8F0] flex gap-1 h-fit shrink-0">
+          <div className="bg-white p-1 rounded-2xl border border-[#E2E8F0] flex gap-1 h-fit w-full sm:w-auto shrink-0">
             <button
               onClick={() => setCrmTab("crm")}
-              className={`flex-1 sm:flex-none px-6 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${crmTab === "crm" ? "bg-[#0F172A] text-white shadow-lg" : "text-[#64748B] hover:bg-slate-50"}`}
+              className={`flex-1 sm:flex-none px-4 sm:px-6 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${crmTab === "crm" ? "bg-[#0F172A] text-white shadow-lg" : "text-[#64748B] hover:bg-slate-50"}`}
             >
               CRM VIVO
             </button>
             <button
               onClick={() => setCrmTab("matriz")}
-              className={`flex-1 sm:flex-none px-6 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${crmTab === "matriz" ? "bg-[#0F172A] text-white shadow-lg" : "text-[#64748B] hover:bg-slate-50"}`}
+              className={`flex-1 sm:flex-none px-4 sm:px-6 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${crmTab === "matriz" ? "bg-[#0F172A] text-white shadow-lg" : "text-[#64748B] hover:bg-slate-50"}`}
             >
               MATRIZ
             </button>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full lg:w-auto">
           {/* Filters Dropdown */}
           <div className="relative">
             <button
@@ -460,7 +460,7 @@ export const CRMModule: React.FC<CRMModuleProps> = ({
                   initial={{ opacity: 0, y: 10, scale: 0.95 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: 10, scale: 0.95 }}
-                  className="absolute right-0 mt-2 w-72 bg-white rounded-[32px] border border-[#E2E8F0] shadow-2xl z-[100] p-6 space-y-6"
+                  className="absolute left-0 sm:left-auto sm:right-0 mt-2 w-[min(18rem,calc(100vw-2rem))] bg-white rounded-3xl sm:rounded-[32px] border border-[#E2E8F0] shadow-2xl z-[100] p-4 sm:p-6 space-y-5 sm:space-y-6"
                 >
                   <div className="flex items-center justify-between">
                     <h4 className="text-[10px] font-black text-[#0F172A] uppercase tracking-widest italic">
@@ -549,9 +549,9 @@ export const CRMModule: React.FC<CRMModuleProps> = ({
               <LayoutGrid size={20} />
             </button>
           </div>
-          <div className="relative">
+          <div className="relative flex-1 min-w-[140px] sm:flex-initial">
             <Search
-              className="absolute left-4 top-1/2 -translate-y-1/2 text-[#94A3B8]"
+              className="absolute left-3.5 sm:left-4 top-1/2 -translate-y-1/2 text-[#94A3B8]"
               size={18}
             />
             <input
@@ -559,7 +559,7 @@ export const CRMModule: React.FC<CRMModuleProps> = ({
               placeholder="Buscar..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="pl-12 pr-6 py-3 bg-white border border-[#E2E8F0] rounded-2xl outline-none focus:border-[#2563EB] w-40 md:w-56 text-sm transition-all"
+              className="pl-10 sm:pl-12 pr-4 sm:pr-6 py-3 bg-white border border-[#E2E8F0] rounded-2xl outline-none focus:border-[#2563EB] w-full sm:w-44 md:w-56 text-sm transition-all"
             />
           </div>
 
@@ -577,7 +577,7 @@ export const CRMModule: React.FC<CRMModuleProps> = ({
                     setSelectedContactIds([]);
                   }
                 }}
-                className="flex items-center gap-2 px-6 py-3 bg-red-500 text-white rounded-2xl font-black uppercase tracking-widest text-[10px] hover:bg-red-600 transition-all shadow-lg shadow-red-500/20"
+                className="flex items-center gap-2 px-4 sm:px-6 py-3 bg-red-500 text-white rounded-2xl font-black uppercase tracking-widest text-[10px] hover:bg-red-600 transition-all shadow-lg shadow-red-500/20"
               >
                 <Trash2 size={16} /> Eliminar {selectedContactIds.length}
               </motion.button>
@@ -587,7 +587,7 @@ export const CRMModule: React.FC<CRMModuleProps> = ({
           <button
             onClick={exportReport}
             disabled={isExporting}
-            className="flex items-center gap-2 bg-white text-slate-600 border border-slate-200 px-6 py-3 rounded-2xl font-black uppercase tracking-widest text-xs hover:bg-slate-50 transition-all shadow-sm cursor-pointer disabled:opacity-50"
+            className="flex items-center gap-2 bg-white text-slate-600 border border-slate-200 px-4 sm:px-6 py-3 rounded-2xl font-black uppercase tracking-widest text-xs hover:bg-slate-50 transition-all shadow-sm cursor-pointer disabled:opacity-50"
           >
             {isExporting ? <Loader2 className="animate-spin" size={16} /> : <Download size={16} />}
             Exportar
@@ -602,17 +602,17 @@ export const CRMModule: React.FC<CRMModuleProps> = ({
           </button>
           <button
             onClick={() => setIsBulkCommentsModalOpen(true)}
-            className="flex items-center gap-2 border-2 border-indigo-600 text-indigo-600 px-5 py-3 rounded-2xl font-black uppercase tracking-widest text-[10px] hover:bg-indigo-50/50 transition-all cursor-pointer shadow-sm shrink-0"
+            className="flex items-center justify-center gap-2 border-2 border-indigo-600 text-indigo-600 px-4 sm:px-5 py-3 rounded-2xl font-black uppercase tracking-widest text-[10px] hover:bg-indigo-50/50 transition-all cursor-pointer shadow-sm max-w-full whitespace-normal text-center leading-tight"
             title="Agregar comentarios en masa"
           >
-            <MessageSquare size={16} /> Agregar comentarios en masa
+            <MessageSquare size={16} className="shrink-0" /> <span>Agregar comentarios en masa</span>
           </button>
           <button
             onClick={() => {
               setSelectedContact(null);
               setIsTypeSelectionOpen(true);
             }}
-            className="flex items-center gap-2 bg-[#0F172A] text-white px-6 py-3 rounded-2xl font-black uppercase tracking-widest text-xs hover:scale-105 transition-all shadow-xl shadow-slate-200 cursor-pointer"
+            className="flex items-center justify-center gap-2 bg-[#0F172A] text-white px-5 sm:px-6 py-3 rounded-2xl font-black uppercase tracking-widest text-xs hover:scale-105 transition-all shadow-xl shadow-slate-200 cursor-pointer"
           >
             <Plus size={16} /> Nuevo
           </button>
@@ -1020,19 +1020,19 @@ const ImportBulkModal: React.FC<{
 
   return (
     <div
-      className="fixed inset-0 z-[130] flex items-center justify-center p-0 md:p-6 bg-[#0F172A]/80 backdrop-blur-xl"
+      className="fixed inset-0 z-[130] flex items-center justify-center p-2.5 sm:p-6 bg-[#0F172A]/80 backdrop-blur-xl"
       onClick={onClose}
     >
       <motion.div
         initial={{ scale: 0.9, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         exit={{ opacity: 0, scale: 0.95 }}
-        className="bg-white rounded-[40px] shadow-2xl w-full h-full md:h-auto md:max-h-[90vh] md:max-w-2xl p-6 md:p-10 flex flex-col"
+        className="bg-white rounded-3xl sm:rounded-[40px] shadow-2xl w-full max-h-[92dvh] md:max-w-2xl p-4 sm:p-6 md:p-10 flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between mb-8">
-          <div>
-            <h3 className="text-2xl font-black text-[#0F172A] italic uppercase tracking-tighter">
+        <div className="flex items-center justify-between mb-6 sm:mb-8 gap-3">
+          <div className="min-w-0">
+            <h3 className="text-xl sm:text-2xl font-black text-[#0F172A] italic uppercase tracking-tighter truncate">
               Importar Prospectos
             </h3>
             <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1">
@@ -1041,13 +1041,13 @@ const ImportBulkModal: React.FC<{
           </div>
           <button
             onClick={onClose}
-            className="p-3 bg-slate-100 hover:bg-slate-200 rounded-2xl text-slate-500 transition-colors"
+            className="p-2.5 sm:p-3 bg-slate-100 hover:bg-slate-200 rounded-2xl text-slate-500 transition-colors shrink-0"
           >
-            <XIcon size={24} />
+            <XIcon size={20} />
           </button>
         </div>
 
-        <div className="mb-6 flex justify-between items-center bg-blue-50/50 p-4 shrink-0 rounded-2xl border border-blue-100">
+        <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-blue-50/50 p-4 shrink-0 rounded-2xl border border-blue-100">
           <div>
             <h4 className="text-sm font-bold text-blue-900">
               ¿Necesitas el formato correcto?
@@ -1473,18 +1473,18 @@ export const ContactFormModal: React.FC<{
 
   return (
     <div
-      className="fixed inset-0 z-[140] flex items-center justify-center p-0 md:p-6 bg-[#0F172A]/90 backdrop-blur-xl"
+      className="fixed inset-0 z-[140] flex items-center justify-center p-2.5 sm:p-6 bg-[#0F172A]/90 backdrop-blur-xl"
       onClick={onClose}
     >
       <motion.div
         initial={{ y: 50, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
-        className="bg-white md:rounded-[48px] shadow-2xl w-full md:max-w-4xl h-full md:max-h-[90vh] overflow-hidden flex flex-col"
+        className="bg-white rounded-3xl md:rounded-[48px] shadow-2xl w-full md:max-w-4xl max-h-[92dvh] overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="p-6 md:p-10 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white z-10">
-          <div>
-            <h3 className="text-2xl md:text-3xl font-black text-[#0F172A] italic uppercase tracking-tighter leading-none">
+        <div className="p-4 sm:p-6 md:p-10 border-b border-slate-100 flex items-center justify-between gap-3 sticky top-0 bg-white z-10">
+          <div className="min-w-0">
+            <h3 className="text-xl sm:text-2xl md:text-3xl font-black text-[#0F172A] italic uppercase tracking-tighter leading-none truncate">
               {contact
                 ? "Edición de Perfil Comercial"
                 : "Registro de Nuevo Prospecto"}
@@ -1495,14 +1495,14 @@ export const ContactFormModal: React.FC<{
           </div>
           <button
             onClick={onClose}
-            className="p-4 bg-slate-50 hover:bg-slate-100 rounded-2xl transition-all text-slate-400"
+            className="p-2.5 sm:p-4 bg-slate-50 hover:bg-slate-100 rounded-2xl transition-all text-slate-400 shrink-0"
           >
-            <XIcon size={24} />
+            <XIcon size={22} />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto overscroll-contain p-6 md:p-10 custom-scrollbar bg-white">
-          <div className="flex flex-col md:flex-row items-center gap-10 mb-14 p-10 bg-slate-50/50 rounded-[48px] border border-slate-100 shadow-inner">
+        <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 md:p-10 custom-scrollbar bg-white">
+          <div className="flex flex-col md:flex-row items-center gap-6 sm:gap-10 mb-8 sm:mb-14 p-5 sm:p-10 bg-slate-50/50 rounded-3xl sm:rounded-[48px] border border-slate-100 shadow-inner">
             <div className="w-40 h-40 rounded-[48px] bg-white border-8 border-white shadow-2xl flex items-center justify-center overflow-hidden relative group shrink-0 ring-1 ring-slate-100">
               {formData.avatar ? (
                 <img
@@ -2089,7 +2089,7 @@ export const ContactDetailSheet: React.FC<{
 
   return (
     <div
-      className="fixed inset-0 z-[120] flex items-center justify-center p-0 md:p-6 bg-[#0F172A]/90 backdrop-blur-xl"
+      className="fixed inset-0 z-[120] flex items-center justify-center p-2.5 sm:p-6 bg-[#0F172A]/90 backdrop-blur-xl"
       onClick={onClose}
     >
       <motion.div
@@ -2097,11 +2097,11 @@ export const ContactDetailSheet: React.FC<{
         animate={{ y: 0, opacity: 1 }}
         exit={{ y: "100%", opacity: 0 }}
         transition={{ type: "spring", damping: 25, stiffness: 200 }}
-        className="bg-[#F8FAFC] w-full md:max-w-6xl md:rounded-[48px] overflow-hidden shadow-2xl flex flex-col h-full md:h-[92vh]"
+        className="bg-[#F8FAFC] w-full md:max-w-6xl rounded-3xl md:rounded-[48px] overflow-hidden shadow-2xl flex flex-col max-h-[92dvh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header - Corporate Real Estate Style */}
-        <div className="bg-[#0F172A] text-white p-6 md:p-14 relative overflow-hidden flex-shrink-0">
+        <div className="bg-[#0F172A] text-white p-4 sm:p-6 md:p-14 relative overflow-hidden flex-shrink-0">
           <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-blue-500/10 rounded-full blur-[120px] -mr-40 -mt-40" />
 
           <div className="flex flex-col md:flex-row items-center md:items-end justify-between relative z-10 gap-8">

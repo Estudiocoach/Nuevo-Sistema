@@ -53,7 +53,7 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
     if (!isOpen) return null;
 
     return (
-      <div className="fixed inset-0 z-[100] flex items-center justify-center p-6">
+      <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-6">
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -66,7 +66,7 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
           initial={{ opacity: 0, scale: 0.95, y: 20 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: 20 }}
-          className="bg-white p-10 rounded-[40px] shadow-2xl w-full max-w-md relative z-10"
+          className="bg-white p-6 sm:p-10 rounded-3xl sm:rounded-[40px] shadow-2xl w-full max-w-md max-h-[92dvh] overflow-y-auto relative z-10"
         >
           <button
             onClick={onClose}

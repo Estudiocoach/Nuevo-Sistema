@@ -87,43 +87,46 @@ export const PerformanceModal: React.FC<PerformanceModalProps> = ({ isOpen, spri
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-[130] flex items-center justify-center p-0 md:p-6 bg-[#0F172A]/90 backdrop-blur-xl" onClick={onClose}>
+        <div className="fixed inset-0 z-[130] flex items-center justify-center p-2.5 sm:p-4 md:p-6 bg-[#0F172A]/90 backdrop-blur-xl" onClick={onClose}>
           <motion.div
             initial={{ scale: 0.95, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             exit={{ scale: 0.95, opacity: 0 }}
-            className="relative w-full h-full md:h-auto md:max-h-[90vh] md:max-w-6xl bg-white md:rounded-[40px] shadow-2xl overflow-hidden flex flex-col max-h-screen"
+            className="relative w-full h-auto max-h-[92dvh] md:max-h-[90vh] md:max-w-6xl bg-white rounded-3xl md:rounded-[40px] shadow-2xl overflow-hidden flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
-            <div className="p-8 md:p-12 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-6 bg-white sticky top-0 z-10">
-              <div className="flex items-center gap-6">
-                <div className="w-16 h-16 rounded-[24px] bg-[#0F172A] flex items-center justify-center text-white shadow-xl shrink-0">
-                  <Activity size={32} />
+            <div className="p-4 sm:p-8 md:p-12 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white sticky top-0 z-10 shrink-0">
+              <div className="flex items-center gap-3 sm:gap-6 min-w-0">
+                <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl sm:rounded-[24px] bg-[#0F172A] flex items-center justify-center text-white shadow-xl shrink-0">
+                  <Activity size={24} className="sm:w-8 sm:h-8" />
                 </div>
-                <div>
-                  <h3 className="text-2xl md:text-3xl font-black text-[#0F172A] uppercase italic tracking-tighter">Performance & Tendencias</h3>
+                <div className="min-w-0">
+                  <h3 className="text-xl sm:text-2xl md:text-3xl font-black text-[#0F172A] uppercase italic tracking-tighter">Performance & Tendencias</h3>
                   <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mt-1">Dashboard Comparativo de Evolución Semanal</p>
                 </div>
               </div>
-              <button 
-                onClick={onClose}
-                className="absolute top-6 right-6 md:static p-4 bg-slate-100 text-[#0F172A] hover:bg-slate-200 rounded-full transition-all shrink-0"
-              >
-                <X size={24} />
-              </button>
-              <button 
-                onClick={onOpenImport}
-                className="absolute top-6 right-20 md:static p-4 bg-blue-600 text-white hover:bg-blue-700 rounded-full transition-all shrink-0"
-              >
-                <FileSpreadsheet size={24} />
-              </button>
+              <div className="flex items-center gap-2 sm:gap-3 shrink-0 self-end sm:self-auto">
+                <button 
+                  onClick={onOpenImport}
+                  className="p-3 sm:p-4 bg-blue-600 text-white hover:bg-blue-700 rounded-full transition-all shrink-0"
+                  title="Importar datos"
+                >
+                  <FileSpreadsheet size={20} className="sm:w-6 sm:h-6" />
+                </button>
+                <button 
+                  onClick={onClose}
+                  className="p-3 sm:p-4 bg-slate-100 text-[#0F172A] hover:bg-slate-200 rounded-full transition-all shrink-0"
+                >
+                  <X size={20} className="sm:w-6 sm:h-6" />
+                </button>
+              </div>
             </div>
 
             {/* Content area */}
-            <div className="flex-1 overflow-y-auto overscroll-contain p-8 md:p-12 custom-scrollbar">
+            <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-8 md:p-12 custom-scrollbar">
               {/* Metric Selectors */}
-              <div className="flex flex-wrap gap-4 mb-10">
+              <div className="flex flex-wrap gap-2.5 sm:gap-4 mb-6 sm:mb-10">
                 {(Object.keys(metricsConfig) as MetricKey[]).map(key => {
                   const isSelected = selectedMetrics.includes(key);
                   const config = metricsConfig[key];
@@ -131,22 +134,22 @@ export const PerformanceModal: React.FC<PerformanceModalProps> = ({ isOpen, spri
                     <button 
                       key={key}
                       onClick={() => toggleMetric(key)}
-                      className={`flex items-center gap-3 px-6 py-4 rounded-[20px] transition-all border-2 ${
+                      className={`flex items-center gap-2 sm:gap-3 px-3.5 sm:px-6 py-2.5 sm:py-4 rounded-2xl sm:rounded-[20px] transition-all border-2 ${
                         isSelected 
-                          ? 'bg-slate-900 border-slate-900 text-white shadow-xl scale-105' 
+                          ? 'bg-slate-900 border-slate-900 text-white shadow-xl sm:scale-105' 
                           : 'bg-white border-slate-100 text-slate-400 hover:border-slate-300'
                       }`}
                     >
                       {isSelected ? <CheckSquare size={16} /> : <Square size={16} />}
-                      <span className="text-[10px] font-black uppercase tracking-[0.2em] italic">{config.label}</span>
-                      <div className="ml-2 opacity-50">{config.icon}</div>
+                      <span className="text-[10px] font-black uppercase tracking-[0.15em] sm:tracking-[0.2em] italic">{config.label}</span>
+                      <div className="ml-1 sm:ml-2 opacity-50">{config.icon}</div>
                     </button>
                   );
                 })}
               </div>
 
               {/* Chart */}
-              <div className="h-[450px] w-full bg-slate-50/50 p-8 rounded-[32px] border border-slate-100 shadow-inner">
+              <div className="h-[260px] sm:h-[450px] w-full bg-slate-50/50 p-3 sm:p-8 rounded-3xl sm:rounded-[32px] border border-slate-100 shadow-inner">
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={chartData} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
                     <defs>
@@ -191,19 +194,19 @@ export const PerformanceModal: React.FC<PerformanceModalProps> = ({ isOpen, spri
               </div>
 
               {/* Stats Summary Grid in Modal */}
-              <div className="grid grid-cols-2 md:grid-cols-5 gap-6 mt-10">
+              <div className="grid grid-cols-2 md:grid-cols-5 gap-3 sm:gap-6 mt-6 sm:mt-10">
                 {(Object.keys(metricsConfig) as MetricKey[]).map(key => {
                   const config = metricsConfig[key];
                   const total = chartData.reduce((acc, d) => acc + (parseFloat(d[key]) || 0), 0);
                   const avg = (total / chartData.length).toFixed(1);
                   
                   return (
-                    <div key={key} className="p-6 rounded-[24px] bg-white border border-slate-100 shadow-sm">
+                    <div key={key} className="p-4 sm:p-6 rounded-2xl sm:rounded-[24px] bg-white border border-slate-100 shadow-sm">
                       <div className="flex items-center gap-2 mb-3">
                          <div style={{ color: config.color }}>{config.icon}</div>
                          <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest leading-none">{config.label}</p>
                       </div>
-                      <h4 className="text-xl font-black text-slate-900 italic tracking-tighter">
+                      <h4 className="text-lg sm:text-xl font-black text-slate-900 italic tracking-tighter">
                         {key === 'engagement' ? `${avg}%` : total.toLocaleString()}
                       </h4>
                       <p className="text-[7px] font-bold text-slate-300 uppercase mt-1">Total del Periodo</p>
@@ -214,7 +217,7 @@ export const PerformanceModal: React.FC<PerformanceModalProps> = ({ isOpen, spri
             </div>
 
             {/* Footer */}
-            <div className="p-8 bg-[#0F172A] flex items-center justify-between text-white/40">
+            <div className="p-4 sm:p-8 bg-[#0F172A] flex flex-wrap items-center justify-between gap-3 text-white/40 shrink-0">
                <div className="flex items-center gap-4">
                   <Calendar size={16} />
                   <span className="text-[10px] font-black uppercase tracking-[0.2em] italic">Análisis Consolidado del Trimestre</span>

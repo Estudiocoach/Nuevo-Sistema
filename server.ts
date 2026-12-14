@@ -2,10 +2,9 @@ import express from "express";
 import path from "path";
 import fs from "fs";
 import dotenv from "dotenv";
-import nodemailer from "nodemailer";
-import { GoogleGenAI } from "@google/genai";
+import type { GoogleGenAI } from "@google/genai";
 
-dotenv.config();
+dotenv.config({ quiet: true });
 
 const DEFAULT_LEAD_RECIPIENT = "administracion@estudiocoach.com";
 
@@ -212,6 +211,8 @@ async function sendLeadViaSmtp(recipient: string, lead: AgencyLeadPayload): Prom
   const from = process.env.SMTP_FROM?.trim() || `Estudio Coach <${user}>`;
   const { subject, text, html } = buildLeadEmailContent(lead);
 
+  const nodemailerMod = await import("nodemailer");
+  const nodemailer = nodemailerMod.default || nodemailerMod;
   const transporter = nodemailer.createTransport({
     host,
     port,
@@ -271,11 +272,12 @@ const fbConfig = loadFirebaseConfig();
 const firestoreBaseUrl = `https://firestore.googleapis.com/v1/projects/${fbConfig.projectId}/databases/${fbConfig.databaseId}/documents`;
 
 let geminiClient: GoogleGenAI | null = null;
-function getServerGeminiClient(): GoogleGenAI | null {
+async function getServerGeminiClient(): Promise<GoogleGenAI | null> {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) return null;
   if (!geminiClient) {
-    geminiClient = new GoogleGenAI({
+    const { GoogleGenAI: GoogleGenAIClient } = await import("@google/genai");
+    geminiClient = new GoogleGenAIClient({
       apiKey,
       httpOptions: {
         headers: {
@@ -627,7 +629,7 @@ async function startServer() {
       return res.status(429).json({ ok: false, error: "Demasiadas solicitudes de IA. Intenta en unos minutos." });
     }
 
-    const ai = getServerGeminiClient();
+    const ai = await getServerGeminiClient();
     if (!ai) {
       return res.status(503).json({ ok: false, error: "El servicio de IA no está configurado en el servidor." });
     }
@@ -670,7 +672,7 @@ Devuelve la sugerencia en formato breve y profesional en español.`,
       return res.status(429).json({ ok: false, error: "Demasiadas solicitudes de IA. Intenta en unos minutos." });
     }
 
-    const ai = getServerGeminiClient();
+    const ai = await getServerGeminiClient();
     if (!ai) {
       return res.status(503).json({ ok: false, error: "El servicio de IA no está configurado en el servidor." });
     }
@@ -811,19 +813,41 @@ ${urlEntries.join("\n")}
     process.env.NODE_ENV === "production" ||
     (typeof __filename !== "undefined" && __filename.includes("dist"));
   let vite: any = null;
+  let vitePromise: Promise<any> | null = null;
+
+  const getVite = async () => {
+    if (vite) return vite;
+    if (!vitePromise) {
+      vitePromise = (async () => {
+        const { createServer: createViteServer } = await import("vite");
+        const instance = await createViteServer({
+          server: { middlewareMode: true, hmr: false, ws: false },
+          appType: "spa",
+        });
+        vite = instance;
+        return instance;
+      })().catch((err) => {
+        vitePromise = null;
+        throw err;
+      });
+    }
+    return vitePromise;
+  };
+
   if (!isProduction) {
-    const { createServer: createViteServer } = await import("vite");
-    vite = await createViteServer({
-      server: { middlewareMode: true, hmr: false, ws: false },
-      appType: "spa",
+    void getVite().catch((err) => {
+      console.error("Failed to initialize Vite dev server:", err);
     });
   }
 
   const getIndexTemplate = async (reqUrl: string): Promise<string> => {
-    if (!isProduction && vite) {
-      const templatePath = path.join(process.cwd(), "index.html");
-      const raw = fs.readFileSync(templatePath, "utf-8");
-      return vite.transformIndexHtml(reqUrl, raw);
+    if (!isProduction) {
+      const v = await getVite();
+      if (v) {
+        const templatePath = path.join(process.cwd(), "index.html");
+        const raw = fs.readFileSync(templatePath, "utf-8");
+        return v.transformIndexHtml(reqUrl, raw);
+      }
     }
     const distTemplate = path.join(distPath, "index.html");
     return fs.readFileSync(distTemplate, "utf-8");
@@ -1085,11 +1109,12 @@ ${urlEntries.join("\n")}
   });
 
   // Vite middleware / Production static handler
-  if (!isProduction && vite) {
+  if (!isProduction) {
     // HMR is disabled in this environment; avoid opening a dead WebSocket from /@vite/client
     app.get("/@vite/client", async (_req, res, next) => {
       try {
-        const result = await vite.transformRequest("/@vite/client");
+        const v = await getVite();
+        const result = await v.transformRequest("/@vite/client");
         if (!result) return next();
         const patched = result.code.replace(
           "transport.connect(createHMRHandler(handleMessage));",
@@ -1102,7 +1127,14 @@ ${urlEntries.join("\n")}
       }
     });
 
-    app.use(vite.middlewares);
+    app.use(async (req, res, next) => {
+      try {
+        const v = await getVite();
+        return v.middlewares(req, res, next);
+      } catch (err) {
+        return next(err);
+      }
+    });
   } else {
     app.use(
       express.static(distPath, {

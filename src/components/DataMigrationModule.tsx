@@ -467,16 +467,16 @@ export const DataMigrationModule: React.FC<DataMigrationModuleProps> = ({
   };
 
   return (
-    <div className="bg-slate-50/50 border border-slate-200/50 p-8 rounded-[36px] space-y-10">
+    <div className="bg-slate-50/50 border border-slate-200/50 p-4 sm:p-6 md:p-8 rounded-3xl sm:rounded-[36px] space-y-6 sm:space-y-10">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 pb-6 border-b border-slate-100">
-        <div className="flex items-center gap-5">
-          <div className="w-14 h-14 bg-gradient-to-br from-[#0F172A] to-slate-800 rounded-2xl flex items-center justify-center text-white shadow-lg shadow-slate-200">
-            <ArrowRightLeft size={26} className="text-blue-400" />
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6 pb-5 sm:pb-6 border-b border-slate-100">
+        <div className="flex items-center gap-3.5 sm:gap-5 min-w-0">
+          <div className="w-12 h-12 sm:w-14 sm:h-14 bg-gradient-to-br from-[#0F172A] to-slate-800 rounded-2xl flex items-center justify-center text-white shadow-lg shadow-slate-200 shrink-0">
+            <ArrowRightLeft size={24} className="text-blue-400" />
           </div>
-          <div>
-            <h3 className="text-xl font-black text-[#0F172A] italic uppercase tracking-tighter flex items-center gap-2">
-              Migración de Datos <span className="text-blue-600 font-extrabold">Entre Trimestres</span>
+          <div className="min-w-0">
+            <h3 className="text-lg sm:text-xl font-black text-[#0F172A] italic uppercase tracking-tighter flex flex-wrap items-center gap-x-2">
+              <span>Migración de Datos</span> <span className="text-blue-600 font-extrabold">Entre Trimestres</span>
             </h3>
             <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1">
               Mueve contenidos de calendario y propiedades conservando todo su estado
@@ -484,8 +484,8 @@ export const DataMigrationModule: React.FC<DataMigrationModuleProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 p-1.5 bg-slate-100 rounded-xl border border-slate-200 text-[10px] font-black uppercase text-slate-500">
-          <Shield size={12} className="text-slate-400 ml-1" />
+        <div className="flex items-center gap-2 p-1.5 px-3 bg-slate-100 rounded-xl border border-slate-200 text-[10px] font-black uppercase text-slate-500 self-start md:self-auto">
+          <Shield size={12} className="text-slate-400 shrink-0" />
           <span>Acceso Restringido - Administradores</span>
         </div>
       </div>
@@ -570,40 +570,40 @@ export const DataMigrationModule: React.FC<DataMigrationModuleProps> = ({
       </div>
 
       {/* Tabs */}
-      <div className="bg-white p-2 rounded-[22px] border border-slate-200 shadow-sm inline-flex w-full md:w-auto">
+      <div className="bg-white p-1.5 sm:p-2 rounded-[22px] border border-slate-200 shadow-sm flex flex-col sm:inline-flex sm:flex-row w-full md:w-auto gap-1">
         <button
           onClick={() => setActiveTab('calendar')}
-          className={`flex-1 md:flex-initial px-6 py-3 rounded-[16px] text-xs font-black uppercase tracking-wider flex items-center justify-center gap-3 transition-all ${
+          className={`flex-1 md:flex-initial px-4 sm:px-6 py-3 rounded-[16px] text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 sm:gap-3 transition-all ${
             activeTab === 'calendar'
               ? 'bg-[#0F172A] text-white shadow-sm'
               : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
           }`}
         >
-          <Calendar size={16} />
-          Calendario Contenidos
-          <span className={`px-2 py-0.5 rounded-full text-[9px] font-extrabold ${activeTab === 'calendar' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-500'}`}>
+          <Calendar size={16} className="shrink-0" />
+          <span className="truncate">Calendario Contenidos</span>
+          <span className={`px-2 py-0.5 rounded-full text-[9px] font-extrabold shrink-0 ${activeTab === 'calendar' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-500'}`}>
             {eligibleContents.length}
           </span>
         </button>
         <button
           onClick={() => setActiveTab('properties')}
-          className={`flex-1 md:flex-initial px-6 py-3 rounded-[16px] text-xs font-black uppercase tracking-wider flex items-center justify-center gap-3 transition-all ${
+          className={`flex-1 md:flex-initial px-4 sm:px-6 py-3 rounded-[16px] text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 sm:gap-3 transition-all ${
             activeTab === 'properties'
               ? 'bg-[#0F172A] text-white shadow-sm'
               : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
           }`}
         >
-          <Home size={16} />
-          Cartera Propiedades
-          <span className={`px-2 py-0.5 rounded-full text-[9px] font-extrabold ${activeTab === 'properties' ? 'bg-[#0F172A] text-white' : 'bg-slate-100 text-slate-500'}`}>
+          <Home size={16} className="shrink-0" />
+          <span className="truncate">Cartera Propiedades</span>
+          <span className={`px-2 py-0.5 rounded-full text-[9px] font-extrabold shrink-0 ${activeTab === 'properties' ? 'bg-[#0F172A] text-white' : 'bg-slate-100 text-slate-500'}`}>
             {eligibleProperties.length}
           </span>
         </button>
       </div>
 
       {/* Filters inside Selection Area */}
-      <div className="bg-white p-6 rounded-[28px] border border-slate-200 shadow-sm space-y-6">
-        <div className="flex flex-col md:flex-row items-center justify-between gap-4">
+      <div className="bg-white p-4 sm:p-6 rounded-3xl sm:rounded-[28px] border border-slate-200 shadow-sm space-y-5 sm:space-y-6">
+        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
           <div className="relative w-full md:w-96">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
             <input
@@ -615,7 +615,7 @@ export const DataMigrationModule: React.FC<DataMigrationModuleProps> = ({
             />
           </div>
 
-          <div className="flex items-center gap-4 w-full md:w-auto justify-between md:justify-end">
+          <div className="flex flex-wrap items-center gap-3 sm:gap-4 w-full md:w-auto justify-between md:justify-end">
             {activeTab === 'calendar' && (
               <label className="flex items-center gap-2 cursor-pointer select-none">
                 <input

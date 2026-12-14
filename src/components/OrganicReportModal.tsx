@@ -403,67 +403,67 @@ export const OrganicReportModal: React.FC<OrganicReportModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-slate-900/80 backdrop-blur-sm p-4 md:p-8" onClick={onClose}>
+    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-slate-900/80 backdrop-blur-sm p-2.5 sm:p-4 md:p-8" onClick={onClose}>
       <motion.div 
         initial={{ opacity: 0, scale: 0.95, y: 20 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.95, y: 20 }}
-        className="bg-white rounded-[40px] shadow-2xl w-full max-w-5xl max-h-[90vh] overflow-hidden flex flex-col"
+        className="bg-white rounded-3xl sm:rounded-[40px] shadow-2xl w-full max-w-5xl max-h-[92dvh] md:max-h-[90vh] overflow-hidden flex flex-col"
         onClick={e => e.stopPropagation()}
       >
         {/* Modal Header */}
-        <div className="p-8 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
-          <div className="flex items-center gap-4">
-            <div className="w-14 h-14 bg-indigo-600 text-white rounded-2xl flex items-center justify-center shadow-lg shadow-indigo-200">
-              <FileText size={28} />
+        <div className="p-4 sm:p-6 md:p-8 border-b border-slate-100 flex items-center justify-between gap-3 bg-slate-50/50 shrink-0">
+          <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+            <div className="w-11 h-11 sm:w-14 sm:h-14 bg-indigo-600 text-white rounded-2xl flex items-center justify-center shadow-lg shadow-indigo-200 shrink-0">
+              <FileText size={22} className="sm:w-7 sm:h-7" />
             </div>
-            <div>
+            <div className="min-w-0">
               <span className="text-[10px] font-black uppercase text-indigo-600 tracking-wider">Reporte Detallado</span>
-              <h2 className="text-2xl font-black text-slate-900 uppercase italic tracking-tight">Estadísticas Orgánicas y Audiencia</h2>
+              <h2 className="text-lg sm:text-2xl font-black text-slate-900 uppercase italic tracking-tight">Estadísticas Orgánicas y Audiencia</h2>
             </div>
           </div>
-          <button onClick={onClose} className="p-3 bg-white hover:bg-slate-100 text-slate-400 hover:text-slate-700 rounded-2xl transition-colors border border-slate-200 cursor-pointer">
+          <button onClick={onClose} className="p-2.5 sm:p-3 bg-white hover:bg-slate-100 text-slate-400 hover:text-slate-700 rounded-2xl transition-colors border border-slate-200 cursor-pointer shrink-0">
             <X size={20} />
           </button>
         </div>
 
         {/* Modal Content Scrollable */}
-        <div className="p-8 overflow-y-auto space-y-8 flex-1">
+        <div className="p-4 sm:p-6 md:p-8 overflow-y-auto space-y-6 sm:space-y-8 flex-1">
           
           {/* Summary Cards */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <div className="bg-[#F8FAFC] border border-slate-200/60 p-5 rounded-3xl">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
+            <div className="bg-[#F8FAFC] border border-slate-200/60 p-4 sm:p-5 rounded-3xl">
               <span className="block text-[9px] font-black uppercase text-slate-400 tracking-widest mb-1">Seguidos en el Mes</span>
-              <span className="text-2xl font-black text-slate-900 italic">{reportData.personasSeguidas}</span>
+              <span className="text-xl sm:text-2xl font-black text-slate-900 italic">{reportData.personasSeguidas}</span>
             </div>
-            <div className="bg-[#F8FAFC] border border-slate-200/60 p-5 rounded-3xl">
+            <div className="bg-[#F8FAFC] border border-slate-200/60 p-4 sm:p-5 rounded-3xl">
               <span className="block text-[9px] font-black uppercase text-slate-400 tracking-widest mb-1">Interactuaron</span>
-              <span className="text-2xl font-black text-indigo-600 italic">{reportData.personasInteractuaron}</span>
+              <span className="text-xl sm:text-2xl font-black text-indigo-600 italic">{reportData.personasInteractuaron}</span>
             </div>
-            <div className="bg-[#F8FAFC] border border-slate-200/60 p-5 rounded-3xl">
+            <div className="bg-[#F8FAFC] border border-slate-200/60 p-4 sm:p-5 rounded-3xl">
               <span className="block text-[9px] font-black uppercase text-slate-400 tracking-widest mb-1">Engagement Rate</span>
-              <span className="text-2xl font-black text-emerald-600 italic">{reportData.engagementRate}%</span>
+              <span className="text-xl sm:text-2xl font-black text-emerald-600 italic">{reportData.engagementRate}%</span>
             </div>
-            <div className="bg-[#F8FAFC] border border-slate-200/60 p-5 rounded-3xl">
+            <div className="bg-[#F8FAFC] border border-slate-200/60 p-4 sm:p-5 rounded-3xl">
               <span className="block text-[9px] font-black uppercase text-slate-400 tracking-widest mb-1">Devolución Follow</span>
-              <span className="text-2xl font-black text-amber-600 italic">{reportData.devueltosFollow}</span>
+              <span className="text-xl sm:text-2xl font-black text-amber-600 italic">{reportData.devueltosFollow}</span>
             </div>
           </div>
 
           {/* Funnel Metrics Section */}
-          <div className="bg-white border border-slate-100 p-6 rounded-3xl shadow-sm space-y-4">
+          <div className="bg-white border border-slate-100 p-4 sm:p-6 rounded-3xl shadow-sm space-y-4">
             <h3 className="text-sm font-black text-slate-900 uppercase italic flex items-center gap-2">
-              <BarChart2 size={18} className="text-indigo-600" />
+              <BarChart2 size={18} className="text-indigo-600 shrink-0" />
               Métricas del Funnel de Conversión (Embudo)
             </h3>
             <div className="space-y-3">
               {reportData.funnelMetrics.map((item, index) => (
-                <div key={item.stage} className="p-4 bg-[#F8FAFC] border border-slate-100 rounded-2xl flex items-center justify-between">
-                  <div className="space-y-0.5 pr-4">
+                <div key={item.stage} className="p-4 bg-[#F8FAFC] border border-slate-100 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-0.5 sm:pr-4 min-w-0">
                     <span className="text-xs font-black text-slate-900 uppercase italic tracking-tight">{item.stage}</span>
                     <p className="text-[9px] text-slate-400 font-bold uppercase tracking-wide">{item.desc}</p>
                   </div>
-                  <div className="flex items-center gap-6 text-right flex-shrink-0">
+                  <div className="flex items-center gap-6 text-left sm:text-right flex-shrink-0">
                     <div>
                       <span className="block text-[7px] font-black text-slate-400 uppercase tracking-widest">Volumen</span>
                       <span className="text-xs font-black text-slate-900 italic">{item.volume}</span>
@@ -705,20 +705,20 @@ export const OrganicReportModal: React.FC<OrganicReportModalProps> = ({
         </div>
 
         {/* Modal Footer with PDF Download */}
-        <div className="p-6 bg-slate-50 border-t border-slate-100 flex items-center justify-between">
-          <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+        <div className="p-4 sm:p-6 bg-slate-50 border-t border-slate-100 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 shrink-0">
+          <span className="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">
             Reporte listo para exportar a PDF profesional
           </span>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
             <button 
               onClick={onClose}
-              className="px-6 py-3 rounded-2xl text-xs font-black uppercase text-slate-600 hover:bg-slate-200/50 transition-colors cursor-pointer"
+              className="w-full sm:w-auto px-6 py-3 rounded-2xl text-xs font-black uppercase text-slate-600 hover:bg-slate-200/50 transition-colors cursor-pointer text-center"
             >
               Cerrar
             </button>
             <button
               onClick={handleExportPDF}
-              className="px-8 py-3.5 bg-[#0F172A] hover:bg-slate-800 text-white rounded-2xl text-xs font-black uppercase tracking-widest italic flex items-center gap-2 shadow-xl shadow-slate-900/10 cursor-pointer transition-transform active:scale-95"
+              className="w-full sm:w-auto px-6 sm:px-8 py-3.5 bg-[#0F172A] hover:bg-slate-800 text-white rounded-2xl text-xs font-black uppercase tracking-widest italic flex items-center justify-center gap-2 shadow-xl shadow-slate-900/10 cursor-pointer transition-transform active:scale-95"
             >
               <Download size={16} />
               Descargar Reporte PDF

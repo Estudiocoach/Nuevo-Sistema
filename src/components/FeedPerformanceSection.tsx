@@ -106,24 +106,24 @@ export const FeedPerformanceSection: React.FC<FeedPerformanceSectionProps> = ({ 
   }, [chartData]);
 
   return (
-    <div className="bg-white rounded-[40px] border border-slate-200 shadow-sm overflow-hidden flex flex-col h-full">
+    <div className="bg-white rounded-3xl sm:rounded-[40px] border border-slate-200 shadow-sm overflow-hidden flex flex-col h-full">
       {/* Header */}
-      <div className="p-8 border-b border-slate-100">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-8">
+      <div className="p-4 sm:p-8 border-b border-slate-100">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6 mb-6 sm:mb-8">
           <div>
             <div className="flex items-center gap-3 mb-2">
-              <div className="w-10 h-10 rounded-2xl bg-indigo-50 flex items-center justify-center text-indigo-600">
+              <div className="w-10 h-10 rounded-2xl bg-indigo-50 flex items-center justify-center text-indigo-600 shrink-0">
                 <Activity size={20} />
               </div>
-              <h3 className="text-xl font-black text-slate-900 uppercase italic tracking-tighter">Performance Feed (Por Posteo)</h3>
+              <h3 className="text-lg sm:text-xl font-black text-slate-900 uppercase italic tracking-tighter">Performance Feed (Por Posteo)</h3>
             </div>
-            <p className="text-sm text-slate-500 font-medium">Análisis detallado de cada publicación como unidad de rendimiento.</p>
+            <p className="text-xs sm:text-sm text-slate-500 font-medium">Análisis detallado de cada publicación como unidad de rendimiento.</p>
           </div>
           
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 w-full sm:w-auto">
             <button 
               onClick={onOpenImport}
-              className="flex items-center gap-2 px-5 py-2.5 bg-indigo-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-indigo-700 transition-all shadow-lg shadow-indigo-200"
+              className="w-full sm:w-auto flex items-center justify-center gap-2 px-5 py-2.5 bg-indigo-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-indigo-700 transition-all shadow-lg shadow-indigo-200"
             >
               <Upload size={14} />
               Importar Feed
@@ -169,11 +169,11 @@ export const FeedPerformanceSection: React.FC<FeedPerformanceSectionProps> = ({ 
       </div>
 
       {/* Chart Section */}
-      <div className="p-8 flex-1">
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-8 h-full">
+      <div className="p-4 sm:p-8 flex-1">
+        <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 sm:gap-8 h-full">
           {/* Main Chart */}
-          <div className="lg:col-span-3">
-            <div className="h-[400px] w-full">
+          <div className="lg:col-span-3 min-w-0">
+            <div className="h-[260px] sm:h-[400px] w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={chartData}>
                   <defs>

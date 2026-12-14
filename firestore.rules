@@ -80,6 +80,49 @@ service cloud.firestore {
         data.neighborhood is string && data.neighborhood.size() <= 200;
     }
 
+    function isValidPublicService(data) {
+      return data.keys().hasAll(['id', 'name', 'price']) &&
+        data.keys().hasOnly(['id', 'name', 'price', 'description', 'isPublicActive', 'updatedAt']) &&
+        !('cost' in data) &&
+        isValidStrictId(data.id) &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 160 &&
+        (data.price is int || data.price is float) && data.price >= 0 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 600)) &&
+        (!('isPublicActive' in data) || data.isPublicActive is bool) &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
+    function isValidSingleClientOrder(data) {
+      return data.keys().hasAll(['id', 'clientId', 'clientName', 'month', 'items', 'totalAmount', 'status']) &&
+        data.keys().hasOnly([
+          'id', 'clientId', 'clientName', 'clientCompany', 'clientPhone', 'clientEmail',
+          'month', 'quarter', 'items', 'totalAmount', 'status', 'source', 'notes', 'createdAt'
+        ]) &&
+        isValidStrictId(data.id) &&
+        data.clientId is string && data.clientId.size() > 0 && data.clientId.size() <= 128 &&
+        data.clientName is string && data.clientName.size() > 0 && data.clientName.size() <= 160 &&
+        (!('clientCompany' in data) || (data.clientCompany is string && data.clientCompany.size() <= 160)) &&
+        (!('clientPhone' in data) || (data.clientPhone is string && data.clientPhone.size() <= 64)) &&
+        (!('clientEmail' in data) || (data.clientEmail is string && data.clientEmail.size() <= 200)) &&
+        data.month is string && data.month in [
+          'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+          'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
+        ] &&
+        (!('quarter' in data) || (data.quarter is string && data.quarter in ['Q1', 'Q2', 'Q3', 'Q4'])) &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 25 &&
+        data.items[0] is map &&
+        data.items[0].keys().hasAll(['serviceId', 'serviceName', 'unitPrice', 'quantity']) &&
+        data.items[0].serviceId is string && data.items[0].serviceId.size() > 0 && data.items[0].serviceId.size() <= 128 &&
+        data.items[0].serviceName is string && data.items[0].serviceName.size() > 0 && data.items[0].serviceName.size() <= 160 &&
+        (data.items[0].unitPrice is int || data.items[0].unitPrice is float) && data.items[0].unitPrice >= 0 &&
+        (data.items[0].quantity is int || data.items[0].quantity is float) && data.items[0].quantity >= 1 && data.items[0].quantity <= 99 &&
+        (data.totalAmount is int || data.totalAmount is float) && data.totalAmount >= 0 && data.totalAmount <= 100000000 &&
+        data.status is string && data.status in ['Pendiente', 'Pagado'] &&
+        (!('source' in data) || (data.source is string && data.source in ['internal', 'public_form'])) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000)) &&
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64));
+    }
+
     // Connection health check
     match /test/{docId} {
       allow read: if true;
@@ -110,6 +153,50 @@ service cloud.firestore {
     match /agency_landing_config/{docId} {
       allow get, list: if true;
       allow create, update, delete: if isAdminUser() && isValidId(docId);
+    }
+
+    // Sanitized Public Service Catalog for Clientes Únicos (/pedir-servicios, never contains cost)
+    match /public_services/{serviceId} {
+      allow get: if isValidStrictId(serviceId);
+      allow list: if true;
+      allow create, update: if isFinanceStaff() &&
+        isValidStrictId(serviceId) &&
+        isValidPublicService(incoming()) &&
+        incoming().id == serviceId;
+      allow delete: if isFinanceStaff() && isValidStrictId(serviceId);
+    }
+
+    // Clientes Únicos On-Demand Orders (public create strictly locked to Pendiente; staff read/update/delete)
+    match /single_client_orders/{orderId} {
+      allow get: if isInternalStaff() && isValidStrictId(orderId);
+      allow list: if isInternalStaff();
+      allow create: if isValidStrictId(orderId) &&
+        isValidSingleClientOrder(incoming()) &&
+        incoming().id == orderId && (
+          isInternalStaff() ||
+          (
+            incoming().status == 'Pendiente' &&
+            incoming().source == 'public_form' &&
+            incoming().clientId == 'external' &&
+            (
+              (incoming().clientPhone is string && incoming().clientPhone.size() > 0) ||
+              (incoming().clientEmail is string && incoming().clientEmail.size() > 0)
+            )
+          )
+        );
+      allow update: if isInternalStaff() &&
+        isValidStrictId(orderId) &&
+        isValidSingleClientOrder(incoming()) &&
+        incoming().id == existing().id &&
+        (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt) &&
+        (
+          isFinanceStaff() ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'notes', 'items', 'totalAmount', 'month', 'quarter',
+            'clientName', 'clientCompany', 'clientPhone', 'clientEmail'
+          ])
+        );
+      allow delete: if isInternalStaff() && isValidStrictId(orderId);
     }
 
     // Public Lead Submission Forms + Staff Management

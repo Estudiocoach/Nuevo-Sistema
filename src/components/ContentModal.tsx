@@ -168,6 +168,26 @@ export function ContentModal({
     setSelectedContent(null);
   };
 
+  // Prevent background scrolling while modal is open
+  React.useEffect(() => {
+    const originalOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = originalOverflow;
+    };
+  }, []);
+
+  // Close and save on Escape key
+  React.useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        handleSaveAndClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [handleSaveAndClose]);
+
   const handleAddComment = async () => {
     if (!newCommentText.trim()) return;
     const role = isAdmin ? 'admin' : (isDesigner ? 'designer' : (isClient ? 'client' : (isEditor ? 'editor' : 'publisher')));
@@ -226,22 +246,27 @@ export function ContentModal({
   const displayShootingObservations = selectedContent.shootingObservations || parentShooting?.observations;
 
   return (
-    <motion.div 
-      initial={{ y: "100%", opacity: 0 }}
-      animate={{ y: 0, opacity: 1 }}
-      exit={{ y: "100%", opacity: 0 }}
-      transition={{ type: "spring", damping: 25, stiffness: 200 }}
-      className="bg-[#F8FAFC] md:rounded-[40px] shadow-2xl w-full h-full md:h-[92vh] md:max-w-6xl overflow-hidden border border-[#E2E8F0] flex flex-col relative"
-      onClick={(e) => e.stopPropagation()}
+    <div 
+      className="fixed inset-0 z-[200] flex items-center justify-center p-2.5 sm:p-4 md:p-6 bg-[#0F172A]/80 backdrop-blur-sm"
+      onClick={handleSaveAndClose}
     >
+      <motion.div 
+        initial={{ y: "100%", opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        exit={{ y: "100%", opacity: 0 }}
+        transition={{ type: "spring", damping: 25, stiffness: 200 }}
+        className="bg-[#F8FAFC] md:rounded-[40px] shadow-2xl w-full h-full md:h-[92vh] md:max-w-6xl overflow-hidden border border-[#E2E8F0] flex flex-col relative"
+        onClick={(e) => e.stopPropagation()}
+      >
       {/* 1. TITLE AT THE VERY TOP */}
-      <div className="flex items-center justify-between p-6 md:p-8 border-b border-slate-200 bg-white sticky top-0 z-[30] shrink-0">
-        <div className="flex items-center gap-4 md:gap-6 flex-1 min-w-0">
-           <div className={`w-12 h-12 md:w-14 md:h-14 rounded-[20px] flex items-center justify-center text-white shadow-xl shrink-0 ${
-              localFormat === 'Reel' ? 'bg-purple-600' :
+      <div className="flex items-center justify-between gap-2.5 p-3.5 sm:p-6 md:p-8 border-b border-slate-200 bg-white sticky top-0 z-[30] shrink-0">
+        <div className="flex items-center gap-2.5 sm:gap-4 md:gap-6 flex-1 min-w-0">
+           <div className={`w-10 h-10 sm:w-12 sm:h-12 md:w-14 md:h-14 rounded-2xl md:rounded-[20px] flex items-center justify-center text-white shadow-xl shrink-0 ${
+              localFormat === 'Reel' || localFormat === 'TikTok' ? 'bg-purple-600' :
+              localFormat === 'YouTube' || localFormat === 'Video Horizontal' ? 'bg-red-600' :
               localFormat === 'Carrusel' ? 'bg-blue-600' : 'bg-[#0F172A]'
            }`}>
-             <Layers size={24} />
+             <Layers size={20} className="sm:w-6 sm:h-6" />
            </div>
            <div className="flex-1 min-w-0">
               {canEditCopy ? (
@@ -250,23 +275,23 @@ export function ContentModal({
                   value={localTitle}
                   onChange={(e) => setLocalTitle(e.target.value)}
                   placeholder="Escribe el título de la tarjeta..."
-                  className="w-full text-lg md:text-2xl font-black text-[#0F172A] bg-white border border-slate-300 focus:border-blue-500 rounded-xl px-3 py-1 outline-none shadow-xs uppercase italic tracking-tighter truncate placeholder:text-slate-400"
+                  className="w-full text-base sm:text-lg md:text-2xl font-black text-[#0F172A] bg-white border border-slate-300 focus:border-blue-500 rounded-xl px-2.5 sm:px-3 py-1 outline-none shadow-xs uppercase italic tracking-tighter truncate placeholder:text-slate-400"
                 />
               ) : (
-                <h4 className="text-lg md:text-2xl font-black text-[#0F172A] px-2 -ml-2 uppercase italic tracking-tighter truncate">{localTitle || selectedContent.title}</h4>
+                <h4 className="text-base sm:text-lg md:text-2xl font-black text-[#0F172A] px-1 sm:px-2 sm:-ml-2 uppercase italic tracking-tighter truncate">{localTitle || selectedContent.title}</h4>
               )}
-              <div className="flex items-center gap-3 mt-1 px-2 -ml-2">
-                 <span className="text-[10px] font-black text-blue-600 uppercase tracking-widest italic">{localFormat}</span>
-                 <div className="w-1 h-1 rounded-full bg-slate-200" />
-                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">ID: {selectedContent.id.slice(0, 6)}</span>
+              <div className="flex items-center gap-2 sm:gap-3 mt-1 px-1 sm:px-2 sm:-ml-2">
+                 <span className="text-[10px] font-black text-blue-600 uppercase tracking-widest italic truncate">{localFormat}</span>
+                 <div className="w-1 h-1 rounded-full bg-slate-200 shrink-0" />
+                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest truncate">ID: {selectedContent.id.slice(0, 6)}</span>
               </div>
            </div>
         </div>
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
           <button
             type="button"
             onClick={handleCopyCardLink}
-            className={`px-3.5 py-2.5 rounded-full text-[11px] font-black uppercase tracking-wider italic flex items-center gap-2 transition-all cursor-pointer border ${
+            className={`px-2.5 sm:px-3.5 py-2 sm:py-2.5 rounded-full text-[11px] font-black uppercase tracking-wider italic flex items-center gap-1.5 sm:gap-2 transition-all cursor-pointer border ${
               linkCopied
                 ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                 : 'bg-blue-50 text-blue-700 hover:bg-blue-100 border-blue-200'
@@ -278,10 +303,10 @@ export function ContentModal({
           </button>
           <button 
             onClick={handleSaveAndClose} 
-            className="p-3 bg-slate-100 text-[#0F172A] hover:bg-slate-200 rounded-full transition-all cursor-pointer"
+            className="p-2.5 sm:p-3 bg-slate-100 text-[#0F172A] hover:bg-slate-200 rounded-full transition-all cursor-pointer shrink-0"
             title="Guardar y Cerrar"
           >
-            <X size={20} />
+            <X size={18} className="sm:w-5 sm:h-5" />
           </button>
         </div>
       </div>
@@ -289,7 +314,7 @@ export function ContentModal({
       <div className="flex-1 overflow-y-auto overscroll-contain custom-scrollbar flex flex-col lg:flex-row divide-y lg:divide-y-0 lg:divide-x divide-slate-100">
         
         {/* LEFT COLUMN */}
-        <div className="flex-1 p-6 md:p-10 space-y-10">
+        <div className="flex-1 p-4 sm:p-6 md:p-10 space-y-6 sm:space-y-10 min-w-0">
           
           {isStats ? (
             <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4">
@@ -353,7 +378,7 @@ export function ContentModal({
                           onChange={(e) => setLocalDeliveryCompleted(e.target.checked)}
                           className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 cursor-pointer"
                         />
-                        Listo
+                        Completado
                       </label>
                     </div>
                     <input 
@@ -377,7 +402,7 @@ export function ContentModal({
                           onChange={(e) => setLocalPublishCompleted(e.target.checked)}
                           className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 cursor-pointer"
                         />
-                        Listo
+                        Completado
                       </label>
                     </div>
                     <input 
@@ -464,7 +489,7 @@ export function ContentModal({
                   <h3 className="text-sm font-black text-[#0F172A] uppercase tracking-tighter">Briefing Estratégico</h3>
                 </div>
                 
-                {localFormat === 'Reel' || localFormat === 'YouTube' || localFormat === 'TikTok' ? (
+                {localFormat === 'Reel' || localFormat === 'YouTube' || localFormat === 'TikTok' || localFormat === 'Video Horizontal' ? (
                   <div className="space-y-6">
                     <div className="bg-white p-6 md:p-8 rounded-[32px] shadow-sm border border-slate-200">
                       <label className="text-[10px] font-black text-blue-600 uppercase mb-3 block tracking-[0.2em] italic">Guion de Producción (Script)</label>
@@ -737,7 +762,7 @@ export function ContentModal({
           </div>
 
           {/* DETALLES DE GRABACIÓN */}
-          {(localFormat === 'Reel' || localFormat === 'TikTok' || localFormat === 'YouTube') && (
+          {(localFormat === 'Reel' || localFormat === 'TikTok' || localFormat === 'YouTube' || localFormat === 'Video Horizontal') && (
             <div className="bg-white p-6 md:p-8 rounded-[32px] shadow-sm border border-slate-200 space-y-4">
               <div className="flex items-center gap-3">
                 <Clock size={18} className="text-amber-600" />
@@ -767,7 +792,7 @@ export function ContentModal({
       </div>
 
       {/* FOOTER ACTIONS */}
-      <div className="p-6 bg-white border-t border-slate-200 sticky bottom-0 z-[40] shrink-0">
+      <div className="p-4 sm:p-6 bg-white border-t border-slate-200 sticky bottom-0 z-[40] shrink-0">
          <div className="max-w-md mx-auto w-full flex flex-col gap-3">
             {!isStats && !isPublisher && (
               <>
@@ -818,5 +843,6 @@ export function ContentModal({
          </div>
       </div>
     </motion.div>
-  );
+  </div>
+);
 }

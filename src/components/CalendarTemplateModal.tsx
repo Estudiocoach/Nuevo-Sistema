@@ -97,26 +97,31 @@ export function CalendarTemplateModal({ isOpen, onClose }: Props) {
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-[130] flex items-center justify-center p-0 md:p-6 bg-[#0F172A]/90 backdrop-blur-xl" onClick={onClose}>
+      <div className="fixed inset-0 z-[130] flex items-center justify-center p-2.5 sm:p-6 bg-[#0F172A]/90 backdrop-blur-xl" onClick={onClose}>
         <motion.div 
           initial={{ y: "100%", opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: "100%", opacity: 0 }}
           transition={{ type: "spring", damping: 25, stiffness: 200 }}
-          className="bg-white md:rounded-[40px] shadow-2xl w-full h-full md:h-auto md:max-h-[90vh] md:max-w-7xl md:max-h-[92vh] flex flex-col overflow-hidden border border-[#E2E8F0]"
+          className="bg-white rounded-3xl md:rounded-[40px] shadow-2xl w-full max-h-[92dvh] md:max-w-7xl md:max-h-[92vh] flex flex-col overflow-hidden border border-[#E2E8F0]"
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="p-6 md:p-14 flex flex-col md:flex-row md:items-center justify-between border-b border-[#F1F5F9] shrink-0 gap-6">
-            <div className="flex items-center gap-6">
-              <div className="w-16 h-16 bg-purple-600 rounded-[24px] flex items-center justify-center text-white shadow-xl shadow-purple-200 shrink-0">
-                <Table2 size={32} />
+          <div className="p-4 sm:p-6 md:p-10 flex flex-col md:flex-row md:items-center justify-between border-b border-[#F1F5F9] shrink-0 gap-4 sm:gap-6">
+            <div className="flex items-start sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3 sm:gap-6 min-w-0">
+                <div className="w-12 h-12 sm:w-16 sm:h-16 bg-purple-600 rounded-2xl sm:rounded-[24px] flex items-center justify-center text-white shadow-xl shadow-purple-200 shrink-0">
+                  <Table2 className="w-6 h-6 sm:w-8 sm:h-8" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-lg sm:text-2xl md:text-3xl font-black text-[#0F172A] italic uppercase tracking-tighter leading-tight">Matriz Modelo de Calendario</h3>
+                  <p className="text-[11px] sm:text-xs font-bold text-[#64748B] uppercase tracking-wider sm:tracking-widest mt-1">Estructura para Importación Masiva e IA</p>
+                </div>
               </div>
-              <div>
-                <h3 className="text-2xl md:text-3xl font-black text-[#0F172A] italic uppercase tracking-tighter">Matriz Modelo de Calendario</h3>
-                <p className="text-xs font-bold text-[#64748B] uppercase tracking-widest mt-1">Estructura para Importación Masiva e IA</p>
-              </div>
+              <button onClick={onClose} className="md:hidden p-2.5 bg-slate-100 text-[#0F172A] hover:bg-slate-200 rounded-full transition-all shrink-0">
+                <X size={20} />
+              </button>
             </div>
-            <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center gap-3">
               <button 
                 onClick={() => {
                   const csvRows = [];
@@ -136,18 +141,18 @@ export function CalendarTemplateModal({ isOpen, onClose }: Props) {
                   a.download = 'plantilla_calendario_inmobiliario.csv';
                   a.click();
                 }}
-                className="flex-1 md:flex-none flex items-center justify-center gap-3 px-8 py-4 bg-[#0F172A] text-white rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-purple-600 transition-all shadow-xl shadow-slate-200"
+                className="w-full sm:w-auto flex-1 md:flex-none flex items-center justify-center gap-3 px-6 sm:px-8 py-3.5 sm:py-4 bg-[#0F172A] text-white rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-purple-600 transition-all shadow-xl shadow-slate-200"
               >
                 <Download size={18} /> Descargar CSV
               </button>
-              <button onClick={onClose} className="p-4 bg-slate-100 text-[#0F172A] hover:bg-slate-200 rounded-full transition-all md:p-4">
+              <button onClick={onClose} className="hidden md:flex p-4 bg-slate-100 text-[#0F172A] hover:bg-slate-200 rounded-full transition-all shrink-0">
                 <X size={24} />
               </button>
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto overscroll-contain p-6 md:p-14 bg-[#F8FAFC] space-y-10 custom-scrollbar">
-            <div className="bg-blue-50 p-6 md:p-10 rounded-[32px] border-2 border-blue-100 relative overflow-hidden">
+          <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 md:p-10 bg-[#F8FAFC] space-y-6 sm:space-y-10 custom-scrollbar">
+            <div className="bg-blue-50 p-4 sm:p-6 md:p-10 rounded-3xl sm:rounded-[32px] border-2 border-blue-100 relative overflow-hidden">
               <div className="relative z-10">
                 <h4 className="text-sm font-black text-blue-900 uppercase italic tracking-widest mb-4 flex items-center gap-2">
                   <div className="w-2 h-2 rounded-full bg-blue-600 animate-pulse" />

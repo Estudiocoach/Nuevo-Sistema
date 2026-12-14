@@ -18,9 +18,10 @@ import {
   Eye,
   ChevronLeft,
   ChevronRight,
-  Link2
+  Link2,
+  Video
 } from 'lucide-react';
-import { Client, Campaign, User, CampaignStatus, CalendarContent, ContentComment } from '../types';
+import { Client, Campaign, User, CalendarContent, ContentComment } from '../types';
 import { ContentPlanningModule } from './ContentPlanningModule';
 import { db } from '../services/firebase';
 import { doc, updateDoc } from 'firebase/firestore';
@@ -130,6 +131,41 @@ const formatDateTooltip = (dateString?: string) => {
   const date = parseStrictDate(dateString);
   if (!date) return 'Fecha no establecida';
   return `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')}/${date.getFullYear()}`;
+};
+
+const getApprovedContentMonthIndex = (content: CalendarContent): number | null => {
+  const history = Array.isArray(content.statusHistory) ? content.statusHistory : [];
+  const approvedEntries = history.filter(
+    (h) => (h?.status || '').trim().toLowerCase() === 'aprobado' && h?.timestamp
+  );
+  const publishedEntries = history.filter(
+    (h) => (h?.status || '').trim().toLowerCase() === 'publicado' && h?.timestamp
+  );
+  const targetEntry =
+    approvedEntries[approvedEntries.length - 1] ||
+    publishedEntries[publishedEntries.length - 1];
+
+  if (targetEntry?.timestamp) {
+    const d = new Date(targetEntry.timestamp);
+    if (!isNaN(d.getTime())) return d.getMonth();
+  }
+
+  const strict = parseStrictDate(content.deliveryDate || content.publishDate);
+  if (strict) return strict.getMonth();
+
+  const shortRaw = (content.deliveryDate || content.publishDate || '').trim();
+  const shortMatch = shortRaw.match(/^(\d{1,2})[\/\-](\d{1,2})$/);
+  if (shortMatch) {
+    const parsedMonth = Number(shortMatch[2]);
+    if (parsedMonth >= 1 && parsedMonth <= 12) return parsedMonth - 1;
+  }
+
+  if (content.createdAt) {
+    const created = new Date(content.createdAt);
+    if (!isNaN(created.getTime())) return created.getMonth();
+  }
+
+  return null;
 };
 
 const getCountdownInfo = (dateString?: string, isCompleted?: boolean) => {
@@ -243,18 +279,39 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
   const [reviewComment, setReviewComment] = useState('');
   const [isSubmittingReview, setIsSubmittingReview] = useState(false);
 
-  // Modal state for "Listo" (2 dates + delivery checkboxes + "Aprobado" button)
-  const [readyModalTarget, setReadyModalTarget] = useState<{
-    content: CalendarContent;
-    campaignId: string;
-    clientId: string;
+  const storageUserKey = currentUser?.id || 'guest';
+  const statusSnapshotStorageKey = `coach_priorities_status_snapshot_${storageUserKey}`;
+  const pendingApprovedStorageKey = `coach_priorities_pending_approved_${storageUserKey}`;
+
+  type TrackedPriorityStatus = {
+    status: string;
+    sentToReview?: boolean;
+  };
+
+  type NewlyApprovedAlert = {
+    contentId: string;
+    title: string;
     clientName: string;
-  } | null>(null);
-  const [modalDeliveryDate, setModalDeliveryDate] = useState('');
-  const [modalPublishDate, setModalPublishDate] = useState('');
-  const [modalDeliveryCompleted, setModalDeliveryCompleted] = useState(false);
-  const [modalPublishCompleted, setModalPublishCompleted] = useState(false);
-  const [isSubmittingReady, setIsSubmittingReady] = useState(false);
+    format?: string;
+    previousStatus: string;
+    newStatus: string;
+    wasSentToReview?: boolean;
+    detectedAt: string;
+  };
+
+  const [newlyApprovedItems, setNewlyApprovedItems] = useState<NewlyApprovedAlert[]>(() => {
+    try {
+      const saved = localStorage.getItem(pendingApprovedStorageKey);
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const newlyApprovedIdSet = useMemo(
+    () => new Set(newlyApprovedItems.map((item) => item.contentId)),
+    [newlyApprovedItems]
+  );
 
   const quarterMonths = useMemo(() => getQuarterMonths(activeQuarter), [activeQuarter]);
   const [selectedMonthIndex, setSelectedMonthIndex] = useState<number | 'all'>('all');
@@ -291,10 +348,10 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
     ? 'Todas las cuentas'
     : (selectedClient?.fantasyName || selectedClient?.name || 'Empresa seleccionada');
 
-  // Gather active (non-approved, non-published) contents for the active quarter filtered by
-  // the selected client ("Empresa Seleccionada") and assigned team member, sorted by priority first.
+  // Gather active contents plus unacknowledged newly-approved contents for the active quarter,
+  // filtered by the selected client and assigned team member, sorted newly-approved & priority first.
   const teamContents = useMemo(() => {
-    const list: { content: CalendarContent & { weekNumber?: number }, campaignId: string, clientId: string, clientName: string }[] = [];
+    const list: { content: CalendarContent & { weekNumber?: number }, campaignId: string, clientId: string, clientName: string, isNewlyApproved?: boolean }[] = [];
     const seenClientContentKeys = new Set<string>();
 
     // Prefer richer campaign docs first, using deterministic ID (campaign_*) only as tie-breaker
@@ -322,16 +379,24 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
       (camp.sprints || []).forEach(sprint => {
         (sprint.weeks || []).forEach(week => {
           (week.contents || []).forEach(content => {
-            if (selectedMonthIndex !== 'all') {
-              const d = parseStrictDate(content.deliveryDate || content.publishDate);
-              if (!d || d.getMonth() !== selectedMonthIndex) return;
-            }
-
             const dedupeKey = `${normalizedClientKey}::${content.id}`;
             if (seenClientContentKeys.has(dedupeKey)) return;
             seenClientContentKeys.add(dedupeKey);
 
-            if (content.status === 'Aprobado' || content.status === 'Publicado') return;
+            const isApprovedOrPublished = content.status === 'Aprobado' || content.status === 'Publicado';
+            const isNewlyApproved = isApprovedOrPublished && newlyApprovedIdSet.has(content.id);
+
+            if (isApprovedOrPublished && !isNewlyApproved) return;
+
+            if (selectedMonthIndex !== 'all') {
+              if (isNewlyApproved) {
+                const approvedMonth = getApprovedContentMonthIndex(content);
+                if (approvedMonth !== null && approvedMonth !== selectedMonthIndex) return;
+              } else {
+                const d = parseStrictDate(content.deliveryDate || content.publishDate);
+                if (!d || d.getMonth() !== selectedMonthIndex) return;
+              }
+            }
 
             let isAssigned = false;
             if (effectiveIsAdmin) {
@@ -353,7 +418,8 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
                 content,
                 campaignId: camp.id,
                 clientId: camp.clientId,
-                clientName
+                clientName,
+                isNewlyApproved
               });
             }
           });
@@ -361,13 +427,16 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
       });
     });
 
-    // Sort: priority items first
+    // Sort: newly approved alerts first, then priority items
     return list.sort((a, b) => {
+      const nA = a.isNewlyApproved ? 1 : 0;
+      const nB = b.isNewlyApproved ? 1 : 0;
+      if (nA !== nB) return nB - nA;
       const pA = a.content.isPriority ? 1 : 0;
       const pB = b.content.isPriority ? 1 : 0;
       return pB - pA;
     });
-  }, [pool, clients, activeQuarter, currentUser, activeClientId, selectedClient, selectedMonthIndex, effectiveIsAdmin, selectedSuperviseMemberId, showAllClientsForMember]);
+  }, [pool, clients, activeQuarter, currentUser, activeClientId, selectedClient, selectedMonthIndex, effectiveIsAdmin, selectedSuperviseMemberId, showAllClientsForMember, newlyApprovedIdSet]);
 
   const totalPages = Math.max(1, Math.ceil(teamContents.length / ITEMS_PER_PAGE));
   const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
@@ -400,7 +469,7 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
     return pages;
   }, [totalPages, safeCurrentPage]);
 
-  // Previously approved contents for read-only inspection modal
+  // Approved and published contents scoped to the active Quarter (and specific month when selected)
   const approvedContents = useMemo(() => {
     const list: { content: CalendarContent & { weekNumber?: number }, campaignId: string, clientId: string, clientName: string }[] = [];
     const seenClientContentKeys = new Set<string>();
@@ -418,7 +487,7 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
     orderedPool.forEach(camp => {
       if (activeQuarter && !matchesCampaignQuarter(camp, activeQuarter)) return;
 
-      if (activeClientId !== 'all') {
+      if (!showAllClientsForMember && activeClientId !== 'all') {
         if (!matchesCampaignClient(camp, activeClientId, clients, selectedClient)) return;
       }
 
@@ -433,11 +502,28 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
             if (seenClientContentKeys.has(dedupeKey)) return;
             seenClientContentKeys.add(dedupeKey);
 
-            if (content.status !== 'Aprobado') return;
+            const normalizedStatus = (content.status || '').trim().toLowerCase();
+            if (normalizedStatus !== 'aprobado' && normalizedStatus !== 'publicado') return;
 
-            const isAssigned = !currentUser ||
-              ['admin', 'director', 'client'].includes(currentUser.role) ||
-              content.memberId === currentUser.id;
+            if (selectedMonthIndex !== 'all') {
+              const approvedMonth = getApprovedContentMonthIndex(content);
+              if (approvedMonth === null || approvedMonth !== selectedMonthIndex) return;
+            }
+
+            let isAssigned = false;
+            if (effectiveIsAdmin) {
+              if (selectedSuperviseMemberId === 'all') {
+                isAssigned = true;
+              } else if (selectedSuperviseMemberId === 'unassigned') {
+                isAssigned = !content.memberId || content.memberId === '';
+              } else {
+                isAssigned = content.memberId === selectedSuperviseMemberId;
+              }
+            } else {
+              isAssigned = !currentUser ||
+                ['director', 'client'].includes(currentUser.role) ||
+                content.memberId === currentUser.id;
+            }
 
             if (isAssigned) {
               list.push({
@@ -453,7 +539,138 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
     });
 
     return list;
-  }, [pool, clients, activeQuarter, currentUser, activeClientId, selectedClient]);
+  }, [pool, clients, activeQuarter, selectedMonthIndex, currentUser, activeClientId, selectedClient, effectiveIsAdmin, selectedSuperviseMemberId, showAllClientsForMember]);
+
+  // All contents assigned to the current user (across clients/quarters) to detect approvals made while away
+  const scopedMonitoredContents = useMemo(() => {
+    const list: { content: CalendarContent; clientName: string }[] = [];
+    const seenClientContentKeys = new Set<string>();
+
+    const orderedPool = [...pool].sort((a, b) => {
+      const contentsDiff = countCampaignContents(b) - countCampaignContents(a);
+      if (contentsDiff !== 0) return contentsDiff;
+      const sprintsDiff = countCampaignSprints(b) - countCampaignSprints(a);
+      if (sprintsDiff !== 0) return sprintsDiff;
+      const aDet = a.id?.startsWith('campaign_') ? 1 : 0;
+      const bDet = b.id?.startsWith('campaign_') ? 1 : 0;
+      return bDet - aDet;
+    });
+
+    orderedPool.forEach(camp => {
+      const clientObj = clients.find(
+        cl =>
+          cl.id === camp.clientId ||
+          cl.name?.toLowerCase() === camp.clientId?.toLowerCase() ||
+          cl.fantasyName?.toLowerCase() === camp.clientId?.toLowerCase()
+      );
+      const clientName = clientObj?.fantasyName || clientObj?.name || camp.clientId || 'Cliente General';
+      const normalizedClientKey = clientObj?.id || camp.clientId || clientName;
+
+      (camp.sprints || []).forEach(sprint => {
+        (sprint.weeks || []).forEach(week => {
+          (week.contents || []).forEach(content => {
+            const dedupeKey = `${normalizedClientKey}::${content.id}`;
+            if (seenClientContentKeys.has(dedupeKey)) return;
+            seenClientContentKeys.add(dedupeKey);
+
+            const isAssigned = effectiveIsAdmin
+              ? true
+              : !currentUser ||
+                ['director', 'client'].includes(currentUser.role) ||
+                content.memberId === currentUser.id;
+
+            if (isAssigned) {
+              list.push({ content, clientName });
+            }
+          });
+        });
+      });
+    });
+
+    return list;
+  }, [pool, clients, currentUser, effectiveIsAdmin]);
+
+  useEffect(() => {
+    try {
+      const savedPendingRaw = localStorage.getItem(pendingApprovedStorageKey);
+      const savedPending: NewlyApprovedAlert[] = savedPendingRaw ? JSON.parse(savedPendingRaw) : [];
+
+      if (scopedMonitoredContents.length === 0) {
+        setNewlyApprovedItems(savedPending);
+        return;
+      }
+
+      const rawSnapshot = localStorage.getItem(statusSnapshotStorageKey);
+      const prevSnapshot: Record<string, TrackedPriorityStatus> | null = rawSnapshot
+        ? JSON.parse(rawSnapshot)
+        : null;
+
+      const nextSnapshot: Record<string, TrackedPriorityStatus> = prevSnapshot ? { ...prevSnapshot } : {};
+      let updatedPending = [...savedPending];
+      const existingPendingMap = new Map(updatedPending.map(item => [item.contentId, item]));
+      const nowIso = new Date().toISOString();
+      let pendingChanged = false;
+
+      scopedMonitoredContents.forEach(({ content, clientName }) => {
+        const currStatus = (content.status as string) || 'Pendiente';
+        const isApprovedOrPublished = currStatus === 'Aprobado' || currStatus === 'Publicado';
+        const prevEntry = prevSnapshot?.[content.id];
+
+        if (prevSnapshot && prevEntry) {
+          const wasActiveInPriorities =
+            prevEntry.status !== 'Aprobado' && prevEntry.status !== 'Publicado';
+
+          if (wasActiveInPriorities && isApprovedOrPublished) {
+            const alertObj: NewlyApprovedAlert = {
+              contentId: content.id,
+              title: content.title || 'Sin Título',
+              clientName,
+              format: content.format,
+              previousStatus: prevEntry.status,
+              newStatus: currStatus,
+              wasSentToReview: Boolean(prevEntry.sentToReview || prevEntry.status === 'Revisar'),
+              detectedAt: nowIso
+            };
+            existingPendingMap.set(content.id, alertObj);
+            pendingChanged = true;
+          } else if (!isApprovedOrPublished && existingPendingMap.has(content.id)) {
+            existingPendingMap.delete(content.id);
+            pendingChanged = true;
+          }
+        } else if (!isApprovedOrPublished && existingPendingMap.has(content.id)) {
+          existingPendingMap.delete(content.id);
+          pendingChanged = true;
+        }
+
+        nextSnapshot[content.id] = {
+          status: currStatus,
+          sentToReview: isApprovedOrPublished
+            ? false
+            : Boolean(prevEntry?.sentToReview || currStatus === 'Revisar')
+        };
+      });
+
+      if (pendingChanged) {
+        updatedPending = Array.from(existingPendingMap.values());
+        localStorage.setItem(pendingApprovedStorageKey, JSON.stringify(updatedPending));
+      }
+
+      setNewlyApprovedItems(updatedPending);
+      localStorage.setItem(statusSnapshotStorageKey, JSON.stringify(nextSnapshot));
+    } catch {
+      // Ignore storage quota or parse errors
+    }
+  }, [scopedMonitoredContents, statusSnapshotStorageKey, pendingApprovedStorageKey]);
+
+  const handleDismissSingleApprovedAlert = (contentId: string) => {
+    setNewlyApprovedItems(prev => {
+      const next = prev.filter(item => item.contentId !== contentId);
+      try {
+        localStorage.setItem(pendingApprovedStorageKey, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
 
   // Stats matching "Tu Espacio" for the selected client and active quarter
   const brandStats = useMemo(() => {
@@ -598,6 +815,19 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
 
       if (ok) {
         try {
+          const rawSnapshot = localStorage.getItem(statusSnapshotStorageKey);
+          const snapshot: Record<string, TrackedPriorityStatus> = rawSnapshot ? JSON.parse(rawSnapshot) : {};
+          snapshot[content.id] = { status: 'Revisar', sentToReview: true };
+          localStorage.setItem(statusSnapshotStorageKey, JSON.stringify(snapshot));
+
+          setNewlyApprovedItems(prev => {
+            const next = prev.filter(item => item.contentId !== content.id);
+            localStorage.setItem(pendingApprovedStorageKey, JSON.stringify(next));
+            return next;
+          });
+        } catch {}
+
+        try {
           await createAndNotify({
             title: `Nuevo comentario en ${content.title || 'Contenido'}`,
             body: `${author}: "${trimmed}"`,
@@ -621,43 +851,6 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
     }
   };
 
-  const handleOpenReadyModal = (item: { content: CalendarContent; campaignId: string; clientId: string; clientName: string }) => {
-    setReadyModalTarget(item);
-    setModalDeliveryDate(item.content.deliveryDate || '');
-    setModalPublishDate(item.content.publishDate || '');
-    setModalDeliveryCompleted(!!item.content.deliveryCompleted);
-    setModalPublishCompleted(!!item.content.publishCompleted);
-  };
-
-  const handleSaveReadyDates = async (markApproved: boolean) => {
-    if (!readyModalTarget) return;
-    setIsSubmittingReady(true);
-    try {
-      const { content, campaignId } = readyModalTarget;
-      const updates: Partial<CalendarContent> = {
-        deliveryDate: modalDeliveryDate,
-        publishDate: modalPublishDate,
-        deliveryCompleted: modalDeliveryCompleted,
-        publishCompleted: modalPublishCompleted,
-        ...(markApproved ? { status: 'Aprobado' as CampaignStatus } : {})
-      };
-
-      const ok = await applyContentUpdates(content.id, campaignId, updates);
-      if (ok) {
-        if (markApproved) {
-          toast.success('Video marcado como "Aprobado" y enviado a Administración para pago');
-        } else {
-          toast.success('Fechas de entrega actualizadas');
-        }
-        setReadyModalTarget(null);
-      }
-    } catch (e) {
-      console.error('Error updating delivery/approval:', e);
-      toast.error('Error al guardar los cambios');
-    } finally {
-      setIsSubmittingReady(false);
-    }
-  };
 
   const handleChangeMember = async (contentId: string, campaignId: string, memberId: string) => {
     try {
@@ -684,7 +877,7 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
   };
 
   const toggleSelectAll = () => {
-    const visibleIds = visibleContents.map(i => i.content.id);
+    const visibleIds = visibleContents.filter(i => !i.isNewlyApproved).map(i => i.content.id);
     const allVisibleSelected = visibleIds.length > 0 && visibleIds.every(id => selectedContentIds.includes(id));
     if (allVisibleSelected) {
       setSelectedContentIds(prev => prev.filter(id => !visibleIds.includes(id)));
@@ -712,25 +905,39 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
     }
   };
 
+  const getFormatBadgeStyle = (format?: string) => {
+    const f = (format || '').trim().toLowerCase();
+    if (f === 'youtube' || f === 'video horizontal') {
+      return 'bg-rose-50 text-rose-700 border-rose-200';
+    }
+    if (f === 'reel' || f === 'tiktok') {
+      return 'bg-purple-50 text-purple-700 border-purple-200';
+    }
+    if (f === 'carrusel' || f === 'foto') {
+      return 'bg-blue-50 text-blue-700 border-blue-200';
+    }
+    return 'bg-slate-100 text-slate-600 border-slate-200';
+  };
+
   return (
     <div className="space-y-5 animate-in fade-in duration-300">
       {/* Header White Section + Compact KPI Cards */}
       <div className="space-y-3">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white border-2 border-slate-100 px-5 py-4 md:px-6 md:py-5 rounded-[24px] text-[#0F172A] shadow-sm">
-          <div className="flex items-center gap-3.5">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white border-2 border-slate-100 px-4 py-4 md:px-6 md:py-5 rounded-3xl sm:rounded-[24px] text-[#0F172A] shadow-sm">
+          <div className="flex items-center gap-3.5 min-w-0">
             <div className="w-11 h-11 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600 shrink-0">
               <Zap size={22} />
             </div>
-            <div>
-              <div className="flex items-center gap-2 mb-0.5">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2 mb-0.5">
                 <span className="px-2 py-0.5 rounded-full bg-blue-50 border border-blue-100 text-[9px] font-black uppercase text-blue-600 tracking-wider">
                   {activeQuarter || 'Q1'}
                 </span>
-                <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
+                <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider truncate">
                   {selectedClientLabel}
                 </span>
               </div>
-              <h1 className="text-xl md:text-2xl font-black italic uppercase tracking-tight text-[#0F172A] leading-tight">
+              <h1 className="text-lg sm:text-xl md:text-2xl font-black italic uppercase tracking-tight text-[#0F172A] leading-tight">
                 Prioridades del Miembro
               </h1>
               <p className="text-[11px] text-slate-500 font-medium mt-0.5 leading-snug">
@@ -811,9 +1018,9 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
       />
 
       {/* SINGLE LINE COMPACT LIST VIEW */}
-      <section className="bg-white rounded-[32px] md:rounded-[40px] border-2 border-slate-100 p-5 md:p-7 shadow-sm space-y-5">
+      <section className="bg-white rounded-3xl md:rounded-[40px] border-2 border-slate-100 p-4 sm:p-5 md:p-7 shadow-sm space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             <h3 className="text-base font-black text-slate-900 uppercase italic flex items-center gap-2">
               <Layers size={18} className="text-indigo-600" />
               Listado de Prioridades · {selectedClientLabel} ({activeQuarter})
@@ -850,7 +1057,8 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
                 <tr className="bg-slate-50 border-b border-slate-200 text-[9px] font-black text-slate-400 uppercase tracking-wider italic whitespace-nowrap">
                   <th className="py-3 px-2 w-[42px] text-center">
                     <button onClick={toggleSelectAll} className="cursor-pointer">
-                      {visibleContents.length > 0 && visibleContents.every(i => selectedContentIds.includes(i.content.id)) ? (
+                      {visibleContents.some(i => !i.isNewlyApproved) &&
+                      visibleContents.filter(i => !i.isNewlyApproved).every(i => selectedContentIds.includes(i.content.id)) ? (
                         <CheckSquare size={16} className="text-blue-600" />
                       ) : (
                         <Square size={16} className="text-slate-400" />
@@ -867,13 +1075,88 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {visibleContents.map(({ content, campaignId, clientId, clientName }, idx) => {
+                {visibleContents.map(({ content, campaignId, clientId, clientName, isNewlyApproved }, idx) => {
                   const isSelected = selectedContentIds.includes(content.id);
                   const isPriority = !!content.isPriority;
                   const deliveryInfo = getCountdownInfo(content.deliveryDate, content.deliveryCompleted);
                   const publishInfo = getCountdownInfo(content.publishDate, content.publishCompleted);
                   const assignedUser = users.find(u => u.id === content.memberId);
                   const assignedUserName = assignedUser?.name || assignedUser?.email || 'Sin asignar';
+
+                  if (isNewlyApproved) {
+                    return (
+                      <tr
+                        key={`${campaignId}-${content.id}-${idx}`}
+                        className="bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-semibold transition-colors whitespace-nowrap text-xs"
+                      >
+                        <td className="py-3 px-2 w-[42px] text-center">
+                          <CheckCircle2 size={16} className="text-white mx-auto" />
+                        </td>
+
+                        <td className="py-3 px-3 w-[116px] text-center">
+                          <span className="inline-flex max-w-full truncate px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider italic bg-white/20 text-white border border-white/30">
+                            {content.status || 'Aprobado'}
+                          </span>
+                        </td>
+
+                        <td className="py-3 px-4 font-black text-white italic" title={content.title}>
+                          <div className="flex items-center gap-2 min-w-0">
+                            {content.format && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[9px] font-black uppercase tracking-wider not-italic shrink-0 bg-white/20 text-white border-white/30">
+                                {(content.format === 'YouTube' || content.format === 'Video Horizontal') && <Video size={10} />}
+                                {content.format === 'YouTube' ? 'YouTube' : content.format}
+                              </span>
+                            )}
+                            <span className="truncate">{content.title || 'Sin Título'}</span>
+                            {(showAllClientsForMember || activeClientId === 'all') && (
+                              <span className="text-[9px] font-bold text-emerald-100 not-italic uppercase shrink-0">
+                                · {clientName}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+
+                        <td className="py-3 px-3 w-[165px]">
+                          <span className="inline-flex max-w-full items-center gap-1.5 px-2.5 py-1 bg-white/15 border border-white/25 text-white rounded-lg text-[11px] font-black uppercase italic" title={assignedUserName}>
+                            <UserIcon size={11} className="text-emerald-100 shrink-0" />
+                            <span className="truncate">{assignedUserName}</span>
+                          </span>
+                        </td>
+
+                        <td className="py-3 px-2 w-[112px] text-center">
+                          <span
+                            title={deliveryInfo.tooltip}
+                            className="inline-flex items-center justify-center w-[64px] h-7 rounded-lg text-xs tabular-nums select-none bg-white/20 text-white border border-white/30 font-black"
+                          >
+                            {deliveryInfo.isCompleted ? <Check size={13} strokeWidth={3} /> : deliveryInfo.label}
+                          </span>
+                        </td>
+
+                        <td className="py-3 px-2 w-[120px] text-center">
+                          <span
+                            title={publishInfo.tooltip}
+                            className="inline-flex items-center justify-center w-[64px] h-7 rounded-lg text-xs tabular-nums select-none bg-white/20 text-white border border-white/30 font-black"
+                          >
+                            {publishInfo.isCompleted ? <Check size={13} strokeWidth={3} /> : publishInfo.label}
+                          </span>
+                        </td>
+
+                        <td className="py-3 px-2 w-[48px] text-center">
+                          <span className="text-white/60 text-xs font-bold select-none">—</span>
+                        </td>
+
+                        <td className="py-3 px-3 w-[265px] text-right">
+                          <button
+                            type="button"
+                            onClick={() => handleDismissSingleApprovedAlert(content.id)}
+                            className="px-3.5 py-1.5 bg-white hover:bg-emerald-50 text-emerald-700 rounded-lg text-[10px] font-black uppercase tracking-wider italic transition-transform active:scale-95 cursor-pointer shadow-sm"
+                          >
+                            Entendido
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  }
 
                   return (
                     <tr 
@@ -900,9 +1183,24 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
                         </span>
                       </td>
 
-                      {/* 3. TITULO DE LA TARJETA */}
-                      <td className="py-3 px-4 font-black text-slate-900 italic truncate" title={content.title}>
-                        {content.title || 'Sin Título'}
+                      {/* 3. TITULO DE LA TARJETA + FORMATO */}
+                      <td className="py-3 px-4 font-black text-slate-900 italic" title={content.title}>
+                        <div className="flex items-center gap-2 min-w-0">
+                          {content.format && (
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[9px] font-black uppercase tracking-wider not-italic shrink-0 ${getFormatBadgeStyle(content.format)}`}
+                            >
+                              {(content.format === 'YouTube' || content.format === 'Video Horizontal') && <Video size={10} />}
+                              {content.format === 'YouTube' ? 'YouTube' : content.format}
+                            </span>
+                          )}
+                          <span className="truncate">{content.title || 'Sin Título'}</span>
+                          {(showAllClientsForMember || activeClientId === 'all') && (
+                            <span className="text-[9px] font-bold text-slate-400 not-italic uppercase shrink-0">
+                              · {clientName}
+                            </span>
+                          )}
+                        </div>
                       </td>
 
                       {/* 4. RESPONSABLE */}
@@ -991,13 +1289,6 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
                           >
                             A revisar
                           </button>
-                          <button
-                            onClick={() => handleOpenReadyModal({ content, campaignId, clientId, clientName })}
-                            title="Control de fechas y aprobar video"
-                            className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[10px] font-black uppercase tracking-wider italic transition-transform active:scale-95 cursor-pointer shadow-sm"
-                          >
-                            Listo
-                          </button>
                         </div>
                       </td>
                     </tr>
@@ -1061,7 +1352,7 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
 
       {/* STANDALONE SUPERVISION CONTROL CARD (Debajo de Listado de Prioridades) */}
       {effectiveIsAdmin ? (
-        <section className="bg-white rounded-[28px] md:rounded-[34px] border-2 border-slate-100 p-5 md:p-6 shadow-sm">
+        <section className="bg-white rounded-3xl md:rounded-[34px] border-2 border-slate-100 p-4 sm:p-5 md:p-6 shadow-sm">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="flex items-center gap-3.5 shrink-0">
               <div className="w-11 h-11 rounded-2xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
@@ -1077,8 +1368,8 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
               </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 flex-1 lg:justify-end">
-              <div className="relative min-w-[230px] sm:max-w-[300px] flex-1 sm:flex-initial">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 flex-1 lg:justify-end min-w-0">
+              <div className="relative w-full sm:min-w-[230px] sm:max-w-[300px] sm:flex-initial min-w-0">
                 <select
                   value={selectedSuperviseMemberId}
                   onChange={(e) => setSelectedSuperviseMemberId(e.target.value)}
@@ -1098,7 +1389,7 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
                 type="button"
                 onClick={() => setShowAllClientsForMember((prev) => !prev)}
                 aria-pressed={showAllClientsForMember}
-                className={`inline-flex items-center justify-center gap-2.5 px-4 py-2.5 rounded-2xl border-2 text-xs font-black uppercase tracking-wide italic transition-all cursor-pointer active:scale-[0.98] ${
+                className={`w-full sm:w-auto max-w-full inline-flex items-center justify-center gap-2.5 px-4 py-2.5 rounded-2xl border-2 text-xs font-black uppercase tracking-wide italic transition-all cursor-pointer active:scale-[0.98] whitespace-normal text-center leading-snug ${
                   showAllClientsForMember
                     ? 'bg-blue-600 border-blue-600 text-white shadow-md shadow-blue-500/20'
                     : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
@@ -1117,7 +1408,7 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
                 onClick={handleClearSuperviseFilters}
                 disabled={!hasActiveSuperviseFilters}
                 title="Quitar filtro de miembro y ver todo el contenido de la cuenta"
-                className={`inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-2xl border-2 text-xs font-black uppercase tracking-wide italic transition-all ${
+                className={`w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-2xl border-2 text-xs font-black uppercase tracking-wide italic transition-all ${
                   hasActiveSuperviseFilters
                     ? 'bg-rose-50 hover:bg-rose-100 border-rose-200 text-rose-700 cursor-pointer active:scale-[0.98]'
                     : 'bg-slate-50 border-slate-100 text-slate-300 cursor-not-allowed'
@@ -1130,13 +1421,13 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
           </div>
         </section>
       ) : (
-        <section className="bg-white rounded-[28px] md:rounded-[34px] border-2 border-slate-100 p-5 md:p-6 shadow-sm">
+        <section className="bg-white rounded-3xl md:rounded-[34px] border-2 border-slate-100 p-4 sm:p-5 md:p-6 shadow-sm">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-3.5">
+            <div className="flex items-center gap-3.5 min-w-0">
               <div className="w-11 h-11 rounded-2xl bg-blue-50 border border-blue-100 text-blue-600 flex items-center justify-center shrink-0">
                 <UserIcon size={20} />
               </div>
-              <div>
+              <div className="min-w-0">
                 <span className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] block leading-none mb-1">
                   Vista Personal
                 </span>
@@ -1146,12 +1437,12 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 w-full sm:w-auto">
               <button
                 type="button"
                 onClick={() => setShowAllClientsForMember((prev) => !prev)}
                 aria-pressed={showAllClientsForMember}
-                className={`inline-flex items-center justify-center gap-2.5 px-5 py-3 rounded-2xl border-2 text-xs font-black uppercase tracking-wide italic transition-all cursor-pointer active:scale-[0.98] ${
+                className={`w-full sm:w-auto max-w-full inline-flex items-center justify-center gap-2.5 px-4 sm:px-5 py-3 rounded-2xl border-2 text-xs font-black uppercase tracking-wide italic transition-all cursor-pointer active:scale-[0.98] whitespace-normal text-center leading-snug ${
                   showAllClientsForMember
                     ? 'bg-blue-600 border-blue-600 text-white shadow-md shadow-blue-500/20'
                     : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
@@ -1172,30 +1463,30 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
       {/* MODAL: A REVISAR (Solicitar comentario en la tarjeta) */}
       {reviewModalTarget && (
         <div
-          className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-[#0F172A]/80 backdrop-blur-sm"
+          className="fixed inset-0 z-[150] flex items-center justify-center p-3 sm:p-4 bg-[#0F172A]/80 backdrop-blur-sm"
           onClick={() => !isSubmittingReview && setReviewModalTarget(null)}
         >
           <div
-            className="bg-white rounded-[32px] shadow-2xl w-full max-w-lg p-6 md:p-8 space-y-6 border border-slate-100"
+            className="bg-white rounded-3xl sm:rounded-[32px] shadow-2xl w-full max-w-lg max-h-[92dvh] overflow-y-auto p-5 sm:p-6 md:p-8 space-y-5 sm:space-y-6 border border-slate-100"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-4">
-              <div>
+              <div className="min-w-0">
                 <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black uppercase tracking-wider mb-2">
                   <MessageSquare size={12} />
                   A Revisar
                 </div>
-                <h3 className="text-xl font-black text-[#0F172A] italic uppercase tracking-tight">
+                <h3 className="text-lg sm:text-xl font-black text-[#0F172A] italic uppercase tracking-tight break-words">
                   {reviewModalTarget.content.title || 'Sin Título'}
                 </h3>
-                <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mt-0.5">
+                <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mt-0.5 truncate">
                   {reviewModalTarget.clientName}
                 </p>
               </div>
               <button
                 onClick={() => setReviewModalTarget(null)}
                 disabled={isSubmittingReview}
-                className="p-2 bg-slate-100 text-slate-500 hover:text-slate-800 rounded-xl cursor-pointer"
+                className="p-2 bg-slate-100 text-slate-500 hover:text-slate-800 rounded-xl cursor-pointer shrink-0"
               >
                 <X size={18} />
               </button>
@@ -1217,19 +1508,19 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-3 pt-2">
+              <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2.5 sm:gap-3 pt-2">
                 <button
                   type="button"
                   disabled={isSubmittingReview}
                   onClick={() => setReviewModalTarget(null)}
-                  className="px-5 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-black uppercase tracking-wider cursor-pointer"
+                  className="w-full sm:w-auto px-5 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-black uppercase tracking-wider cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmittingReview}
-                  className="px-6 py-3 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-black uppercase tracking-wider italic flex items-center gap-2 shadow-lg shadow-amber-200 cursor-pointer disabled:opacity-50"
+                  className="w-full sm:w-auto justify-center px-6 py-3 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-black uppercase tracking-wider italic flex items-center gap-2 shadow-lg shadow-amber-200 cursor-pointer disabled:opacity-50"
                 >
                   <Send size={14} />
                   {isSubmittingReview ? 'Enviando...' : 'Enviar y Marcar A Revisar'}
@@ -1240,155 +1531,54 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
         </div>
       )}
 
-      {/* MODAL: LISTO (Las 2 fechas + Marcar entregada + Aprobar video) */}
-      {readyModalTarget && (
-        <div
-          className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-[#0F172A]/80 backdrop-blur-sm"
-          onClick={() => !isSubmittingReady && setReadyModalTarget(null)}
-        >
-          <div
-            className="bg-white rounded-[32px] shadow-2xl w-full max-w-xl p-6 md:p-8 space-y-6 border border-slate-100"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black uppercase tracking-wider mb-2">
-                  <Calendar size={12} />
-                  Control de Fechas y Aprobación
-                </div>
-                <h3 className="text-xl font-black text-[#0F172A] italic uppercase tracking-tight">
-                  {readyModalTarget.content.title || 'Sin Título'}
-                </h3>
-                <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mt-0.5">
-                  {readyModalTarget.clientName}
-                </p>
-              </div>
-              <button
-                onClick={() => setReadyModalTarget(null)}
-                disabled={isSubmittingReady}
-                className="p-2 bg-slate-100 text-slate-500 hover:text-slate-800 rounded-xl cursor-pointer"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="space-y-4">
-              {/* Entrega */}
-              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="space-y-1 flex-1">
-                  <label className="text-[10px] font-black text-slate-700 uppercase tracking-wider italic block">
-                    Fecha de Entrega
-                  </label>
-                  <input
-                    type="date"
-                    value={modalDeliveryDate}
-                    onChange={(e) => setModalDeliveryDate(e.target.value)}
-                    onClick={(e) => (e.target as any).showPicker?.()}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-[#0F172A] outline-none"
-                  />
-                </div>
-                <label className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-slate-200 cursor-pointer shrink-0 select-none">
-                  <input
-                    type="checkbox"
-                    checked={modalDeliveryCompleted}
-                    onChange={(e) => setModalDeliveryCompleted(e.target.checked)}
-                    className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
-                  />
-                  <span className="text-xs font-black text-[#0F172A] uppercase tracking-wider">Entregada</span>
-                </label>
-              </div>
-
-              {/* Publicación */}
-              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="space-y-1 flex-1">
-                  <label className="text-[10px] font-black text-slate-700 uppercase tracking-wider italic block">
-                    Fecha de Publicación
-                  </label>
-                  <input
-                    type="date"
-                    value={modalPublishDate}
-                    onChange={(e) => setModalPublishDate(e.target.value)}
-                    onClick={(e) => (e.target as any).showPicker?.()}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-[#0F172A] outline-none"
-                  />
-                </div>
-                <label className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-slate-200 cursor-pointer shrink-0 select-none">
-                  <input
-                    type="checkbox"
-                    checked={modalPublishCompleted}
-                    onChange={(e) => setModalPublishCompleted(e.target.checked)}
-                    className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
-                  />
-                  <span className="text-xs font-black text-[#0F172A] uppercase tracking-wider">Entregada</span>
-                </label>
-              </div>
-            </div>
-
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-2 border-t border-slate-100">
-              <button
-                type="button"
-                disabled={isSubmittingReady}
-                onClick={() => handleSaveReadyDates(false)}
-                className="px-5 py-3 bg-slate-100 hover:bg-slate-200 text-[#0F172A] rounded-xl text-xs font-black uppercase tracking-wider cursor-pointer disabled:opacity-50"
-              >
-                Guardar Fechas
-              </button>
-
-              <button
-                type="button"
-                disabled={isSubmittingReady}
-                onClick={() => handleSaveReadyDates(true)}
-                className="px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black uppercase tracking-wider italic flex items-center justify-center gap-2 shadow-lg shadow-emerald-200 cursor-pointer disabled:opacity-50"
-              >
-                <CheckCircle2 size={16} />
-                {isSubmittingReady ? 'Procesando...' : 'Marcar Video como Aprobado'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* MODAL SOLO LECTURA: CONTENIDOS APROBADOS PREVIAMENTE */}
       {isApprovedModalOpen && (
         <div
-          className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-[#0F172A]/80 backdrop-blur-sm"
+          className="fixed inset-0 z-[150] flex items-center justify-center p-3 sm:p-4 bg-[#0F172A]/80 backdrop-blur-sm"
           onClick={() => setIsApprovedModalOpen(false)}
         >
           <div
-            className="bg-white rounded-[32px] shadow-2xl w-full max-w-4xl max-h-[85vh] flex flex-col border border-slate-100 overflow-hidden"
+            className="bg-white rounded-3xl sm:rounded-[32px] shadow-2xl w-full max-w-4xl max-h-[90dvh] flex flex-col border border-slate-100 overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-6 py-5 md:px-8 border-b border-slate-100 flex items-center justify-between gap-4 shrink-0">
-              <div>
+            <div className="px-4 py-4 sm:px-6 sm:py-5 md:px-8 border-b border-slate-100 flex items-center justify-between gap-3 shrink-0">
+              <div className="min-w-0">
                 <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-black uppercase tracking-wider mb-1.5">
                   <CheckCircle2 size={12} />
                   Solo Lectura · {approvedContents.length} {approvedContents.length === 1 ? 'contenido' : 'contenidos'}
                 </div>
-                <h3 className="text-xl font-black text-[#0F172A] italic uppercase tracking-tight">
-                  Contenidos Aprobados Previamente
+                <h3 className="text-lg sm:text-xl font-black text-[#0F172A] italic uppercase tracking-tight">
+                  Contenidos Aprobados y Publicados
                 </h3>
-                <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mt-0.5">
-                  {selectedClientLabel} · {activeQuarter}
+                <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mt-0.5 truncate">
+                  {showAllClientsForMember || activeClientId === 'all' ? 'Todas las cuentas' : selectedClientLabel} · {activeQuarter}
+                  {selectedMonthIndex !== 'all'
+                    ? ` · ${quarterMonths.find(m => m.index === selectedMonthIndex)?.name || ''}`
+                    : ' · Todo el trimestre'}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setIsApprovedModalOpen(false)}
-                className="p-2 bg-slate-100 text-slate-500 hover:text-slate-800 rounded-xl cursor-pointer"
+                className="p-2 bg-slate-100 text-slate-500 hover:text-slate-800 rounded-xl cursor-pointer shrink-0"
               >
                 <X size={18} />
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-6 md:p-8">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8">
               {approvedContents.length === 0 ? (
                 <div className="py-12 text-center text-slate-400">
                   <CheckCircle2 size={36} className="mx-auto mb-3 text-slate-300" />
                   <p className="text-sm font-black uppercase italic tracking-widest">
-                    No hay contenidos aprobados
+                    No hay contenidos aprobados ni publicados
                   </p>
                   <p className="text-xs text-slate-400 mt-1 font-bold uppercase">
-                    Aún no se registran piezas en estado Aprobado para {selectedClientLabel} ({activeQuarter}).
+                    Aún no se registran piezas en estado Aprobado o Publicado para {showAllClientsForMember || activeClientId === 'all' ? 'todas las cuentas' : selectedClientLabel} en {activeQuarter}
+                    {selectedMonthIndex !== 'all'
+                      ? ` (${quarterMonths.find(m => m.index === selectedMonthIndex)?.name || ''})`
+                      : ''}.
                   </p>
                 </div>
               ) : (
@@ -1397,24 +1587,35 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
                     <thead>
                       <tr className="bg-slate-50 border-b border-slate-200 text-[9px] font-black text-slate-400 uppercase tracking-wider italic whitespace-nowrap">
                         <th className="py-3 px-4">Título</th>
+                        <th className="py-3 px-3">Cuenta</th>
                         <th className="py-3 px-3">Formato</th>
                         <th className="py-3 px-3">Responsable</th>
                         <th className="py-3 px-3 text-center">Entrega</th>
                         <th className="py-3 px-3 text-center">Publicación</th>
                         <th className="py-3 px-3 text-right">Estado</th>
+                        {onNavigateToContent && <th className="py-3 px-3 text-right">Acción</th>}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 text-xs">
-                      {approvedContents.map(({ content, campaignId }, idx) => {
+                      {approvedContents.map(({ content, campaignId, clientName }, idx) => {
                         const assignedUser = users.find(u => u.id === content.memberId);
                         const assignedUserName = assignedUser?.name || assignedUser?.email || 'Sin asignar';
+                        const isPublished = (content.status || '').trim().toLowerCase() === 'publicado';
                         return (
                           <tr key={`${campaignId}-approved-${content.id}-${idx}`} className="hover:bg-slate-50/60">
                             <td className="py-3 px-4 font-black text-slate-900 italic">
                               {content.title || 'Sin Título'}
                             </td>
-                            <td className="py-3 px-3 text-slate-600 font-bold uppercase text-[10px]">
-                              {content.format || '—'}
+                            <td className="py-3 px-3 text-slate-500 font-bold text-[11px] whitespace-nowrap">
+                              {clientName}
+                            </td>
+                            <td className="py-3 px-3">
+                              <span
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-black uppercase text-[10px] whitespace-nowrap ${getFormatBadgeStyle(content.format)}`}
+                              >
+                                {(content.format === 'YouTube' || content.format === 'Video Horizontal') && <Video size={10} />}
+                                {content.format || '—'}
+                              </span>
                             </td>
                             <td className="py-3 px-3 text-slate-700 font-bold text-[11px]">
                               {assignedUserName}
@@ -1426,10 +1627,31 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
                               {parseStrictDate(content.publishDate) ? formatDateTooltip(content.publishDate) : '—'}
                             </td>
                             <td className="py-3 px-3 text-right">
-                              <span className="inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider italic bg-emerald-100 text-emerald-700 border border-emerald-300">
-                                Aprobado
+                              <span
+                                className={`inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider italic border ${
+                                  isPublished
+                                    ? 'bg-teal-100 text-teal-700 border-teal-300'
+                                    : 'bg-emerald-100 text-emerald-700 border-emerald-300'
+                                }`}
+                              >
+                                {isPublished ? 'Publicado' : 'Aprobado'}
                               </span>
                             </td>
+                            {onNavigateToContent && (
+                              <td className="py-3 px-3 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setIsApprovedModalOpen(false);
+                                    onNavigateToContent(content.id);
+                                  }}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-[10px] font-black uppercase tracking-wider italic cursor-pointer"
+                                >
+                                  <ExternalLink size={11} />
+                                  Ver
+                                </button>
+                              </td>
+                            )}
                           </tr>
                         );
                       })}

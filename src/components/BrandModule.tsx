@@ -549,21 +549,21 @@ export const BrandModule: React.FC<BrandModuleProps> = ({
             initial={{ opacity: 0, x: 50 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -50 }}
-            className="bg-white rounded-[40px] border border-slate-200 shadow-sm overflow-hidden"
+            className="bg-white rounded-3xl sm:rounded-[40px] border border-slate-200 shadow-sm overflow-hidden"
           >
-            <div className="p-8 border-b border-slate-100 flex flex-wrap items-center justify-between gap-6 bg-slate-50/50">
-              <div className="flex items-center gap-6">
+            <div className="p-4 sm:p-6 md:p-8 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-6 bg-slate-50/50">
+              <div className="flex items-center gap-3 sm:gap-6 min-w-0">
                 <button
                   onClick={() => setSelectedMenuId(null)}
-                  className="p-4 bg-white text-[#0F172A] rounded-3xl shadow-sm hover:shadow-xl hover:scale-110 transition-all cursor-pointer"
+                  className="p-3 sm:p-4 bg-white text-[#0F172A] rounded-2xl sm:rounded-3xl shadow-sm hover:shadow-xl hover:scale-110 transition-all cursor-pointer shrink-0"
                 >
-                  <ChevronLeft size={24} />
+                  <ChevronLeft size={22} />
                 </button>
-                <div>
-                  <h2 className="text-3xl font-black text-[#0F172A] italic uppercase tracking-tighter leading-none">
+                <div className="min-w-0">
+                  <h2 className="text-2xl sm:text-3xl font-black text-[#0F172A] italic uppercase tracking-tighter leading-none">
                     Historias
                   </h2>
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-2 italic">
+                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-2 italic truncate">
                     Álbumes y links de historias • {activeCompanyName}
                   </p>
                 </div>
@@ -571,17 +571,17 @@ export const BrandModule: React.FC<BrandModuleProps> = ({
 
               <button
                 onClick={() => setIsAddingStory(true)}
-                className="px-8 py-4 bg-[#0F172A] text-white rounded-[24px] font-black uppercase italic tracking-tighter text-sm flex items-center gap-2 hover:bg-blue-600 hover:scale-[1.02] active:scale-95 transition-all shadow-xl shadow-blue-900/10 cursor-pointer"
+                className="w-full sm:w-auto justify-center px-5 sm:px-8 py-3 sm:py-4 bg-[#0F172A] text-white rounded-2xl sm:rounded-[24px] font-black uppercase italic tracking-tighter text-sm flex items-center gap-2 hover:bg-blue-600 hover:scale-[1.02] active:scale-95 transition-all shadow-xl shadow-blue-900/10 cursor-pointer"
               >
                 <Plus size={18} />
                 Agregar Historia
               </button>
             </div>
 
-            <div className="p-8 md:p-12 min-h-[420px]">
+            <div className="p-4 sm:p-8 md:p-12 min-h-[300px] sm:min-h-[420px]">
               {storyAssets.length === 0 ? (
                 <div className="text-center py-16 border border-dashed border-slate-200 rounded-[32px] bg-slate-50/50">
-                  <p className="text-slate-400 font-medium text-xs">
+                  <p className="text-slate-400 font-medium text-xs px-4">
                     No hay historias agregadas todavía. Agrega un link y un título para empezar.
                   </p>
                 </div>
@@ -593,7 +593,7 @@ export const BrandModule: React.FC<BrandModuleProps> = ({
                       href={story.value}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="group relative h-64 bg-white rounded-[40px] border border-slate-200 shadow-sm hover:shadow-2xl transition-all overflow-hidden cursor-pointer block"
+                      className="group relative h-64 bg-white rounded-3xl sm:rounded-[40px] border border-slate-200 shadow-sm hover:shadow-2xl transition-all overflow-hidden cursor-pointer block"
                     >
                       <img
                         src={story.metadata?.coverUrl || DEFAULT_STORY_COVER}
@@ -603,8 +603,8 @@ export const BrandModule: React.FC<BrandModuleProps> = ({
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-slate-900/80 via-slate-900/20 to-transparent" />
 
-                      <div className="absolute bottom-6 left-8 right-8">
-                        <h3 className="text-xl font-black text-white italic uppercase tracking-tighter leading-none mb-2">
+                      <div className="absolute bottom-6 left-6 right-6 sm:left-8 sm:right-8">
+                        <h3 className="text-xl font-black text-white italic uppercase tracking-tighter leading-none mb-2 truncate">
                           {story.name}
                         </h3>
                         <div className="flex items-center gap-2">
@@ -621,7 +621,7 @@ export const BrandModule: React.FC<BrandModuleProps> = ({
                           e.stopPropagation();
                           handleDeleteStory(story.id);
                         }}
-                        className="absolute top-6 right-6 p-2.5 bg-red-500/90 text-white hover:bg-red-600 rounded-2xl opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-all hover:scale-105 z-10 cursor-pointer"
+                        className="absolute top-4 right-4 sm:top-6 sm:right-6 p-2.5 bg-red-500/90 text-white hover:bg-red-600 rounded-2xl opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-all hover:scale-105 z-10 cursor-pointer"
                         title="Eliminar historia"
                       >
                         <Trash2 size={14} />
@@ -638,31 +638,31 @@ export const BrandModule: React.FC<BrandModuleProps> = ({
             initial={{ opacity: 0, x: 50 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -50 }}
-            className="bg-white rounded-[40px] border border-slate-200 shadow-sm overflow-hidden"
+            className="bg-white rounded-3xl sm:rounded-[40px] border border-slate-200 shadow-sm overflow-hidden"
           >
-            <div className="p-8 border-b border-slate-100 space-y-6 bg-slate-50/50">
-              <div className="flex flex-wrap items-center justify-between gap-6">
-                <div className="flex items-center gap-6">
+            <div className="p-4 sm:p-6 md:p-8 border-b border-slate-100 space-y-5 sm:space-y-6 bg-slate-50/50">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-6">
+                <div className="flex items-center gap-3 sm:gap-6 min-w-0">
                   <button
                     onClick={() => setSelectedMenuId(null)}
-                    className="p-4 bg-white text-[#0F172A] rounded-3xl shadow-sm hover:shadow-xl hover:scale-110 transition-all cursor-pointer"
+                    className="p-3 sm:p-4 bg-white text-[#0F172A] rounded-2xl sm:rounded-3xl shadow-sm hover:shadow-xl hover:scale-110 transition-all cursor-pointer shrink-0"
                   >
-                    <ChevronLeft size={24} />
+                    <ChevronLeft size={22} />
                   </button>
-                  <div>
-                    <h2 className="text-3xl font-black text-[#0F172A] italic uppercase tracking-tighter leading-none">
+                  <div className="min-w-0">
+                    <h2 className="text-2xl sm:text-3xl font-black text-[#0F172A] italic uppercase tracking-tighter leading-none truncate">
                       {activeMenu.name}
                     </h2>
-                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-2 italic">
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-2 italic truncate">
                       Lineamiento • {activeCompanyName}
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 w-full sm:w-auto">
                   <button
                     onClick={() => setIsAddingAsset(true)}
-                    className="px-8 py-4 bg-[#0F172A] text-white rounded-[24px] font-black uppercase italic tracking-tighter text-sm flex items-center gap-2 hover:bg-blue-600 hover:scale-[1.02] active:scale-95 transition-all shadow-xl shadow-blue-900/10 cursor-pointer"
+                    className="w-full sm:w-auto justify-center px-5 sm:px-8 py-3 sm:py-4 bg-[#0F172A] text-white rounded-2xl sm:rounded-[24px] font-black uppercase italic tracking-tighter text-sm flex items-center gap-2 hover:bg-blue-600 hover:scale-[1.02] active:scale-95 transition-all shadow-xl shadow-blue-900/10 cursor-pointer"
                   >
                     <Plus size={18} />
                     Añadir {activeSubcategory?.name || 'Recurso'}
@@ -672,7 +672,7 @@ export const BrandModule: React.FC<BrandModuleProps> = ({
 
               {/* Subcategories Navigation */}
               {activeMenu.subcategories && (
-                <div className="flex flex-wrap items-center gap-2.5 pt-2">
+                <div className="flex flex-wrap items-center gap-2 pt-2">
                   {activeMenu.subcategories.map((sub) => {
                     const isActive = activeSubcategory?.id === sub.id;
                     const count = groupedCounts.bySubcategory[sub.id] || 0;
@@ -681,7 +681,7 @@ export const BrandModule: React.FC<BrandModuleProps> = ({
                         key={sub.id}
                         type="button"
                         onClick={() => setSelectedSubcategoryId(sub.id)}
-                        className={`px-4 py-2.5 rounded-2xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer ${
+                        className={`px-3 sm:px-4 py-2 sm:py-2.5 rounded-2xl text-[11px] sm:text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer ${
                           isActive
                             ? 'bg-[#0F172A] text-white shadow-md'
                             : 'bg-white text-slate-500 hover:text-[#0F172A] border border-slate-200 hover:border-slate-300'
@@ -702,16 +702,16 @@ export const BrandModule: React.FC<BrandModuleProps> = ({
               )}
             </div>
 
-            <div className="p-8 md:p-12 min-h-[420px]">
+            <div className="p-4 sm:p-8 md:p-12 min-h-[300px] sm:min-h-[420px]">
               {visibleSubcategoryAssets.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-20 opacity-30">
+                <div className="flex flex-col items-center justify-center py-20 opacity-30 text-center">
                   <Filter size={60} className="mb-6" />
-                  <p className="font-black uppercase italic tracking-tighter text-xl">
+                  <p className="font-black uppercase italic tracking-tighter text-lg sm:text-xl">
                     Sin recursos en {activeSubcategory?.name || activeMenu.name}
                   </p>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
                   {visibleSubcategoryAssets.map((asset) => (
                     <AssetCard
                       key={asset.id}
@@ -858,16 +858,16 @@ const StoryModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 bg-[#0F172A]/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 bg-[#0F172A]/40 backdrop-blur-sm z-50 flex items-center justify-center p-2.5 sm:p-4">
       <motion.div
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
         exit={{ opacity: 0, scale: 0.95 }}
-        className="bg-white rounded-[32px] border border-slate-100 p-8 w-full max-w-md shadow-2xl relative"
+        className="bg-white rounded-3xl sm:rounded-[32px] border border-slate-100 p-5 sm:p-8 w-full max-w-md shadow-2xl relative max-h-[92dvh] overflow-y-auto"
       >
         <button
           onClick={onClose}
-          className="absolute top-6 right-6 p-2 text-slate-400 hover:bg-slate-100 rounded-xl transition-all"
+          className="absolute top-4 right-4 sm:top-6 sm:right-6 p-2 text-slate-400 hover:bg-slate-100 rounded-xl transition-all"
         >
           <X size={18} />
         </button>
@@ -1001,7 +1001,7 @@ const AssetDetailModal: React.FC<{ asset: BrandAsset; onClose: () => void }> = (
   };
 
   return (
-    <div className="fixed inset-0 z-[110] flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-[110] flex items-center justify-center p-2.5 sm:p-4">
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
@@ -1014,20 +1014,20 @@ const AssetDetailModal: React.FC<{ asset: BrandAsset; onClose: () => void }> = (
         initial={{ scale: 0.9, y: 20 }}
         animate={{ scale: 1, y: 0 }}
         exit={{ scale: 0.9, y: 20 }}
-        className="relative w-full max-w-lg bg-white rounded-[40px] shadow-2xl overflow-hidden"
+        className="relative w-full max-w-lg bg-white rounded-3xl sm:rounded-[40px] shadow-2xl overflow-hidden max-h-[92dvh] flex flex-col"
       >
-        <div className="p-8 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <div className="p-3 bg-white rounded-2xl text-blue-600 shadow-sm">
-              {asset.type === 'color' && <Palette size={24} />}
-              {asset.type === 'image' && <ImageIcon size={24} />}
-              {asset.type === 'link' && <LinkIcon size={24} />}
-              {asset.type === 'font' && <Type size={24} />}
-              {asset.type === 'text' && <FileText size={24} />}
-              {asset.type === 'file' && <Download size={24} />}
+        <div className="p-5 sm:p-8 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+            <div className="p-2.5 sm:p-3 bg-white rounded-2xl text-blue-600 shadow-sm shrink-0">
+              {asset.type === 'color' && <Palette size={22} />}
+              {asset.type === 'image' && <ImageIcon size={22} />}
+              {asset.type === 'link' && <LinkIcon size={22} />}
+              {asset.type === 'font' && <Type size={22} />}
+              {asset.type === 'text' && <FileText size={22} />}
+              {asset.type === 'file' && <Download size={22} />}
             </div>
-            <div>
-              <h2 className="text-2xl font-black text-[#0F172A] italic uppercase tracking-tighter leading-none">{asset.name}</h2>
+            <div className="min-w-0">
+              <h2 className="text-xl sm:text-2xl font-black text-[#0F172A] italic uppercase tracking-tighter leading-none truncate">{asset.name}</h2>
               <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-2 italic">
                 {asset.type === 'color'
                   ? 'Color de marca'
@@ -1045,13 +1045,13 @@ const AssetDetailModal: React.FC<{ asset: BrandAsset; onClose: () => void }> = (
           </div>
           <button
             onClick={onClose}
-            className="p-3 bg-white text-slate-400 hover:text-slate-600 rounded-2xl shadow-sm transition-all"
+            className="p-2.5 sm:p-3 bg-white text-slate-400 hover:text-slate-600 rounded-2xl shadow-sm transition-all shrink-0"
           >
             <Plus size={20} className="rotate-45" />
           </button>
         </div>
 
-        <div className="p-8 space-y-8">
+        <div className="p-5 sm:p-8 space-y-6 sm:space-y-8 overflow-y-auto flex-1">
           {asset.type === 'color' && (
             <div className="space-y-6">
               <div
@@ -1168,10 +1168,10 @@ const AssetDetailModal: React.FC<{ asset: BrandAsset; onClose: () => void }> = (
           )}
         </div>
 
-        <div className="p-8 bg-slate-50 border-t border-slate-200">
+        <div className="p-5 sm:p-8 bg-slate-50 border-t border-slate-200 shrink-0">
           <button
             onClick={onClose}
-            className="w-full py-4 bg-white text-[#0F172A] border border-slate-200 rounded-[20px] font-black uppercase italic tracking-tighter text-sm hover:bg-slate-100 transition-all"
+            className="w-full py-3.5 sm:py-4 bg-white text-[#0F172A] border border-slate-200 rounded-[20px] font-black uppercase italic tracking-tighter text-sm hover:bg-slate-100 transition-all"
           >
             Cerrar Detalles
           </button>
@@ -1227,7 +1227,7 @@ const AssetModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-2.5 sm:p-4">
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
@@ -1240,20 +1240,20 @@ const AssetModal: React.FC<{
         initial={{ scale: 0.9, y: 20 }}
         animate={{ scale: 1, y: 0 }}
         exit={{ scale: 0.9, y: 20 }}
-        className="relative w-full max-w-xl bg-white rounded-[40px] shadow-2xl overflow-hidden"
+        className="relative w-full max-w-xl bg-white rounded-3xl sm:rounded-[40px] shadow-2xl overflow-hidden max-h-[92dvh] overflow-y-auto"
       >
-        <div className="p-10 bg-slate-50 border-b border-slate-200">
+        <div className="p-5 sm:p-8 md:p-10 bg-slate-50 border-b border-slate-200">
           <span className="text-[10px] font-black text-blue-600 uppercase tracking-widest block mb-2">
             {subcategoryName}
           </span>
-          <h2 className="text-3xl font-black text-[#0F172A] italic uppercase tracking-tighter leading-none">Añadir Recurso</h2>
+          <h2 className="text-2xl sm:text-3xl font-black text-[#0F172A] italic uppercase tracking-tighter leading-none">Añadir Recurso</h2>
           <div className="flex flex-wrap gap-2 mt-4">
             {(['image', 'color', 'font', 'text', 'link', 'file'] as BrandAssetType[]).map(t => (
               <button
                 key={t}
                 type="button"
                 onClick={() => setType(t)}
-                className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
+                className={`px-3 sm:px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
                   type === t
                     ? 'bg-blue-600 text-white shadow-lg shadow-blue-900/20'
                     : 'bg-white text-slate-400 hover:text-slate-600 border border-slate-200'
@@ -1270,14 +1270,14 @@ const AssetModal: React.FC<{
           </div>
         </div>
 
-        <form onSubmit={handleSave} className="p-10 space-y-6">
+        <form onSubmit={handleSave} className="p-5 sm:p-8 md:p-10 space-y-5 sm:space-y-6">
           <div className="space-y-2">
-            <label className="text-[10px] font-black text-[#0F172A] uppercase tracking-widest ml-4">Nombre del recurso</label>
+            <label className="text-[10px] font-black text-[#0F172A] uppercase tracking-widest ml-2 sm:ml-4">Nombre del recurso</label>
             <input
               required
               value={name}
               onChange={e => setName(e.target.value)}
-              className="w-full h-16 px-8 bg-slate-50 rounded-[20px] border border-slate-200 focus:border-blue-500 outline-none transition-all font-bold text-[#0F172A]"
+              className="w-full h-14 sm:h-16 px-4 sm:px-8 bg-slate-50 rounded-[20px] border border-slate-200 focus:border-blue-500 outline-none transition-all font-bold text-[#0F172A]"
               placeholder={`Ej: ${subcategoryName} principal...`}
             />
           </div>

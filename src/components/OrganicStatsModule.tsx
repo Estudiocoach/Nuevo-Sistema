@@ -414,26 +414,26 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({
   return (
     <div className="min-h-screen bg-[#F8FAFC] pb-24">
       {/* Premium Header */}
-      <div className="bg-[#0F172A] text-white pt-12 pb-16 px-6 sm:px-12 relative overflow-hidden shadow-2xl rounded-b-[48px]">
+      <div className="bg-[#0F172A] text-white pt-8 sm:pt-12 pb-12 sm:pb-16 px-4 sm:px-12 relative overflow-hidden shadow-2xl rounded-b-3xl sm:rounded-b-[48px]">
         {/* Glow Effects */}
         <div className="absolute top-[-50px] right-[-50px] w-96 h-96 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute bottom-[-100px] left-[-100px] w-96 h-96 bg-blue-500/10 rounded-full blur-3xl pointer-events-none" />
 
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
-          <div className="space-y-3">
+          <div className="space-y-3 min-w-0">
             <div className="inline-flex items-center gap-2 px-4 py-1.5 bg-indigo-500/20 text-indigo-300 border border-indigo-400/20 rounded-full text-[10px] font-black uppercase tracking-[0.2em] italic">
-              <Compass size={12} className="animate-spin-slow" />
+              <Compass size={12} className="animate-spin-slow shrink-0" />
               Social Media Inteligente
             </div>
-            <h1 className="text-4xl md:text-5xl font-black uppercase italic tracking-tighter leading-none text-white">
+            <h1 className="text-3xl sm:text-4xl md:text-5xl font-black uppercase italic tracking-tighter leading-none text-white">
               Estadísticas <span className="text-indigo-400">Orgánico</span>
             </h1>
-            <p className="text-sm font-bold text-slate-400 uppercase tracking-wider max-w-2xl">
+            <p className="text-xs sm:text-sm font-bold text-slate-400 uppercase tracking-wider max-w-2xl">
               Análisis completo de interacciones, embudo de conversión y demografía de la audiencia activa cargada por la Community Manager.
             </p>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 bg-slate-800/40 border border-slate-700/50 p-4 rounded-3xl backdrop-blur-md">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 bg-slate-800/40 border border-slate-700/50 p-4 rounded-3xl backdrop-blur-md w-full md:w-auto">
             <div className="flex items-center gap-3">
               <Users className="text-indigo-400 shrink-0" size={32} />
               <div>
@@ -445,7 +445,7 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({
                 </span>
               </div>
             </div>
-            <div className="border-t sm:border-t-0 sm:border-l border-slate-700/60 pt-2 sm:pt-0 sm:pl-4">
+            <div className="border-t sm:border-t-0 sm:border-l border-slate-700/60 pt-2 sm:pt-0 sm:pl-4 w-full sm:w-auto">
               <span className="block text-[8px] font-black uppercase tracking-widest text-slate-400 mb-0.5">Base Global</span>
               <span className="text-xs font-bold text-slate-300">{followers.length} contactos</span>
             </div>
@@ -454,17 +454,17 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({
       </div>
 
       {/* Main Container */}
-      <div className="max-w-7xl mx-auto px-6 sm:px-12 mt-[-40px] relative z-10">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 md:px-12 mt-[-28px] sm:mt-[-40px] relative z-10">
         
         {/* SELECTOR DE PERÍODO: GENERAL DEL TRIMESTRE vs MES A MES */}
-        <div className="bg-white p-4 rounded-[32px] shadow-xl border border-slate-150 mb-6 flex flex-col md:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2.5 bg-indigo-50 text-indigo-600 rounded-xl">
+        <div className="bg-white p-3 sm:p-4 rounded-3xl sm:rounded-[32px] shadow-xl border border-slate-150 mb-6 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5 px-1">
+            <div className="p-2.5 bg-indigo-50 text-indigo-600 rounded-xl shrink-0">
               <Calendar size={18} />
             </div>
-            <div>
+            <div className="min-w-0">
               <span className="text-[10px] font-black uppercase text-indigo-600 tracking-wider">Período de Análisis</span>
-              <h3 className="text-sm font-black text-slate-900 uppercase italic">
+              <h3 className="text-sm font-black text-slate-900 uppercase italic truncate">
                 {selectedMonth === 'all' 
                   ? `General de todo el Trimestre ${activeQuarter}` 
                   : `Mes: ${monthsInQuarter.find(m => m.key === selectedMonth)?.label}`}
@@ -472,11 +472,11 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-col md:flex-row items-center gap-3 w-full md:w-auto justify-between md:justify-end">
-            <div className="flex items-center gap-1.5 p-1.5 bg-slate-100 rounded-2xl overflow-x-auto w-full md:w-auto">
+          <div className="flex flex-col md:flex-row items-stretch md:items-center gap-3 w-full md:w-auto justify-between md:justify-end min-w-0">
+            <div className="flex items-center gap-1.5 p-1.5 bg-slate-100 rounded-2xl overflow-x-auto w-full md:w-auto min-w-0 max-w-full">
               <button
                 onClick={() => setSelectedMonth('all')}
-                className={`px-5 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all whitespace-nowrap cursor-pointer ${
+                className={`px-4 sm:px-5 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                   selectedMonth === 'all' 
                     ? 'bg-[#0F172A] text-white shadow-md' 
                     : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
@@ -488,7 +488,7 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({
                 <button
                   key={m.key}
                   onClick={() => setSelectedMonth(m.key)}
-                  className={`px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all whitespace-nowrap cursor-pointer ${
+                  className={`px-3.5 sm:px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                     selectedMonth === m.key 
                       ? 'bg-indigo-600 text-white shadow-md' 
                       : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
@@ -501,43 +501,43 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({
 
             <button
               onClick={() => setIsReportModalOpen(true)}
-              className="px-6 py-3.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl text-[10px] font-black uppercase tracking-widest italic flex items-center gap-2 shadow-lg shadow-indigo-500/20 whitespace-nowrap cursor-pointer transition-transform active:scale-95 w-full md:w-auto justify-center"
+              className="px-4 sm:px-6 py-3 sm:py-3.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl text-[10px] font-black uppercase tracking-widest italic flex items-center gap-2 shadow-lg shadow-indigo-500/20 whitespace-normal text-center cursor-pointer transition-transform active:scale-95 w-full md:w-auto justify-center"
             >
-              <Download size={14} />
-              Descargar Reporte Mensual PDF
+              <Download size={14} className="shrink-0" />
+              <span>Descargar Reporte Mensual PDF</span>
             </button>
           </div>
         </div>
 
         {/* Step Tabs */}
-        <div className="bg-white p-3.5 rounded-[32px] shadow-xl border border-slate-100 flex flex-wrap gap-2 mb-8">
+        <div className="bg-white p-2.5 sm:p-3.5 rounded-3xl sm:rounded-[32px] shadow-xl border border-slate-100 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 mb-8">
           <button 
             onClick={() => setActiveTab('paso1')}
-            className={`flex-1 min-w-[200px] py-4 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center justify-center gap-3 ${activeTab === 'paso1' ? 'bg-[#0F172A] text-white shadow-lg' : 'text-[#64748B] hover:bg-slate-50'}`}
+            className={`w-full min-w-0 py-3 sm:py-4 px-3 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center justify-center gap-2.5 text-center ${activeTab === 'paso1' ? 'bg-[#0F172A] text-white shadow-lg' : 'text-[#64748B] hover:bg-slate-50'}`}
           >
-            <Filter size={14} />
-            Paso 1: Clasificación de Acciones
+            <Filter size={14} className="shrink-0" />
+            <span>Paso 1: Clasificación de Acciones</span>
           </button>
           <button 
             onClick={() => setActiveTab('paso2')}
-            className={`flex-1 min-w-[200px] py-4 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center justify-center gap-3 ${activeTab === 'paso2' ? 'bg-[#0F172A] text-white shadow-lg' : 'text-[#64748B] hover:bg-slate-50'}`}
+            className={`w-full min-w-0 py-3 sm:py-4 px-3 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center justify-center gap-2.5 text-center ${activeTab === 'paso2' ? 'bg-[#0F172A] text-white shadow-lg' : 'text-[#64748B] hover:bg-slate-50'}`}
           >
-            <FileText size={14} />
-            Paso 2: Tabla Consolidada
+            <FileText size={14} className="shrink-0" />
+            <span>Paso 2: Tabla Consolidada</span>
           </button>
           <button 
             onClick={() => setActiveTab('paso3')}
-            className={`flex-1 min-w-[200px] py-4 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center justify-center gap-3 ${activeTab === 'paso3' ? 'bg-[#0F172A] text-white shadow-lg' : 'text-[#64748B] hover:bg-slate-50'}`}
+            className={`w-full min-w-0 py-3 sm:py-4 px-3 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center justify-center gap-2.5 text-center ${activeTab === 'paso3' ? 'bg-[#0F172A] text-white shadow-lg' : 'text-[#64748B] hover:bg-slate-50'}`}
           >
-            <BarChart2 size={14} />
-            Paso 3: Funnel de Conversión
+            <BarChart2 size={14} className="shrink-0" />
+            <span>Paso 3: Funnel de Conversión</span>
           </button>
           <button 
             onClick={() => setActiveTab('paso4')}
-            className={`flex-1 min-w-[200px] py-4 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center justify-center gap-3 ${activeTab === 'paso4' ? 'bg-[#0F172A] text-white shadow-lg' : 'text-[#64748B] hover:bg-slate-50'}`}
+            className={`w-full min-w-0 py-3 sm:py-4 px-3 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center justify-center gap-2.5 text-center ${activeTab === 'paso4' ? 'bg-[#0F172A] text-white shadow-lg' : 'text-[#64748B] hover:bg-slate-50'}`}
           >
-            <Users size={14} />
-            Paso 4: Demografía B2B/B2C
+            <Users size={14} className="shrink-0" />
+            <span>Paso 4: Demografía B2B/B2C</span>
           </button>
         </div>
 
@@ -553,12 +553,12 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({
             
             {/* TAB 1: CLASIFICACION INICIAL DE ACCIONES */}
             {activeTab === 'paso1' && (
-              <div className="space-y-8">
-                <div className="bg-white p-8 rounded-[40px] shadow-sm border border-slate-100">
-                  <div className="flex items-start gap-4 mb-6">
-                    <div className="w-10 h-10 bg-indigo-50 text-indigo-600 rounded-xl flex items-center justify-center font-black italic">1</div>
-                    <div>
-                      <h2 className="text-xl font-black text-slate-900 uppercase italic">Paso 1: Extracción y Clasificación Inicial</h2>
+              <div className="space-y-6 sm:space-y-8">
+                <div className="bg-white p-4 sm:p-6 md:p-8 rounded-3xl sm:rounded-[40px] shadow-sm border border-slate-100">
+                  <div className="flex items-start gap-3 sm:gap-4 mb-6">
+                    <div className="w-10 h-10 bg-indigo-50 text-indigo-600 rounded-xl flex items-center justify-center font-black italic shrink-0">1</div>
+                    <div className="min-w-0">
+                      <h2 className="text-lg sm:text-xl font-black text-slate-900 uppercase italic">Paso 1: Extracción y Clasificación Inicial</h2>
                       <p className="text-xs text-slate-400 font-bold uppercase tracking-wider mt-1">
                         Listas separadas de usuarios ordenadas exactamente por la acción que realizaron en la audiencia.
                       </p>
@@ -591,7 +591,7 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({
                 </div>
 
                 {/* Table for current active action */}
-                <div className="bg-white rounded-[40px] shadow-sm border border-slate-100 overflow-hidden">
+                <div className="bg-white rounded-3xl sm:rounded-[40px] shadow-sm border border-slate-100 overflow-hidden">
                   {(() => {
                     const activeMeta = actionListMeta.find(a => a.id === activeActionTab);
                     const list = actionDataGroups[activeActionTab] || [];
@@ -603,9 +603,9 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({
                     );
                     return (
                       <>
-                        <div className="p-8 border-b border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 bg-slate-50/55">
-                          <div className="flex items-center gap-3">
-                            <div className="p-3 bg-slate-900 text-white rounded-2xl">
+                        <div className="p-4 sm:p-6 md:p-8 border-b border-slate-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-slate-50/55">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="p-3 bg-slate-900 text-white rounded-2xl shrink-0">
                               {activeMeta?.icon}
                             </div>
                             <div>
@@ -624,26 +624,26 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({
                         ) : (
                           <>
                             <div className="overflow-x-auto">
-                              <table className="w-full text-left border-collapse">
+                              <table className="w-full text-left border-collapse min-w-[420px]">
                                 <thead>
                                   <tr className="bg-slate-50/50 border-b border-slate-100">
-                                    <th className="py-4 px-8 text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] italic">Nombre de Usuario</th>
-                                    <th className="py-4 px-8 text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] italic text-right">Puntaje / Score</th>
-                                    <th className="py-4 px-8 text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] italic text-right">Acciones</th>
+                                    <th className="py-4 px-4 sm:px-8 text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] italic">Nombre de Usuario</th>
+                                    <th className="py-4 px-4 sm:px-8 text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] italic text-right">Puntaje / Score</th>
+                                    <th className="py-4 px-4 sm:px-8 text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] italic text-right">Acciones</th>
                                   </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100">
                                   {paginatedPaso1.map((u, i) => (
                                     <tr key={`${u.id}_${i}`} className="hover:bg-slate-50/50 transition-colors">
-                                      <td className="py-4 px-8 font-black text-slate-900 text-sm italic">
+                                      <td className="py-4 px-4 sm:px-8 font-black text-slate-900 text-sm italic">
                                         @{u.username.replace(/^@/, '')}
                                       </td>
-                                      <td className="py-4 px-8 text-right font-black text-slate-900 text-sm">
+                                      <td className="py-4 px-4 sm:px-8 text-right font-black text-slate-900 text-sm">
                                         <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-indigo-50 text-indigo-700 rounded-full text-xs font-black italic">
                                           {u.totalScore} pts
                                         </span>
                                       </td>
-                                      <td className="py-4 px-8 text-right">
+                                      <td className="py-4 px-4 sm:px-8 text-right">
                                         <span className="text-[9px] font-black uppercase text-slate-400 tracking-wider">Activo</span>
                                       </td>
                                     </tr>
@@ -651,7 +651,7 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({
                                 </tbody>
                               </table>
                             </div>
-                            <div className="px-8 pb-6">
+                            <div className="px-4 sm:px-8 pb-6">
                               <PaginationControls
                                 currentPage={safePaso1Page}
                                 totalItems={list.length}
@@ -671,12 +671,12 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({
 
             {/* TAB 2: TABLA MAESTRA CONSOLIDADA */}
             {activeTab === 'paso2' && (
-              <div className="bg-white rounded-[40px] shadow-sm border border-slate-100 overflow-hidden">
-                <div className="p-8 border-b border-slate-100 flex flex-col md:flex-row items-center justify-between gap-6 bg-slate-50/40">
-                  <div className="flex items-start gap-4">
-                    <div className="w-10 h-10 bg-indigo-50 text-indigo-600 rounded-xl flex items-center justify-center font-black italic">2</div>
-                    <div>
-                      <h2 className="text-xl font-black text-slate-900 uppercase italic">Tabla Consolidada de Participación por Etapa</h2>
+              <div className="bg-white rounded-3xl sm:rounded-[40px] shadow-sm border border-slate-100 overflow-hidden">
+                <div className="p-4 sm:p-6 md:p-8 border-b border-slate-100 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 sm:gap-6 bg-slate-50/40">
+                  <div className="flex items-start gap-3 sm:gap-4 min-w-0">
+                    <div className="w-10 h-10 bg-indigo-50 text-indigo-600 rounded-xl flex items-center justify-center font-black italic shrink-0">2</div>
+                    <div className="min-w-0">
+                      <h2 className="text-lg sm:text-xl font-black text-slate-900 uppercase italic">Tabla Consolidada de Participación por Etapa</h2>
                       <p className="text-xs text-slate-400 font-bold uppercase tracking-wider mt-1">
                         Unificación de todas las listas en una sola base de datos sin duplicar contactos para analizar el viaje del prospecto.
                       </p>
@@ -698,8 +698,8 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({
                 </div>
 
                 {/* ADVANCED FILTER BAR */}
-                <div className="px-8 py-5 bg-slate-50 border-b border-slate-100 flex flex-col gap-4">
-                  <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="px-4 sm:px-8 py-4 sm:py-5 bg-slate-50 border-b border-slate-100 flex flex-col gap-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-[10px] font-black uppercase text-slate-400 tracking-[0.15em] flex items-center gap-1.5 mr-2 italic">
                         <Filter size={12} className="text-indigo-500" />
@@ -740,20 +740,20 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({
 
                     <button
                       onClick={() => setOnlyMultipleActions(!onlyMultipleActions)}
-                      className={`px-4 py-2 rounded-2xl text-[10px] font-black uppercase tracking-wider border transition-all flex items-center gap-2 ${
+                      className={`px-4 py-2 rounded-2xl text-[10px] font-black uppercase tracking-wider border transition-all flex items-center justify-center gap-2 w-full sm:w-auto ${
                         onlyMultipleActions 
                           ? 'bg-indigo-600 border-transparent text-white shadow-md' 
                           : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
                       }`}
                     >
-                      {onlyMultipleActions ? <CheckSquare size={14} className="text-white" /> : <Square size={14} className="text-slate-400" />}
-                      Más de una acción
+                      {onlyMultipleActions ? <CheckSquare size={14} className="text-white shrink-0" /> : <Square size={14} className="text-slate-400 shrink-0" />}
+                      <span>Más de una acción</span>
                     </button>
                   </div>
 
                   {/* Filter Info / Badge Summary */}
                   {(selectedStages.length > 0 || onlyMultipleActions) && (
-                    <div className="flex items-center gap-2 text-[10px] font-bold text-slate-400 uppercase tracking-wider bg-white p-2 px-3.5 rounded-xl border border-slate-100 w-fit">
+                    <div className="flex flex-wrap items-center gap-2 text-[10px] font-bold text-slate-400 uppercase tracking-wider bg-white p-2 px-3.5 rounded-xl border border-slate-100 w-full sm:w-fit">
                       <span className="text-indigo-600 font-black">Filtros Activos:</span>
                       <span>
                         {onlyMultipleActions && 'Múltiples Acciones (>1)'}
@@ -827,7 +827,7 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({
                           </tbody>
                         </table>
                       </div>
-                      <div className="px-8 pb-6">
+                      <div className="px-4 sm:px-8 pb-6">
                         <PaginationControls
                           currentPage={safePaso2Page}
                           totalItems={filteredConsolidatedUsers.length}
@@ -844,15 +844,15 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({
 
             {/* TAB 3: FUNNEL DE CONVERSION */}
             {activeTab === 'paso3' && (
-              <div className="space-y-8">
+              <div className="space-y-6 sm:space-y-8">
                 
                 {/* Upper parameters config card */}
-                <div className="bg-white p-8 rounded-[40px] shadow-sm border border-slate-100">
-                  <div className="flex flex-col md:flex-row items-center justify-between gap-6">
-                    <div className="flex items-start gap-4">
-                      <div className="w-10 h-10 bg-indigo-50 text-indigo-600 rounded-xl flex items-center justify-center font-black italic">3</div>
-                      <div>
-                        <h2 className="text-xl font-black text-slate-900 uppercase italic">Paso 3: Análisis del Funnel de Conversión</h2>
+                <div className="bg-white p-4 sm:p-6 md:p-8 rounded-3xl sm:rounded-[40px] shadow-sm border border-slate-100">
+                  <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 sm:gap-6">
+                    <div className="flex items-start gap-3 sm:gap-4 min-w-0">
+                      <div className="w-10 h-10 bg-indigo-50 text-indigo-600 rounded-xl flex items-center justify-center font-black italic shrink-0">3</div>
+                      <div className="min-w-0">
+                        <h2 className="text-lg sm:text-xl font-black text-slate-900 uppercase italic">Paso 3: Análisis del Funnel de Conversión</h2>
                         <p className="text-xs text-slate-400 font-bold uppercase tracking-wider mt-1">
                           Calcula el volumen de la audiencia en cada nivel del embudo y la tasa de conversión global.
                         </p>
@@ -860,13 +860,13 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({
                     </div>
 
                     <div className="flex items-center gap-4 bg-slate-50 p-4 rounded-3xl border border-slate-100 w-full md:w-auto">
-                      <div className="text-left">
+                      <div className="text-left w-full sm:w-auto">
                         <span className="block text-[8px] font-black uppercase text-slate-400 tracking-widest mb-1.5 pl-1 italic">Audiencia Base Total (100%)</span>
                         <input
                           type="number"
                           value={audienciaTotal}
                           onChange={(e) => setAudienciaTotal(Math.max(1, parseInt(e.target.value) || 1))}
-                          className="w-32 py-2 px-4 bg-white border border-slate-200 rounded-xl text-sm font-black text-slate-900 outline-none focus:border-indigo-600 transition-all text-center shadow-inner"
+                          className="w-full sm:w-32 py-2 px-4 bg-white border border-slate-200 rounded-xl text-sm font-black text-slate-900 outline-none focus:border-indigo-600 transition-all text-center shadow-inner"
                         />
                       </div>
                     </div>
@@ -874,19 +874,19 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({
                 </div>
 
                 {/* Dashboard layout */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 sm:gap-8">
                   
                   {/* Funnel Table */}
-                  <div className="bg-white p-8 rounded-[40px] shadow-sm border border-slate-100">
+                  <div className="bg-white p-4 sm:p-6 md:p-8 rounded-3xl sm:rounded-[40px] shadow-sm border border-slate-100">
                     <h3 className="text-sm font-black text-slate-400 uppercase tracking-widest italic mb-6">Métricas de Conversión</h3>
                     <div className="space-y-4">
                       {funnelMetrics.map((item, index) => (
-                        <div key={item.stage} className="p-5 bg-[#F8FAFC] border border-slate-100 rounded-3xl flex items-center justify-between">
-                          <div className="space-y-1 pr-4">
+                        <div key={item.stage} className="p-4 sm:p-5 bg-[#F8FAFC] border border-slate-100 rounded-3xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="space-y-1 sm:pr-4 min-w-0">
                             <span className="text-xs font-black text-slate-900 uppercase italic tracking-tight">{item.stage}</span>
                             <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wide leading-tight">{item.desc}</p>
                           </div>
-                          <div className="flex items-center gap-6 text-right flex-shrink-0">
+                          <div className="flex items-center gap-6 text-left sm:text-right flex-shrink-0">
                             <div>
                               <span className="block text-[8px] font-black text-slate-400 uppercase tracking-widest">Volumen</span>
                               <span className="text-sm font-black text-slate-900 italic">{item.volume}</span>
@@ -902,7 +902,7 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({
                   </div>
 
                   {/* Funnel Diagram (Visual progress heights) */}
-                  <div className="bg-white p-8 rounded-[40px] shadow-sm border border-slate-100 flex flex-col justify-between">
+                  <div className="bg-white p-4 sm:p-6 md:p-8 rounded-3xl sm:rounded-[40px] shadow-sm border border-slate-100 flex flex-col justify-between">
                     <h3 className="text-sm font-black text-slate-400 uppercase tracking-widest italic mb-6">Representación del Embudo</h3>
                     
                     <div className="space-y-6 flex-1 flex flex-col justify-center">
@@ -911,9 +911,9 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({
                         const percentage = item.percentage;
                         return (
                           <div key={item.stage} className="space-y-2">
-                            <div className="flex justify-between items-center text-xs font-black uppercase italic tracking-tight text-slate-700">
-                              <span>{item.stage}</span>
-                              <span className="text-indigo-600">{percentage}%</span>
+                            <div className="flex justify-between items-center text-xs font-black uppercase italic tracking-tight text-slate-700 gap-2">
+                              <span className="truncate">{item.stage}</span>
+                              <span className="text-indigo-600 shrink-0">{percentage}%</span>
                             </div>
                             <div className="h-6 w-full bg-slate-100 rounded-full overflow-hidden">
                               <motion.div 
@@ -935,14 +935,14 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({
 
             {/* TAB 4: ANALISIS DEMOGRAFICO */}
             {activeTab === 'paso4' && (
-              <div className="space-y-8">
+              <div className="space-y-6 sm:space-y-8">
                 
                 {/* Demographic explanation card */}
-                <div className="bg-white p-8 rounded-[40px] shadow-sm border border-slate-100">
-                  <div className="flex items-start gap-4">
-                    <div className="w-10 h-10 bg-indigo-50 text-indigo-600 rounded-xl flex items-center justify-center font-black italic">4</div>
-                    <div>
-                      <h2 className="text-xl font-black text-slate-900 uppercase italic">Análisis Demográfico y de Entidades</h2>
+                <div className="bg-white p-4 sm:p-6 md:p-8 rounded-3xl sm:rounded-[40px] shadow-sm border border-slate-100">
+                  <div className="flex items-start gap-3 sm:gap-4">
+                    <div className="w-10 h-10 bg-indigo-50 text-indigo-600 rounded-xl flex items-center justify-center font-black italic shrink-0">4</div>
+                    <div className="min-w-0">
+                      <h2 className="text-lg sm:text-xl font-black text-slate-900 uppercase italic">Análisis Demográfico y de Entidades</h2>
                       <p className="text-xs text-slate-400 font-bold uppercase tracking-wider mt-1">
                         Segmentación inteligente basada en la semántica de los handles para separar empresas de personas y géneros.
                       </p>
@@ -951,12 +951,12 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({
                 </div>
 
                 {/* Dashboard counts & segments */}
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
                   {demographyMetrics.categories.map((cat, i) => (
                     <button
                       key={cat.label}
                       onClick={() => setSelectedDemoTab(i)}
-                      className={`p-6 bg-white border rounded-[36px] text-left transition-all relative overflow-hidden ${selectedDemoTab === i ? 'ring-2 ring-slate-950/5 border-slate-400 shadow-md' : 'border-slate-100 hover:bg-slate-50'}`}
+                      className={`p-5 sm:p-6 bg-white border rounded-3xl sm:rounded-[36px] text-left transition-all relative overflow-hidden ${selectedDemoTab === i ? 'ring-2 ring-slate-950/5 border-slate-400 shadow-md' : 'border-slate-100 hover:bg-slate-50'}`}
                     >
                       <span className="block text-[9px] font-black uppercase tracking-widest text-slate-400 mb-3 italic">{cat.label}</span>
                       <div className="flex items-baseline gap-2">
@@ -974,9 +974,9 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({
                 </div>
 
                 {/* Segment Contacts Listing */}
-                <div className="bg-white rounded-[40px] shadow-sm border border-slate-100 overflow-hidden">
-                  <div className="p-8 border-b border-slate-100 bg-slate-50/50 flex flex-col sm:flex-row justify-between items-center gap-4">
-                    <div>
+                <div className="bg-white rounded-3xl sm:rounded-[40px] shadow-sm border border-slate-100 overflow-hidden">
+                  <div className="p-4 sm:p-6 md:p-8 border-b border-slate-100 bg-slate-50/50 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                    <div className="min-w-0">
                       <h3 className="text-base font-black text-slate-900 uppercase italic tracking-tight">
                         Detalle de Segmentación: {demographyMetrics.categories[selectedDemoTab]?.label}
                       </h3>
@@ -984,7 +984,7 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({
                         {demographyMetrics.categories[selectedDemoTab]?.desc}
                       </p>
                     </div>
-                    <span className="inline-flex px-4 py-2 bg-slate-900 text-white rounded-2xl text-[10px] font-black uppercase tracking-widest italic">
+                    <span className="inline-flex px-4 py-2 bg-slate-900 text-white rounded-2xl text-[10px] font-black uppercase tracking-widest italic shrink-0">
                       {demographyMetrics.categories[selectedDemoTab]?.count} Perfiles
                     </span>
                   </div>
@@ -1005,33 +1005,33 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({
                     return (
                       <>
                         <div className="overflow-x-auto">
-                          <table className="w-full text-left border-collapse">
+                          <table className="w-full text-left border-collapse min-w-[540px]">
                             <thead>
                               <tr className="bg-slate-50/25 border-b border-slate-100">
-                                <th className="py-4 px-8 text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] italic">Nombre de Usuario</th>
-                                <th className="py-4 px-8 text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] italic">Criterio de Inferencia Semántica</th>
-                                <th className="py-4 px-8 text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] italic text-right">Puntaje / Score</th>
+                                <th className="py-4 px-4 sm:px-8 text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] italic">Nombre de Usuario</th>
+                                <th className="py-4 px-4 sm:px-8 text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] italic">Criterio de Inferencia Semántica</th>
+                                <th className="py-4 px-4 sm:px-8 text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] italic text-right">Puntaje / Score</th>
                                 {selectedDemoTab === 3 && (
-                                  <th className="py-4 px-8 text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] italic text-center w-48">Asignar Manualmente</th>
+                                  <th className="py-4 px-4 sm:px-8 text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] italic text-center w-48">Asignar Manualmente</th>
                                 )}
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
                               {paginatedDemo.map((u, i) => (
                                 <tr key={`${u.username}_${i}`} className="hover:bg-slate-50/50 transition-colors">
-                                  <td className="py-4 px-8 font-black text-slate-900 text-sm italic">
+                                  <td className="py-4 px-4 sm:px-8 font-black text-slate-900 text-sm italic">
                                     @{u.username.replace(/^@/, '')}
                                   </td>
-                                  <td className="py-4 px-8 text-xs font-bold uppercase tracking-wider text-slate-400">
+                                  <td className="py-4 px-4 sm:px-8 text-xs font-bold uppercase tracking-wider text-slate-400">
                                     {u.reason}
                                   </td>
-                                  <td className="py-4 px-8 text-right font-black text-slate-900 text-sm">
+                                  <td className="py-4 px-4 sm:px-8 text-right font-black text-slate-900 text-sm">
                                     <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-indigo-50 text-indigo-700 rounded-full text-xs font-black italic">
                                       {u.score} pts
                                     </span>
                                   </td>
                                   {selectedDemoTab === 3 && (
-                                    <td className="py-4 px-8 text-center whitespace-nowrap">
+                                    <td className="py-4 px-4 sm:px-8 text-center whitespace-nowrap">
                                       <div className="inline-flex items-center gap-1 bg-slate-50 p-1 rounded-xl border border-slate-200">
                                         <button
                                           onClick={() => handleSaveOverride(u.username, 'Hombre')}

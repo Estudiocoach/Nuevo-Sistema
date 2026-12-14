@@ -21,12 +21,17 @@ export const MODULE_PATHS: Record<AppModule, string> = {
   property_landings: '/Landings-Propiedades',
   pixel_guide: '/Guia-Pixel',
   finance: '/Contable',
+  cobranzas: '/Cobranzas',
+  liquidaciones_equipo: '/Liquidaciones',
+  dashboard_contable: '/Dashboard-Contable',
   admin: '/Administracion',
   users: '/Equipo-y-Roles',
   profile: '/Mi-Cuenta',
   crm: '/CRM',
   appointments: '/Citas',
   help: '/Guia-Usuario',
+  auditoria_actividad: '/Auditoria-Actividad',
+  clientes_unicos: '/Clientes-Unicos',
 };
 
 const normalizeSlug = (raw: string): string =>
@@ -85,6 +90,15 @@ const ROUTE_LOOKUP: Record<string, AppModule> = (() => {
     'guia-pixel-y-resenas': 'pixel_guide',
     contable: 'finance',
     finanzas: 'finance',
+    cobranzas: 'cobranzas',
+    cobranza: 'cobranzas',
+    'gantt-clientes': 'cobranzas',
+    liquidaciones: 'liquidaciones_equipo',
+    'liquidaciones-equipo': 'liquidaciones_equipo',
+    'pagos-equipo': 'liquidaciones_equipo',
+    'gantt-equipo': 'liquidaciones_equipo',
+    'dashboard-contable': 'dashboard_contable',
+    'dashboard-finanzas': 'dashboard_contable',
     administracion: 'admin',
     admin: 'admin',
     equipo: 'users',
@@ -99,6 +113,11 @@ const ROUTE_LOOKUP: Record<string, AppModule> = (() => {
     ayuda: 'help',
     'guia-usuario': 'help',
     'manual-del-cliente': 'help',
+    'auditoria-actividad': 'auditoria_actividad',
+    'auditoria-de-actividad': 'auditoria_actividad',
+    auditoria: 'auditoria_actividad',
+    'clientes-unicos': 'clientes_unicos',
+    'clientes-unicos-demanda': 'clientes_unicos',
   };
 
   Object.entries(aliases).forEach(([slug, mod]) => {
@@ -140,6 +159,8 @@ export const resolveModuleFromPath = (pathname?: string): AppModule | null => {
     normalized === 'landing' ||
     normalized === 'servicios' ||
     normalized === 'servicios-de-la-agencia' ||
+    normalized === 'pedir-servicios' ||
+    normalized === 'contratar' ||
     normalized === 'productos' ||
     normalized === 'precios' ||
     normalized === 'blog' ||

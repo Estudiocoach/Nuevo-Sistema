@@ -3,6 +3,8 @@ import { collection, query, orderBy, limit } from 'firebase/firestore';
 import { db } from '../services/firebase';
 import { getDocsSmart, FS_TTL_OPERATIONAL } from '../services/firestoreCache';
 import { Clock, RefreshCcw, Edit3, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { Client, Quarter } from '../types';
+import { toast } from 'sonner';
 
 interface ActivityLog {
   id: string;
@@ -14,12 +16,44 @@ interface ActivityLog {
   userId: string;
   userName: string;
   timestamp: string;
+  clientId?: string;
 }
 
-export const ActivityLogsReport = () => {
+interface ActivityLogsReportProps {
+  activeQuarter?: Quarter | string;
+  activeClientId?: string | null;
+  clients?: Client[];
+}
+
+const getQuarterMonthIndices = (quarter?: string) => {
+  switch ((quarter || 'Q1').toUpperCase()) {
+    case 'Q1': return [0, 1, 2];
+    case 'Q2': return [3, 4, 5];
+    case 'Q3': return [6, 7, 8];
+    case 'Q4': return [9, 10, 11];
+    default: return [0, 1, 2];
+  }
+};
+
+export const ActivityLogsReport: React.FC<ActivityLogsReportProps> = ({
+  activeQuarter = 'Q1',
+  activeClientId = 'all',
+  clients = []
+}) => {
   const [logs, setLogs] = useState<ActivityLog[]>([]);
   const [loading, setLoading] = useState(false);
   const [hasLoaded, setHasLoaded] = useState(false);
+
+  useEffect(() => {
+    setHasLoaded(false);
+    setLogs([]);
+  }, [activeQuarter, activeClientId]);
+
+  const selectedClientName = useMemo(() => {
+    if (!activeClientId || activeClientId === 'all') return 'Todas las cuentas';
+    const found = clients.find(c => c.id === activeClientId);
+    return found?.fantasyName || found?.name || activeClientId;
+  }, [activeClientId, clients]);
 
   const loadLogs = async (forceRefresh = false) => {
     setLoading(true);
@@ -27,16 +61,49 @@ export const ActivityLogsReport = () => {
       const q = query(
         collection(db, 'activity_logs'),
         orderBy('timestamp', 'desc'),
-        limit(40)
+        limit(1000)
       );
-      const rawDocs = await getDocsSmart<ActivityLog>(q, 'activity_logs_40', {
+      const rawDocs = await getDocsSmart<ActivityLog>(q, `activity_logs_${activeQuarter}_${activeClientId || 'all'}`, {
         ttlMs: FS_TTL_OPERATIONAL,
         forceRefresh,
       });
-      setLogs([...rawDocs].reverse());
+
+      // Filter by Q and client in memory
+      const filtered = rawDocs.filter(log => {
+        // Quarter filter
+        if (activeQuarter) {
+          const logDate = new Date(log.timestamp);
+          if (!isNaN(logDate.getTime())) {
+            const m = logDate.getMonth();
+            const allowedMonths = getQuarterMonthIndices(activeQuarter);
+            if (!allowedMonths.includes(m)) return false;
+          }
+        }
+
+        // Client filter
+        if (activeClientId && activeClientId !== 'all') {
+          if (log.clientId && log.clientId !== activeClientId) {
+            const clientObj = clients.find(c => c.id === activeClientId);
+            if (clientObj) {
+              const matchesName = 
+                (log.clientId && log.clientId.toLowerCase() === clientObj.name?.toLowerCase()) ||
+                (log.clientId && log.clientId.toLowerCase() === clientObj.fantasyName?.toLowerCase());
+              if (!matchesName) return false;
+            } else {
+              return false;
+            }
+          }
+        }
+
+        return true;
+      });
+
+      setLogs([...filtered].reverse());
       setHasLoaded(true);
+      toast.success(`Se cargaron ${filtered.length} movimientos para ${selectedClientName} (${activeQuarter})`);
     } catch (error) {
       console.error("Error fetching activity logs:", error);
+      toast.error('Error al cargar los movimientos de auditoría');
     } finally {
       setLoading(false);
     }
@@ -45,7 +112,6 @@ export const ActivityLogsReport = () => {
   const metrics = useMemo(() => {
     const contentLogs = new Map<string, ActivityLog[]>();
     
-    // Group logs by content
     logs.forEach(log => {
       if (log.entityType === 'content') {
         const cLogs = contentLogs.get(log.targetId) || [];
@@ -75,10 +141,9 @@ export const ActivityLogsReport = () => {
     contentLogs.forEach(cLogs => {
       let createdTime: number | null = null;
       let lastTime: number | null = null;
-      let currentState: string = 'Pendiente'; // default assumption
+      let currentState: string = 'Pendiente';
       let publishedTime: number | null = null;
 
-      // Track time spent in this content
       const timeInState: Record<string, number> = {
         'Pendiente': 0,
         'En Edición': 0,
@@ -94,8 +159,6 @@ export const ActivityLogsReport = () => {
           lastTime = logTime;
           currentState = 'Pendiente';
         } else if (log.action === 'STATUS_CHANGE') {
-          // If we haven't set a lastTime, assume the old status started when the piece was created (if we have it) 
-          // or at the log time (best effort fallback)
           if (!lastTime) {
             lastTime = logTime;
             currentState = log.details.oldValue || 'Pendiente';
@@ -119,7 +182,6 @@ export const ActivityLogsReport = () => {
         }
       });
 
-      // Add time until now for current state if not published done
       if (lastTime && currentState !== 'Publicado' && currentState !== 'Aprobado') {
         const duration = now - lastTime;
         if (timeInState[currentState] !== undefined) {
@@ -127,7 +189,6 @@ export const ActivityLogsReport = () => {
         }
       }
 
-      // Aggregate averages
       if (timeInState['Pendiente'] > 0) { totalPendienteMs += timeInState['Pendiente']; contentWithPendiente++; }
       if (timeInState['En Edición'] > 0) { totalEdicionMs += timeInState['En Edición']; contentWithEdicion++; }
       if (timeInState['Modificando'] > 0) { totalModificandoMs += timeInState['Modificando']; contentWithModificando++; }
@@ -158,28 +219,35 @@ export const ActivityLogsReport = () => {
     };
   }, [logs]);
 
-  // Reverse logs for UI (newest first)
   const displayLogs = [...logs].reverse();
 
   return (
     <div className="space-y-8">
        
-       <div className="bg-[#0F172A] rounded-2xl p-6 text-white pb-8 relative overflow-hidden">
+       <div className="bg-[#0F172A] rounded-2xl p-4 sm:p-6 text-white pb-6 sm:pb-8 relative overflow-hidden">
          <div className="absolute top-0 right-0 w-64 h-64 bg-blue-500 rounded-full mix-blend-multiply filter blur-3xl opacity-20 -translate-y-1/2 translate-x-1/3" />
          
-         <div className="relative z-10 flex flex-col md:flex-row items-center gap-6 justify-between mb-8">
-            <div className="flex items-center gap-4">
-               <div className="w-12 h-12 rounded-xl bg-white/10 flex items-center justify-center">
-                  <Clock className="text-blue-400" size={24} />
+         <div className="relative z-10 flex flex-col md:flex-row md:items-center gap-4 sm:gap-6 justify-between mb-6 sm:mb-8">
+            <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+               <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-white/10 flex items-center justify-center shrink-0">
+                  <Clock className="text-blue-400" size={22} />
                </div>
-               <div>
-                  <h3 className="text-xl font-black italic tracking-tight uppercase">Tiempos Promedio</h3>
-                  <p className="text-sm text-slate-400 font-medium">Ciclo de vida del contenido</p>
+               <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2 mb-1">
+                    <span className="px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 text-[10px] font-black uppercase tracking-wider">
+                      {activeQuarter || 'Q1'}
+                    </span>
+                    <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider truncate">
+                      {selectedClientName}
+                    </span>
+                  </div>
+                  <h3 className="text-lg sm:text-xl font-black italic tracking-tight uppercase">Tiempos Promedio</h3>
+                  <p className="text-xs sm:text-sm text-slate-400 font-medium">Ciclo de vida del contenido</p>
                </div>
             </div>
-            <div className="bg-white/5 border border-white/10 rounded-xl px-6 py-4 text-center">
+            <div className="bg-white/5 border border-white/10 rounded-xl px-4 sm:px-6 py-3.5 sm:py-4 text-center w-full md:w-auto">
                <p className="text-xs text-slate-400 uppercase tracking-widest font-bold mb-1">Creación ➔ Publicado</p>
-               <p className="text-3xl font-black text-emerald-400">{metrics.avgCreateToPublish}</p>
+               <p className="text-2xl sm:text-3xl font-black text-emerald-400">{metrics.avgCreateToPublish}</p>
             </div>
          </div>
 
@@ -204,94 +272,100 @@ export const ActivityLogsReport = () => {
        </div>
 
        <div>
-         <h3 className="text-lg font-black uppercase tracking-tight text-[#0F172A] mb-4 flex items-center gap-2">
-            <RefreshCcw size={18} className="text-blue-500" />
-            Ingresos a Estados (Volumen)
-         </h3>
-         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-           <div className="bg-slate-50 p-6 rounded-2xl border border-slate-100 flex items-center gap-4">
-             <div className="w-10 h-10 rounded-full bg-slate-200 flex items-center justify-center">
-                 <Edit3 className="text-slate-600" size={20} />
-             </div>
-             <div>
-               <p className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-1">A Edición</p>
-               <p className="text-3xl font-black text-[#0F172A]">{metrics.countEdicion}</p>
-             </div>
-           </div>
-           <div className="bg-amber-50 p-6 rounded-2xl border border-amber-100 flex items-center gap-4">
-             <div className="w-10 h-10 rounded-full bg-amber-200 flex items-center justify-center">
-                 <AlertCircle className="text-amber-700" size={20} />
-             </div>
-             <div>
-               <p className="text-[10px] font-black uppercase text-amber-600 tracking-widest mb-1">A Modificando</p>
-               <p className="text-3xl font-black text-amber-900">{metrics.countModificando}</p>
-             </div>
-           </div>
-           <div className="bg-blue-50 p-6 rounded-2xl border border-blue-100 flex items-center gap-4">
-             <div className="w-10 h-10 rounded-full bg-blue-200 flex items-center justify-center">
-                 <CheckCircle2 className="text-blue-600" size={20} />
-             </div>
-             <div>
-               <p className="text-[10px] font-black uppercase text-blue-600 tracking-widest mb-1">A Revisar</p>
-               <p className="text-3xl font-black text-blue-900">{metrics.countRevisar}</p>
-             </div>
-           </div>
-         </div>
+          <h3 className="text-base sm:text-lg font-black uppercase tracking-tight text-[#0F172A] mb-4 flex flex-wrap items-center gap-2">
+             <RefreshCcw size={18} className="text-blue-500 shrink-0" />
+             <span>Ingresos a Estados (Volumen) · {activeQuarter || 'Q1'} ({selectedClientName})</span>
+          </h3>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="bg-slate-50 p-4 sm:p-6 rounded-2xl border border-slate-100 flex items-center gap-4">
+              <div className="w-10 h-10 rounded-full bg-slate-200 flex items-center justify-center">
+                  <Edit3 className="text-slate-600" size={20} />
+              </div>
+              <div>
+                <p className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-1">A Edición</p>
+                <p className="text-3xl font-black text-[#0F172A]">{metrics.countEdicion}</p>
+              </div>
+            </div>
+            <div className="bg-amber-50 p-6 rounded-2xl border border-amber-100 flex items-center gap-4">
+              <div className="w-10 h-10 rounded-full bg-amber-200 flex items-center justify-center">
+                  <AlertCircle className="text-amber-700" size={20} />
+              </div>
+              <div>
+                <p className="text-[10px] font-black uppercase text-amber-600 tracking-widest mb-1">A Modificando</p>
+                <p className="text-3xl font-black text-amber-900">{metrics.countModificando}</p>
+              </div>
+            </div>
+            <div className="bg-blue-50 p-6 rounded-2xl border border-blue-100 flex items-center gap-4">
+              <div className="w-10 h-10 rounded-full bg-blue-200 flex items-center justify-center">
+                  <CheckCircle2 className="text-blue-600" size={20} />
+              </div>
+              <div>
+                <p className="text-[10px] font-black uppercase text-blue-600 tracking-widest mb-1">A Revisar</p>
+                <p className="text-3xl font-black text-blue-900">{metrics.countRevisar}</p>
+              </div>
+            </div>
+          </div>
        </div>
 
        <div className="mt-8">
-         <div className="flex items-center justify-between mb-4">
-           <h5 className="text-xs font-black text-slate-400 uppercase tracking-widest">Registro Histórico Detallado (Últimos 40)</h5>
-           <button
-             type="button"
-             onClick={() => loadLogs(hasLoaded)}
-             disabled={loading}
-             className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all disabled:opacity-50 cursor-pointer"
-           >
-             <RefreshCcw size={12} className={loading ? 'animate-spin' : ''} />
-             {hasLoaded ? 'Actualizar' : 'Cargar Últimos 40 Logs'}
-           </button>
-         </div>
-         {!hasLoaded && !loading ? (
-           <div className="p-6 bg-slate-50 border border-slate-200 rounded-xl text-center space-y-2">
-             <p className="text-xs font-bold text-slate-600">
-               Para optimizar el consumo de Firebase, los logs de actividad se cargan bajo demanda.
-             </p>
-             <button
-               type="button"
-               onClick={() => loadLogs(false)}
-               className="px-4 py-2 bg-[#0F172A] text-white rounded-lg text-[10px] font-black uppercase tracking-wider hover:bg-slate-800 transition-colors cursor-pointer"
-             >
-               Cargar Métricas y Últimos 40 Logs
-             </button>
-           </div>
-         ) : (
-           <div className="h-64 overflow-y-auto pr-2 space-y-2 custom-scrollbar">
-             {loading ? <p className="text-xs text-slate-400">Cargando logs...</p> : 
-              displayLogs.length === 0 ? <p className="text-xs text-slate-400">No hay registros aún.</p> :
-              displayLogs.map(log => (
-             <div key={log.id} className="p-4 bg-white border border-slate-100 rounded-xl flex flex-col md:flex-row md:items-center justify-between text-xs gap-3">
-               <div className="flex flex-col">
-                  <span className="font-bold text-[#0F172A] uppercase tracking-wide mb-1">
-                     {log.action === 'STATUS_CHANGE' ? `Cambio Estado: ${log.details.oldValue || '---'} ➔ ${log.details.newValue}` : 
-                      log.action === 'CREATE' ? 'Pieza de contenido creada' : log.action}
-                  </span>
-                  <span className="text-slate-500 font-medium">Contenido: <span className="font-bold text-slate-700">{log.targetName || log.targetId}</span></span>
-               </div>
-               <div className="flex flex-col items-start md:items-end gap-1">
-                 <span className="text-[10px] font-bold text-blue-600 uppercase tracking-wider">
-                   {log.userName}
-                 </span>
-                 <span className="text-[10px] font-bold text-slate-400 bg-slate-50 px-2 py-1 rounded">
-                   {new Date(log.timestamp).toLocaleString()}
-                 </span>
-               </div>
-             </div>
-           ))}
-           </div>
-         )}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+            <h5 className="text-xs font-black text-slate-400 uppercase tracking-widest">
+              Registro Histórico Detallado ({activeQuarter || 'Q1'} · {selectedClientName})
+            </h5>
+            <button
+              type="button"
+              onClick={() => loadLogs(hasLoaded)}
+              disabled={loading}
+              className="w-full sm:w-auto max-w-full justify-center px-3 py-2 sm:py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all disabled:opacity-50 cursor-pointer whitespace-normal text-center"
+            >
+              <RefreshCcw size={12} className={`shrink-0 ${loading ? 'animate-spin' : ''}`} />
+              <span>{hasLoaded ? 'Actualizar Movimientos' : 'Cargar Movimientos del Q y Cliente'}</span>
+            </button>
+          </div>
+          {!hasLoaded && !loading ? (
+            <div className="p-4 sm:p-6 bg-slate-50 border border-slate-200 rounded-xl text-center space-y-3">
+              <p className="text-xs font-bold text-slate-600">
+                Para optimizar el consumo de Firebase, no se cargan datos por defecto. Haz clic para consultar todos los movimientos del trimestre <span className="text-blue-600 font-black">{activeQuarter || 'Q1'}</span> para <span className="text-blue-600 font-black">{selectedClientName}</span>.
+              </p>
+              <button
+                type="button"
+                onClick={() => loadLogs(false)}
+                className="w-full sm:w-auto max-w-full px-4 py-2.5 bg-[#0F172A] text-white rounded-lg text-[10px] font-black uppercase tracking-wider hover:bg-slate-800 transition-colors cursor-pointer whitespace-normal text-center leading-snug"
+              >
+                Cargar Movimientos del {activeQuarter || 'Q1'} ({selectedClientName})
+              </button>
+            </div>
+          ) : (
+            <div className="h-64 overflow-y-auto pr-2 space-y-2 custom-scrollbar">
+              {loading ? <p className="text-xs text-slate-400">Cargando movimientos del trimestre...</p> : 
+               displayLogs.length === 0 ? (
+                 <div className="p-8 text-center text-slate-400">
+                   <p className="text-xs font-bold uppercase">No hay movimientos registrados para {selectedClientName} en {activeQuarter || 'Q1'}.</p>
+                 </div>
+               ) : (
+                 displayLogs.map(log => (
+                  <div key={log.id} className="p-4 bg-white border border-slate-100 rounded-xl flex flex-col md:flex-row md:items-center justify-between text-xs gap-3">
+                    <div className="flex flex-col">
+                       <span className="font-bold text-[#0F172A] uppercase tracking-wide mb-1">
+                          {log.action === 'STATUS_CHANGE' ? `Cambio Estado: ${log.details.oldValue || '---'} ➔ ${log.details.newValue}` : 
+                           log.action === 'CREATE' ? 'Pieza de contenido creada' : log.action}
+                       </span>
+                       <span className="text-slate-500 font-medium">Contenido: <span className="font-bold text-slate-700">{log.targetName || log.targetId}</span></span>
+                    </div>
+                    <div className="flex flex-col items-start md:items-end gap-1">
+                      <span className="text-[10px] font-bold text-blue-600 uppercase tracking-wider">
+                        {log.userName}
+                      </span>
+                      <span className="text-[10px] font-bold text-slate-400 bg-slate-50 px-2 py-1 rounded">
+                        {new Date(log.timestamp).toLocaleString()}
+                      </span>
+                    </div>
+                  </div>
+                ))
+               )}
+            </div>
+          )}
        </div>
     </div>
   );
 };
-

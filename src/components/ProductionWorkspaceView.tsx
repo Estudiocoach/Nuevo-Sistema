@@ -74,10 +74,10 @@ export const PublisherView: React.FC<PublisherViewProps> = ({
           <h3 className="text-xl font-bold text-[#0F172A] italic uppercase">Panel de Publicación (CM)</h3>
           <p className="text-sm text-[#64748B]">Contenido aprobado listo para ser distribuido.</p>
         </div>
-        <div className="flex items-center gap-2 bg-slate-100 p-1 rounded-2xl border border-slate-200">
+        <div className="flex items-center gap-1.5 sm:gap-2 bg-slate-100 p-1 rounded-2xl border border-slate-200 w-full lg:w-auto">
           <button
             onClick={() => setPublisherViewMode('list')}
-            className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
+            className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 sm:px-6 py-2.5 sm:py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
               publisherViewMode === 'list' ? 'bg-white text-[#0F172A] shadow-sm' : 'text-slate-400 hover:text-slate-600'
             }`}
           >
@@ -85,7 +85,7 @@ export const PublisherView: React.FC<PublisherViewProps> = ({
           </button>
           <button
             onClick={() => setPublisherViewMode('calendar')}
-            className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
+            className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 sm:px-6 py-2.5 sm:py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
               publisherViewMode === 'calendar'
                 ? 'bg-white text-[#0F172A] shadow-sm'
                 : 'text-slate-400 hover:text-slate-600'
@@ -162,7 +162,7 @@ export const PublisherView: React.FC<PublisherViewProps> = ({
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pb-12">
                         {sprint.weeks.map((week) => (
-                          <div key={week.weekNumber} className="bg-white rounded-3xl border border-slate-100 p-6 shadow-sm">
+                          <div key={week.weekNumber} className="bg-white rounded-3xl border border-slate-100 p-4 sm:p-6 shadow-sm">
                             <h5 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-6">
                               Semana {week.weekNumber}
                             </h5>
@@ -266,8 +266,8 @@ export const ProductionQueueView: React.FC<ProductionQueueViewProps> = ({
       }
       if (activeTab === 'editor') {
         if (productionFormatFilter === 'Reel') return c.format === 'Reel' || c.format === 'TikTok';
-        if (productionFormatFilter === 'YouTube') return c.format === 'YouTube';
-        return c.format === 'Reel' || c.format === 'TikTok' || c.format === 'YouTube';
+        if (productionFormatFilter === 'YouTube') return c.format === 'YouTube' || c.format === 'Video Horizontal';
+        return c.format === 'Reel' || c.format === 'TikTok' || c.format === 'YouTube' || c.format === 'Video Horizontal';
       }
       return true;
     });
@@ -283,10 +283,10 @@ export const ProductionQueueView: React.FC<ProductionQueueViewProps> = ({
             Instrucciones y entregas para el equipo de {activeTab === 'diseno' ? 'diseño de arte' : 'edición de video'}.
           </p>
         </div>
-        <div className="flex items-center gap-2 bg-[#F1F5F9] p-1 rounded-2xl border border-[#E2E8F0] shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 bg-[#F1F5F9] p-1 rounded-2xl border border-[#E2E8F0] w-full sm:w-auto shrink-0">
           <button
             onClick={() => setProductionViewMode('list')}
-            className={`flex-1 sm:flex-none px-6 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
+            className={`flex-1 sm:flex-none px-4 sm:px-6 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
               productionViewMode === 'list' ? 'bg-[#0F172A] text-white shadow-lg' : 'text-[#64748B] hover:bg-white/50'
             }`}
           >
@@ -294,7 +294,7 @@ export const ProductionQueueView: React.FC<ProductionQueueViewProps> = ({
           </button>
           <button
             onClick={() => setProductionViewMode('kanban')}
-            className={`flex-1 sm:flex-none px-6 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
+            className={`flex-1 sm:flex-none px-4 sm:px-6 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
               productionViewMode === 'kanban' ? 'bg-[#0F172A] text-white shadow-lg' : 'text-[#64748B] hover:bg-white/50'
             }`}
           >
@@ -310,7 +310,7 @@ export const ProductionQueueView: React.FC<ProductionQueueViewProps> = ({
             <button
               key={status}
               onClick={() => setProductionStatusFilter(status)}
-              className={`px-4 py-1.5 rounded-full text-[9px] font-black uppercase tracking-widest border transition-all ${
+              className={`px-3 sm:px-4 py-1.5 rounded-full text-[9px] font-black uppercase tracking-widest border transition-all ${
                 productionStatusFilter === status
                   ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
                   : 'bg-white text-[#64748B] border-[#E2E8F0] hover:border-blue-300'
@@ -322,13 +322,13 @@ export const ProductionQueueView: React.FC<ProductionQueueViewProps> = ({
         </div>
 
         {activeTab === 'diseno' && (
-          <div className="flex flex-wrap items-center gap-2 ml-4">
+          <div className="flex flex-wrap items-center gap-2 sm:ml-4">
             <span className="text-[10px] font-black text-[#64748B] uppercase tracking-widest mr-2 py-2">Formato:</span>
             {['all', 'Reel', 'Carrusel'].map((format) => (
               <button
                 key={format}
                 onClick={() => setProductionFormatFilter(format)}
-                className={`px-4 py-1.5 rounded-full text-[9px] font-black uppercase tracking-widest border transition-all ${
+                className={`px-3 sm:px-4 py-1.5 rounded-full text-[9px] font-black uppercase tracking-widest border transition-all ${
                   productionFormatFilter === format
                     ? 'bg-purple-600 text-white border-purple-600 shadow-sm'
                     : 'bg-white text-[#64748B] border-[#E2E8F0] hover:border-purple-300'
@@ -341,13 +341,13 @@ export const ProductionQueueView: React.FC<ProductionQueueViewProps> = ({
         )}
 
         {activeTab === 'editor' && (
-          <div className="flex flex-wrap items-center gap-2 ml-4">
+          <div className="flex flex-wrap items-center gap-2 sm:ml-4">
             <span className="text-[10px] font-black text-[#64748B] uppercase tracking-widest mr-2 py-2">Formato:</span>
             {['all', 'Reel', 'YouTube'].map((format) => (
               <button
                 key={format}
                 onClick={() => setProductionFormatFilter(format)}
-                className={`px-4 py-1.5 rounded-full text-[9px] font-black uppercase tracking-widest border transition-all ${
+                className={`px-3 sm:px-4 py-1.5 rounded-full text-[9px] font-black uppercase tracking-widest border transition-all ${
                   productionFormatFilter === format
                     ? 'bg-purple-600 text-white border-purple-600 shadow-sm'
                     : 'bg-white text-[#64748B] border-[#E2E8F0] hover:border-purple-300'
@@ -397,17 +397,17 @@ export const ProductionQueueView: React.FC<ProductionQueueViewProps> = ({
               return (
                 <div key={sprint.id} className="relative group/sprint">
                   <div className="flex items-center justify-between mb-6">
-                    <div className="flex items-center gap-4 flex-1">
+                    <div className="flex items-center gap-3 sm:gap-4 flex-1 min-w-0">
                       <button
                         onClick={toggleCollapse}
-                        className={`w-12 h-12 rounded-2xl flex items-center justify-center text-white font-bold text-lg hover:scale-110 transition-transform shadow-lg shadow-slate-200 cursor-pointer ${
+                        className={`w-11 h-11 sm:w-12 sm:h-12 rounded-2xl flex items-center justify-center text-white font-bold text-lg hover:scale-110 transition-transform shadow-lg shadow-slate-200 cursor-pointer shrink-0 ${
                           isCollapsed ? 'bg-blue-600' : 'bg-[#0F172A]'
                         }`}
                         title={isCollapsed ? 'Expandir Sprint' : 'Comprimir Sprint'}
                       >
                         {isCollapsed ? <ChevronDown size={20} /> : sIdx + 1}
                       </button>
-                      <div className="flex-1">
+                      <div className="flex-1 min-w-0">
                         <h4 className="text-lg font-bold text-[#0F172A]">{sprint.name}</h4>
                         <div className="flex flex-col gap-2 mt-1">
                           <div className="flex flex-col sm:flex-row sm:items-center gap-4">
@@ -475,14 +475,14 @@ export const ProductionQueueView: React.FC<ProductionQueueViewProps> = ({
                                         className={`w-10 h-10 flex-shrink-0 rounded-2xl flex items-center justify-center font-black text-xs text-white ${
                                           content.format === 'Reel' || content.format === 'TikTok'
                                             ? 'bg-gradient-to-br from-purple-500 to-indigo-600'
-                                            : content.format === 'YouTube'
+                                            : content.format === 'YouTube' || content.format === 'Video Horizontal'
                                               ? 'bg-gradient-to-br from-rose-500 to-red-600'
                                               : content.format === 'Carrusel'
                                                 ? 'bg-gradient-to-br from-blue-500 to-blue-700'
                                                 : 'bg-slate-500'
                                         }`}
                                       >
-                                        {content.format === 'YouTube' ? 'YT' : content.format[0]}
+                                        {content.format === 'YouTube' || content.format === 'Video Horizontal' ? 'YT' : content.format[0]}
                                       </div>
                                       <div className="min-w-0 flex-1">
                                         <p className="text-sm font-extrabold text-[#1E293B] truncate leading-tight group-hover:text-blue-600 transition-colors">
@@ -551,21 +551,21 @@ export const ProductionQueueView: React.FC<ProductionQueueViewProps> = ({
             <div
               key={content.id}
               onClick={() => onSelectContent(content)}
-              className="bg-white p-6 rounded-[32px] border border-[#E2E8F0] flex flex-col md:flex-row md:items-center justify-between gap-6 hover:border-[#2563EB] transition-all cursor-pointer group shadow-sm"
+              className="bg-white p-4 sm:p-6 rounded-3xl sm:rounded-[32px] border border-[#E2E8F0] flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6 hover:border-[#2563EB] transition-all cursor-pointer group shadow-sm"
             >
               <div className="flex flex-col sm:flex-row items-center gap-6 text-center sm:text-left">
                 <div
                   className={`w-16 h-16 rounded-[24px] flex items-center justify-center font-black text-lg text-white shadow-lg shrink-0 ${
-                    content.format === 'Reel'
+                    content.format === 'Reel' || content.format === 'TikTok'
                       ? 'bg-gradient-to-br from-purple-500 to-indigo-600 shadow-purple-100'
-                      : content.format === 'YouTube'
+                      : content.format === 'YouTube' || content.format === 'Video Horizontal'
                         ? 'bg-gradient-to-br from-rose-500 to-red-600 shadow-rose-100'
                         : content.format === 'Carrusel'
                           ? 'bg-gradient-to-br from-blue-500 to-blue-700 shadow-blue-100'
                           : 'bg-slate-500 shadow-slate-100'
                   }`}
                 >
-                  {content.format === 'YouTube' ? 'YT' : content.format[0]}
+                  {content.format === 'YouTube' || content.format === 'Video Horizontal' ? 'YT' : content.format[0]}
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center justify-center sm:justify-start gap-3 mb-3">

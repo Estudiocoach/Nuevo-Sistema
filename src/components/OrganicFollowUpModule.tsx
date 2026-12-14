@@ -493,28 +493,28 @@ export const OrganicFollowUpModule: React.FC<OrganicFollowUpModuleProps> = ({
   };
 
   return (
-    <div className="max-w-6xl mx-auto space-y-10 pb-24 animate-fade-in px-4">
+    <div className="max-w-6xl mx-auto space-y-8 sm:space-y-10 pb-24 animate-fade-in px-1 sm:px-4">
       
       {/* HEADER HERO */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 pb-6 border-b border-slate-100">
-        <div className="space-y-1">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6 pb-6 border-b border-slate-100">
+        <div className="space-y-1 min-w-0">
           <div className="flex items-center gap-2">
-            <Compass className="text-blue-600 animate-spin-slow shrink-0" size={26} />
-            <h2 className="text-3xl font-black text-slate-900 uppercase italic tracking-tighter">Seguimiento Orgánico</h2>
+            <Compass className="text-blue-600 animate-spin-slow shrink-0" size={24} />
+            <h2 className="text-2xl sm:text-3xl font-black text-slate-900 uppercase italic tracking-tighter">Seguimiento Orgánico</h2>
           </div>
           <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">
             Modelo de Growth Marketing de Estudio Coach • Objetivo Mensual de Prospección Directa
           </p>
         </div>
 
-        <div className="flex items-center gap-4 flex-wrap">
-          <div className="flex bg-slate-100 p-1.5 rounded-2xl shadow-inner">
+        <div className="flex items-center gap-3 sm:gap-4 flex-wrap w-full md:w-auto">
+          <div className="flex flex-wrap sm:flex-nowrap bg-slate-100 p-1.5 rounded-2xl shadow-inner w-full sm:w-auto gap-1 sm:gap-0">
             <button
               onClick={() => {
                 setSelectedMonth('all');
                 setSelectedIds([]);
               }}
-              className={`px-5 py-3 rounded-xl text-[11px] font-black uppercase tracking-widest transition-all cursor-pointer ${selectedMonth === 'all' ? 'bg-[#0F172A] text-white shadow-sm' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-200/50'}`}
+              className={`flex-1 sm:flex-initial px-3 sm:px-5 py-2.5 sm:py-3 rounded-xl text-[10px] sm:text-[11px] font-black uppercase tracking-widest transition-all cursor-pointer ${selectedMonth === 'all' ? 'bg-[#0F172A] text-white shadow-sm' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-200/50'}`}
             >
               Todo {activeQuarter} ✨
             </button>
@@ -525,22 +525,22 @@ export const OrganicFollowUpModule: React.FC<OrganicFollowUpModuleProps> = ({
                   setSelectedMonth(m);
                   setSelectedIds([]);
                 }}
-                className={`px-5 py-3 rounded-xl text-[11px] font-black uppercase tracking-widest transition-all cursor-pointer ${selectedMonth === m ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-200/50'}`}
+                className={`flex-1 sm:flex-initial px-3 sm:px-5 py-2.5 sm:py-3 rounded-xl text-[10px] sm:text-[11px] font-black uppercase tracking-widest transition-all cursor-pointer ${selectedMonth === m ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-200/50'}`}
               >
                 {m.split(' ')[0]}
               </button>
             ))}
           </div>
 
-          <div className="relative" id="export-dropdown-container">
+          <div className="relative w-full sm:w-auto" id="export-dropdown-container">
             <button
               onClick={() => setExportDropdownOpen(!exportDropdownOpen)}
-              className="flex items-center gap-2.5 px-6 py-3.5 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all shadow-[0_8px_30px_rgb(59,130,246,0.2)] cursor-pointer"
+              className="flex items-center justify-center gap-2.5 px-5 sm:px-6 py-3 sm:py-3.5 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all shadow-[0_8px_30px_rgb(59,130,246,0.2)] cursor-pointer w-full sm:w-auto"
             >
-              <Download size={15} /> Exportar Listas
+              <Download size={15} className="shrink-0" /> Exportar Listas
             </button>
             {exportDropdownOpen && (
-              <div className="absolute right-0 mt-2 w-56 bg-white border border-slate-200 rounded-2xl shadow-xl z-50 overflow-hidden divide-y divide-slate-100 py-1">
+              <div className="absolute left-0 sm:left-auto sm:right-0 mt-2 w-[min(14rem,calc(100vw-2rem))] bg-white border border-slate-200 rounded-2xl shadow-xl z-50 overflow-hidden divide-y divide-slate-100 py-1">
                 <button
                   onClick={() => {
                     handleExportGrowthMarketingReport('all');
@@ -588,15 +588,15 @@ export const OrganicFollowUpModule: React.FC<OrganicFollowUpModuleProps> = ({
       {/* ==================================================== */}
       {/* 1. SECCIÓN DE CARGA (TOP PRIORITY)                 */}
       {/* ==================================================== */}
-      <div className="bg-white p-8 rounded-[40px] border border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.04)] relative overflow-hidden">
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-8 gap-4 border-b border-slate-50 pb-6">
+      <div className="bg-white p-4 sm:p-6 md:p-8 rounded-3xl sm:rounded-[40px] border border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.04)] relative overflow-hidden">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 sm:mb-8 gap-4 border-b border-slate-50 pb-5 sm:pb-6">
           <div>
             <span className="text-[10px] font-black uppercase tracking-widest text-blue-600 bg-blue-50 px-3 py-1.5 rounded-full">Registro de Datos</span>
-            <h2 className="text-3xl font-black text-slate-900 mt-3 uppercase tracking-tight">Ingreso Rápido</h2>
+            <h2 className="text-2xl sm:text-3xl font-black text-slate-900 mt-3 uppercase tracking-tight">Ingreso Rápido</h2>
           </div>
           <button
             onClick={() => setLoadMethod(loadMethod === 'individual' ? 'masiva' : 'individual')}
-            className="flex items-center gap-2 px-5 py-2.5 bg-slate-50 hover:bg-slate-100 text-slate-600 rounded-2xl text-[11px] font-black uppercase tracking-widest transition-all cursor-pointer"
+            className="flex items-center justify-center gap-2 px-5 py-2.5 bg-slate-50 hover:bg-slate-100 text-slate-600 rounded-2xl text-[11px] font-black uppercase tracking-widest transition-all cursor-pointer w-full sm:w-auto"
           >
             {loadMethod === 'individual' ? <><Users size={14} /> Carga en Masa 📦</> : <><UserCheck size={14} /> Carga Individual</>}
           </button>
@@ -732,18 +732,18 @@ export const OrganicFollowUpModule: React.FC<OrganicFollowUpModuleProps> = ({
                   type="button"
                   onClick={handleParseBulkText}
                   disabled={!bulkTextInput.trim()}
-                  className="px-6 py-3.5 bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-black uppercase tracking-widest rounded-xl inline-flex items-center gap-2 cursor-pointer disabled:opacity-45"
+                  className="px-6 py-3.5 bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-black uppercase tracking-widest rounded-xl inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-45 w-full sm:w-auto"
                 >
                   Verificar Lote de Cuentas <ArrowRight size={14} />
                 </button>
               </div>
             ) : (
-              <div className="bg-slate-50 p-5 rounded-2xl border border-slate-200 space-y-4 animate-fade-in">
-                <div className="flex justify-between items-center pb-2 border-b border-slate-200">
+              <div className="bg-slate-50 p-4 sm:p-5 rounded-2xl border border-slate-200 space-y-4 animate-fade-in">
+                <div className="flex justify-between items-center pb-2 border-b border-slate-200 gap-2">
                   <span className="text-[10px] font-black uppercase text-slate-600 tracking-wider">Planificación de Lote • Listos {verificationQueue.filter(v => !v.isDuplicate).length} de {verificationQueue.length} perfiles</span>
                   <button 
                     onClick={() => setVerificationQueue([])}
-                    className="text-slate-400 hover:text-red-500 cursor-pointer"
+                    className="text-slate-400 hover:text-red-500 cursor-pointer shrink-0"
                   >
                     <X size={15} />
                   </button>
@@ -751,9 +751,9 @@ export const OrganicFollowUpModule: React.FC<OrganicFollowUpModuleProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 max-h-56 overflow-y-auto pr-2">
                   {verificationQueue.map((item, id) => (
-                    <div key={id} className="flex justify-between items-center p-2.5 bg-white rounded-xl border border-slate-100 text-[11px]">
-                      <span className="font-extrabold text-slate-800">@{item.username}</span>
-                      <div>
+                    <div key={id} className="flex justify-between items-center p-2.5 bg-white rounded-xl border border-slate-100 text-[11px] gap-2">
+                      <span className="font-extrabold text-slate-800 truncate">@{item.username}</span>
+                      <div className="shrink-0">
                         {item.isDuplicate ? (
                           <span className="text-[8px] font-black bg-red-100 text-red-600 px-1.5 py-0.5 rounded uppercase">Duplicado</span>
                         ) : item.existsInDb ? (
@@ -766,18 +766,18 @@ export const OrganicFollowUpModule: React.FC<OrganicFollowUpModuleProps> = ({
                   ))}
                 </div>
 
-                <div className="flex justify-end gap-3 pt-2">
+                <div className="flex flex-col-reverse sm:flex-row justify-end gap-2.5 sm:gap-3 pt-2">
                   <button
                     type="button"
                     onClick={() => setVerificationQueue([])}
-                    className="px-5 py-2.5 bg-slate-200 hover:bg-slate-300 text-slate-700 text-[9.5px] font-black uppercase tracking-wider rounded-xl cursor-pointer"
+                    className="px-5 py-2.5 bg-slate-200 hover:bg-slate-300 text-slate-700 text-[9.5px] font-black uppercase tracking-wider rounded-xl cursor-pointer w-full sm:w-auto text-center"
                   >
                     Editar listado
                   </button>
                   <button
                     type="button"
                     onClick={handleCommitBulk}
-                    className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-[9.5px] font-black uppercase tracking-wider rounded-xl cursor-pointer flex items-center gap-1"
+                    className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-[9.5px] font-black uppercase tracking-wider rounded-xl cursor-pointer flex items-center justify-center gap-1 w-full sm:w-auto"
                   >
                     <Check size={14} /> Confirmar & Grabar Lote
                   </button>
@@ -791,15 +791,15 @@ export const OrganicFollowUpModule: React.FC<OrganicFollowUpModuleProps> = ({
       {/* ==================================================== */}
       {/* 2. DIRECTORIÓ / NUEVOS SEGUIDORES (ONLY LIST VIEW) */}
       {/* ==================================================== */}
-      <div className="bg-white p-8 rounded-[40px] border border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.04)] relative overflow-hidden space-y-6">
+      <div className="bg-white p-4 sm:p-6 md:p-8 rounded-3xl sm:rounded-[40px] border border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.04)] relative overflow-hidden space-y-6">
         
         {/* Header controllers */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100/60 pb-6 mb-6">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-            <h3 className="text-xl font-black text-slate-900 uppercase tracking-tight flex items-center gap-2">
-              <Award size={20} className="text-amber-500" /> Nuevos Seguidores
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
+            <h3 className="text-lg sm:text-xl font-black text-slate-900 uppercase tracking-tight flex items-center gap-2">
+              <Award size={20} className="text-amber-500 shrink-0" /> Nuevos Seguidores
             </h3>
-            <div className="flex bg-slate-100 p-1 rounded-xl">
+            <div className="flex bg-slate-100 p-1 rounded-xl w-fit">
               <button
                 onClick={() => setViewMode('list')}
                 className={`px-4 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all ${viewMode === 'list' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
@@ -815,22 +815,22 @@ export const OrganicFollowUpModule: React.FC<OrganicFollowUpModuleProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
-            <div className="relative">
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
+            <div className="relative flex-1 sm:flex-initial min-w-0">
               <Search className="absolute left-3 top-2.5 text-slate-400" size={14} />
               <input
                 type="text"
                 placeholder="Buscar por usuario..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-8 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none focus:border-blue-500 placeholder:text-slate-300 w-44 hover:bg-slate-100/50 focus:w-56 transition-all shadow-inner"
+                className="pl-8 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none focus:border-blue-500 placeholder:text-slate-300 w-full sm:w-44 hover:bg-slate-100/50 sm:focus:w-56 transition-all shadow-inner"
               />
             </div>
 
             {selectedIds.length > 0 && (
               <button
                 onClick={handleBulkDelete}
-                className="flex items-center gap-1.5 bg-red-50 hover:bg-red-100 text-red-600 px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider border border-red-100 cursor-pointer"
+                className="flex items-center justify-center gap-1.5 bg-red-50 hover:bg-red-100 text-red-600 px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider border border-red-100 cursor-pointer w-full sm:w-auto"
               >
                 <Trash2 size={13} /> Eliminar ({selectedIds.length})
               </button>
@@ -839,10 +839,10 @@ export const OrganicFollowUpModule: React.FC<OrganicFollowUpModuleProps> = ({
         </div>
 
         {/* Quick inline tabs filtration row */}
-        <div className="flex flex-wrap gap-4 items-center text-[10px] bg-slate-50 p-3 rounded-2xl border border-slate-100 shadow-inner">
-          <div className="flex items-center gap-1">
+        <div className="flex flex-wrap gap-3 sm:gap-4 items-center text-[10px] bg-slate-50 p-3 rounded-2xl border border-slate-100 shadow-inner">
+          <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-slate-400 font-extrabold uppercase font-mono">Semana de Acción:</span>
-            <div className="flex gap-1 ml-1.5">
+            <div className="flex flex-wrap gap-1 ml-0 sm:ml-1.5">
               <button
                 onClick={() => setActiveWeekFilter('all')}
                 className={`px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${activeWeekFilter === 'all' ? 'bg-[#0F172A] text-white' : 'bg-white hover:bg-slate-100 text-slate-600 border border-slate-200/60'}`}
@@ -863,9 +863,9 @@ export const OrganicFollowUpModule: React.FC<OrganicFollowUpModuleProps> = ({
 
           <div className="hidden md:block text-slate-300 font-light">|</div>
 
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-slate-400 font-extrabold uppercase font-mono">Filtro Estado:</span>
-            <div className="flex gap-1 ml-1.5">
+            <div className="flex flex-wrap gap-1 ml-0 sm:ml-1.5">
               <button
                 onClick={() => setStatusFilter('all')}
                 className={`px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${statusFilter === 'all' ? 'bg-blue-50 border border-blue-200 text-blue-700 shadow-xs' : 'bg-white hover:bg-slate-100 text-slate-600 border border-slate-200/60'}`}
@@ -909,33 +909,35 @@ export const OrganicFollowUpModule: React.FC<OrganicFollowUpModuleProps> = ({
               const interactionsCount = match && match.history ? match.history.length : (item.isTrash ? 1 : 0);
 
               return (
-                <div key={item.id} className="bg-slate-50 border border-slate-100/60 rounded-2xl p-4 flex items-center gap-4 hover:shadow-md transition-all">
-                  <div className={`w-12 h-12 flex items-center justify-center rounded-2xl text-lg font-black text-white shrink-0 shadow-inner ${
-                      globalIndex === 0 ? 'bg-amber-400 shadow-amber-200' :
-                      globalIndex === 1 ? 'bg-slate-400 shadow-slate-200' :
-                      globalIndex === 2 ? 'bg-orange-700 shadow-orange-900/50' : 'bg-slate-200 text-slate-500 shadow-slate-100'
-                    }`}>
-                    {globalIndex + 1}
-                  </div>
-                  
-                  <div className="flex-1">
-                    <h4 className="text-base font-black text-slate-800 flex items-center gap-2">
-                      @{item.username} {(isConverted || globalIndex < 3) && <Flame size={14} className="text-amber-500 text-opacity-80" />}
-                    </h4>
-                    <p className="text-[10px] text-slate-400 uppercase tracking-widest mt-1 font-bold">
-                       Semana {item.week} • {isConverted ? <span className="text-emerald-500">CONVERTIDO</span> : 'PENDIENTE'}
-                    </p>
-                  </div>
-                  
-                  <div className="text-right flex flex-col items-end">
-                    <p className="text-xl font-black text-blue-600 font-mono tracking-tight">{score} <span className="text-[10px] text-slate-400">pts</span></p>
-                    <p className="text-[9px] text-slate-400 font-extrabold uppercase mt-0.5 tracking-wider">{interactionsCount} registradas</p>
+                <div key={item.id} className="bg-slate-50 border border-slate-100/60 rounded-2xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 hover:shadow-md transition-all">
+                  <div className="flex items-center gap-3 w-full sm:w-auto sm:flex-1 min-w-0">
+                    <div className={`w-10 h-10 sm:w-12 sm:h-12 flex items-center justify-center rounded-2xl text-base sm:text-lg font-black text-white shrink-0 shadow-inner ${
+                        globalIndex === 0 ? 'bg-amber-400 shadow-amber-200' :
+                        globalIndex === 1 ? 'bg-slate-400 shadow-slate-200' :
+                        globalIndex === 2 ? 'bg-orange-700 shadow-orange-900/50' : 'bg-slate-200 text-slate-500 shadow-slate-100'
+                      }`}>
+                      {globalIndex + 1}
+                    </div>
+                    
+                    <div className="flex-1 min-w-0">
+                      <h4 className="text-sm sm:text-base font-black text-slate-800 flex items-center gap-1.5 truncate">
+                        <span className="truncate">@{item.username}</span> {(isConverted || globalIndex < 3) && <Flame size={14} className="text-amber-500 text-opacity-80 shrink-0" />}
+                      </h4>
+                      <p className="text-[10px] text-slate-400 uppercase tracking-widest mt-0.5 sm:mt-1 font-bold">
+                         Semana {item.week} • {isConverted ? <span className="text-emerald-500">CONVERTIDO</span> : 'PENDIENTE'}
+                      </p>
+                    </div>
+                    
+                    <div className="text-right flex flex-col items-end shrink-0">
+                      <p className="text-lg sm:text-xl font-black text-blue-600 font-mono tracking-tight">{score} <span className="text-[10px] text-slate-400">pts</span></p>
+                      <p className="text-[9px] text-slate-400 font-extrabold uppercase mt-0.5 tracking-wider">{interactionsCount} registradas</p>
+                    </div>
                   </div>
 
-                  <div className="pl-4 border-l border-slate-200 flex items-center gap-2">
+                  <div className="pt-2 sm:pt-0 sm:pl-4 border-t sm:border-t-0 sm:border-l border-slate-200 flex items-center justify-end gap-2 w-full sm:w-auto shrink-0">
                     {viewMode === 'list' ? (
                       <>
-                        <div className="flex items-center gap-1.5 mr-2">
+                        <div className="flex items-center gap-1.5 sm:mr-2">
                           <button
                             onClick={() => {
                               handleQuickInteractionConvert(item, 'started_following');
@@ -1161,30 +1163,30 @@ export const OrganicFollowUpModule: React.FC<OrganicFollowUpModuleProps> = ({
       {/* TIMELINE PROFILE FEED DETAILS MODAL */}
       <AnimatePresence>
         {selectedOrganicProfile && (
-          <div className="fixed inset-0 z-50 bg-[#0F172A]/80 flex items-center justify-center p-4 backdrop-blur-sm">
+          <div className="fixed inset-0 z-50 bg-[#0F172A]/80 flex items-center justify-center p-2.5 sm:p-4 backdrop-blur-sm">
             <motion.div
-              className="bg-white rounded-[40px] w-full max-w-lg overflow-hidden shadow-2xl border border-slate-100"
+              className="bg-white rounded-3xl sm:rounded-[40px] w-full max-w-lg max-h-[92dvh] overflow-y-auto flex flex-col shadow-2xl border border-slate-100"
               initial={{ scale: 0.95, opacity: 0, y: 10 }}
               animate={{ scale: 1, opacity: 1, y: 0 }}
               exit={{ scale: 0.95, opacity: 0, y: 10 }}
             >
               {/* Profile Card Header */}
-              <div className="bg-[#0F172A] text-white p-8 relative overflow-hidden">
+              <div className="bg-[#0F172A] text-white p-5 sm:p-8 relative overflow-hidden shrink-0">
                 <button
                   onClick={() => setSelectedOrganicProfile(null)}
-                  className="absolute top-6 right-6 p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition-all cursor-pointer"
+                  className="absolute top-4 right-4 sm:top-6 sm:right-6 p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition-all cursor-pointer"
                 >
                   <X size={16} />
                 </button>
 
-                <div className="flex items-center gap-4">
-                  <div className="w-14 h-14 rounded-2xl bg-blue-600 flex items-center justify-center text-white text-2xl font-black italic shadow-inner">
+                <div className="flex items-center gap-3 sm:gap-4 pr-8">
+                  <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-blue-600 flex items-center justify-center text-white text-xl sm:text-2xl font-black italic shadow-inner shrink-0">
                     @{selectedOrganicProfile.username.substring(0, 1).toUpperCase()}
                   </div>
-                  <div>
-                    <h3 className="text-lg font-black flex items-center gap-1.5">
-                      @{selectedOrganicProfile.username}
-                      {selectedProfileFollower && selectedProfileFollower.totalScore >= 30 && <span className="bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[9px] font-bold px-1.5 py-0.5 rounded">VIP</span>}
+                  <div className="min-w-0">
+                    <h3 className="text-base sm:text-lg font-black flex items-center gap-1.5 truncate">
+                      <span className="truncate">@{selectedOrganicProfile.username}</span>
+                      {selectedProfileFollower && selectedProfileFollower.totalScore >= 30 && <span className="bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[9px] font-bold px-1.5 py-0.5 rounded shrink-0">VIP</span>}
                     </h3>
                     <p className="text-[10px] text-slate-400 mt-1 uppercase font-bold tracking-widest">
                       Puntaje Registrado: <span className="text-blue-400 font-extrabold">{selectedProfileFollower ? selectedProfileFollower.totalScore : 0} pts</span>
@@ -1193,14 +1195,14 @@ export const OrganicFollowUpModule: React.FC<OrganicFollowUpModuleProps> = ({
                 </div>
 
                 {/* Subtitle Badge Info */}
-                <div className="flex gap-4 mt-6">
-                  <div className="flex-1 bg-white/5 border border-white/10 p-3 rounded-xl text-center">
+                <div className="flex flex-wrap gap-3 sm:gap-4 mt-5 sm:mt-6">
+                  <div className="flex-1 min-w-[120px] bg-white/5 border border-white/10 p-3 rounded-xl text-center">
                     <p className="text-[9px] text-slate-400 font-bold uppercase tracking-wider">Última interacción</p>
                     <p className="text-xs font-black mt-1 text-blue-300">
                       {selectedProfileFollower?.lastInteractionDate ? new Date(selectedProfileFollower.lastInteractionDate).toLocaleDateString() : 'Nunca'}
                     </p>
                   </div>
-                  <div className="flex-1 bg-white/5 border border-white/10 p-3 rounded-xl text-center">
+                  <div className="flex-1 min-w-[120px] bg-white/5 border border-white/10 p-3 rounded-xl text-center">
                     <p className="text-[9px] text-slate-400 font-bold uppercase tracking-wider">Historial Total</p>
                     <p className="text-xs font-black mt-1 text-amber-300">
                       {selectedProfileFollower?.history ? selectedProfileFollower.history.length : 0} acciones
@@ -1210,13 +1212,13 @@ export const OrganicFollowUpModule: React.FC<OrganicFollowUpModuleProps> = ({
               </div>
 
               {/* ACTION ENTRY: Add Interaction */}
-              <div className="px-8 pt-6 pb-4 bg-white border-b border-slate-100">
+              <div className="px-4 sm:px-8 pt-5 sm:pt-6 pb-4 bg-white border-b border-slate-100 shrink-0">
                 <h4 className="text-xs font-black text-slate-800 uppercase tracking-widest mb-3">Registrar Acción Manual</h4>
-                <div className="flex gap-2">
+                <div className="flex flex-col sm:flex-row gap-2">
                   <select
                     value={modalInteractionType}
                     onChange={(e) => setModalInteractionType(e.target.value as InteractionType)}
-                    className="flex-1 px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-[11px] font-bold outline-none focus:border-blue-500 shadow-inner cursor-pointer"
+                    className="flex-1 min-w-0 px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-[11px] font-bold outline-none focus:border-blue-500 shadow-inner cursor-pointer"
                   >
                     <option value="phoneShare">📞 Compartió Teléfono (+30 pts)</option>
                     <option value="service_inquiry">❓ Consultó Servicio (+20 pts)</option>
@@ -1229,15 +1231,15 @@ export const OrganicFollowUpModule: React.FC<OrganicFollowUpModuleProps> = ({
                   </select>
                   <button
                     onClick={handleManualInteractionInModal}
-                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer shadow-[0_4px_14px_0_rgb(59,130,246,0.39)] flex items-center justify-center"
+                    className="px-4 py-2.5 sm:py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer shadow-[0_4px_14px_0_rgb(59,130,246,0.39)] flex items-center justify-center gap-1.5 w-full sm:w-auto shrink-0"
                   >
-                    <Plus size={14} /> 
+                    <Plus size={14} /> <span className="sm:hidden">Agregar Acción</span>
                   </button>
                 </div>
               </div>
 
               {/* History Timeline feed list of actions */}
-              <div className="px-8 py-6 max-h-[250px] overflow-y-auto space-y-4 bg-slate-50/70">
+              <div className="px-4 sm:px-8 py-5 sm:py-6 max-h-[250px] overflow-y-auto space-y-4 bg-slate-50/70">
                 <h4 className="text-xs font-black text-slate-500 uppercase tracking-widest border-b border-slate-100 pb-2 flex items-center gap-1.5">
                   <Flame size={12} className="text-amber-500" /> Historial de Engagement de @{selectedOrganicProfile.username}
                 </h4>

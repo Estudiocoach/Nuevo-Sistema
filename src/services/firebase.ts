@@ -6,6 +6,7 @@ import {
   memoryLruGarbageCollector,
   doc,
   getDocFromServer,
+  enableNetwork,
   Firestore
 } from "firebase/firestore";
 import { getAuth } from "firebase/auth";
@@ -21,13 +22,14 @@ const firebaseConfig = {
   appId: import.meta.env.VITE_FIREBASE_APP_ID || firebaseAppletConfig.appId,
 };
 
-export const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
-
-const databaseId =
+export const firebaseProjectId = firebaseConfig.projectId;
+export const firebaseDatabaseId =
   import.meta.env.VITE_FIREBASE_DATABASE_ID ||
   firebaseAppletConfig.firestoreDatabaseId ||
   firebaseAppletConfig.databaseId ||
   "ai-studio-aa9be072-9da7-4fa9-8819-4bd17541efbe";
+
+export const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
 
 let dbInstance: Firestore;
 try {
@@ -37,26 +39,46 @@ try {
       localCache: memoryLocalCache({
         garbageCollector: memoryLruGarbageCollector(),
       }),
+      ignoreUndefinedProperties: true,
+      // Force long polling in browser environments so reverse proxies / iframe streams
+      // do not buffer WebChannel connections and trigger 10s offline timeouts.
+      ...(typeof window !== "undefined" ? { experimentalForceLongPolling: true } : {}),
     },
-    databaseId
+    firebaseDatabaseId
   );
 } catch {
   // Already initialized (e.g., module reload); reuse existing Firestore instance
-  dbInstance = databaseId ? getFirestore(app, databaseId) : getFirestore(app);
+  dbInstance = firebaseDatabaseId ? getFirestore(app, firebaseDatabaseId) : getFirestore(app);
 }
 
 export const db = dbInstance;
 export const auth = getAuth(app);
 export const storage = getStorage(app);
 
-// Non-blocking connection validation once per session
-if (typeof window !== "undefined" && !sessionStorage.getItem("fb_conn_checked")) {
-  sessionStorage.setItem("fb_conn_checked", "1");
-  getDocFromServer(doc(db, "test", "connection")).catch((error) => {
-    if (error instanceof Error && error.message.includes("the client is offline")) {
-      console.warn("Firebase offline or unreachable. Check your network connection or Firebase configuration.");
-    }
+export async function ensureFirestoreOnline(): Promise<void> {
+  try {
+    await enableNetwork(db);
+  } catch {
+    // Ignore transient network errors
+  }
+}
+
+// Re-enable Firestore network automatically when browser connectivity returns
+if (typeof window !== "undefined") {
+  window.addEventListener("online", () => {
+    void ensureFirestoreOnline();
   });
+
+  // Non-blocking connection validation once per session
+  if (!sessionStorage.getItem("fb_conn_checked")) {
+    sessionStorage.setItem("fb_conn_checked", "1");
+    getDocFromServer(doc(db, "test", "connection")).catch((error) => {
+      if (error instanceof Error && error.message.includes("the client is offline")) {
+        void ensureFirestoreOnline();
+        console.warn("Firebase offline or unreachable. Retrying connection.");
+      }
+    });
+  }
 }
 
 export const isDevEnvironment = typeof window !== "undefined" && (

@@ -172,11 +172,11 @@ export const CalendarStrategyView: React.FC<CalendarStrategyViewProps> = ({
               Organización del Trimestre {activeQuarter}
             </p>
           </div>
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4">
-            <div className="flex p-1 bg-slate-100 rounded-2xl border border-slate-200">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-4 w-full lg:w-auto">
+            <div className="flex flex-wrap sm:flex-nowrap p-1 bg-slate-100 rounded-2xl border border-slate-200 w-full sm:w-auto">
               <button
                 onClick={() => setCalendarViewMode('weeks')}
-                className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
+                className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-3 sm:px-6 py-2.5 sm:py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
                   calendarViewMode === 'weeks'
                     ? 'bg-white text-[#0F172A] shadow-sm'
                     : 'text-slate-400 hover:text-slate-600'
@@ -186,7 +186,7 @@ export const CalendarStrategyView: React.FC<CalendarStrategyViewProps> = ({
               </button>
               <button
                 onClick={() => setCalendarViewMode('calendar')}
-                className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
+                className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-3 sm:px-6 py-2.5 sm:py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
                   calendarViewMode === 'calendar'
                     ? 'bg-white text-[#0F172A] shadow-sm'
                     : 'text-slate-400 hover:text-slate-600'
@@ -196,7 +196,7 @@ export const CalendarStrategyView: React.FC<CalendarStrategyViewProps> = ({
               </button>
               <button
                 onClick={() => setCalendarViewMode('kanban')}
-                className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
+                className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-3 sm:px-6 py-2.5 sm:py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
                   calendarViewMode === 'kanban'
                     ? 'bg-white text-[#0F172A] shadow-sm'
                     : 'text-slate-400 hover:text-slate-600'
@@ -206,17 +206,17 @@ export const CalendarStrategyView: React.FC<CalendarStrategyViewProps> = ({
               </button>
             </div>
             {currentUser.role === 'admin' && (
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2.5 sm:gap-3">
                 <button
                   onClick={onOpenTemplateModal}
-                  className="flex-1 sm:flex-none bg-purple-600 text-white px-6 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-purple-700 transition-all flex items-center justify-center gap-2 shadow-lg shadow-purple-200"
+                  className="flex-1 sm:flex-none bg-purple-600 text-white px-4 sm:px-6 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-purple-700 transition-all flex items-center justify-center gap-2 shadow-lg shadow-purple-200"
                 >
                   <Table2 size={14} />
                   Modelo
                 </button>
                 <button
                   onClick={onOpenImportModal}
-                  className="flex-1 sm:flex-none bg-emerald-600 text-white px-6 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-emerald-700 transition-all flex items-center justify-center gap-2 shadow-lg shadow-emerald-200"
+                  className="flex-1 sm:flex-none bg-emerald-600 text-white px-4 sm:px-6 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-emerald-700 transition-all flex items-center justify-center gap-2 shadow-lg shadow-emerald-200"
                 >
                   <Upload size={14} />
                   Importar
@@ -283,9 +283,9 @@ export const CalendarStrategyView: React.FC<CalendarStrategyViewProps> = ({
             />
           ) : (
             <>
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 bg-white p-6 md:p-8 rounded-[32px] border-2 border-slate-100 shadow-sm mb-12">
-                <div className="flex items-center gap-4">
-                  <div className="w-14 h-14 rounded-2xl bg-blue-50 border border-blue-100 flex items-center justify-center overflow-hidden shadow-inner shrink-0">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6 bg-white p-4 sm:p-6 md:p-8 rounded-3xl sm:rounded-[32px] border-2 border-slate-100 shadow-sm mb-8 sm:mb-12">
+                <div className="flex items-center gap-3.5 sm:gap-4 min-w-0">
+                  <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-blue-50 border border-blue-100 flex items-center justify-center overflow-hidden shadow-inner shrink-0">
                     {(selectedClientObj?.logo || clients.find((c) => c.id === activeClientId)?.logo) ? (
                       <img
                         src={selectedClientObj?.logo || clients.find((c) => c.id === activeClientId)?.logo}
@@ -296,16 +296,16 @@ export const CalendarStrategyView: React.FC<CalendarStrategyViewProps> = ({
                       <Users size={24} className="text-[#2563EB]" />
                     )}
                   </div>
-                  <div className="overflow-hidden">
+                  <div className="min-w-0 overflow-hidden">
                     <p className="text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em] mb-1">
                       Campaña Estratégica Activa
                     </p>
-                    <h4 className="text-lg md:text-xl font-black text-[#0F172A] uppercase italic leading-none truncate">
+                    <h4 className="text-base sm:text-lg md:text-xl font-black text-[#0F172A] uppercase italic leading-none truncate">
                       {selectedClientObj?.name || clients.find((c) => c.id === activeClientId)?.name || 'Sin Selección'}
                     </h4>
                   </div>
                 </div>
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 shrink-0">
                   <button
                     onClick={() => {
                       const nextSprintNum = sprints.length + 1;
@@ -322,14 +322,14 @@ export const CalendarStrategyView: React.FC<CalendarStrategyViewProps> = ({
                       };
                       onSyncCampaignSprints(orderSprintsByCompletion([...sprints, newSprint]));
                     }}
-                    className="flex-1 sm:flex-none justify-center bg-[#0F172A] text-white px-8 py-4 rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] hover:scale-105 transition-all flex items-center gap-2 shadow-xl shadow-slate-200"
+                    className="flex-1 sm:flex-none justify-center bg-[#0F172A] text-white px-5 sm:px-8 py-3.5 sm:py-4 rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] hover:scale-105 transition-all flex items-center gap-2 shadow-xl shadow-slate-200"
                   >
                     <Plus size={14} />
                     Nuevo Sprint
                   </button>
                   <button
                     onClick={() => setIsReorderingSprints(true)}
-                    className="flex-1 sm:flex-none justify-center bg-blue-600 text-white px-8 py-4 rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] hover:scale-105 transition-all flex items-center gap-2 shadow-xl shadow-blue-200"
+                    className="flex-1 sm:flex-none justify-center bg-blue-600 text-white px-5 sm:px-8 py-3.5 sm:py-4 rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] hover:scale-105 transition-all flex items-center gap-2 shadow-xl shadow-blue-200"
                   >
                     <ListTree size={14} />
                     Reordenar Sprints
@@ -337,7 +337,7 @@ export const CalendarStrategyView: React.FC<CalendarStrategyViewProps> = ({
                 </div>
               </div>
 
-              <div className="bg-white p-6 md:p-8 rounded-[32px] border-2 border-slate-100 shadow-sm mb-12 flex flex-col md:flex-row md:items-center justify-between gap-6">
+              <div className="bg-white p-4 sm:p-6 md:p-8 rounded-3xl sm:rounded-[32px] border-2 border-slate-100 shadow-sm mb-8 sm:mb-12 flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6">
                 <div className="flex-1">
                   <p className="text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em] mb-1">
                     Filtrar Calendario
@@ -400,11 +400,11 @@ export const CalendarStrategyView: React.FC<CalendarStrategyViewProps> = ({
                         </div>
                       )}
                     <div id={sprint.id} className={`relative group/sprint transition-opacity ${isCompletedSprint ? 'opacity-85 hover:opacity-100' : ''}`}>
-                      <div className="flex items-center justify-between mb-6">
-                        <div className="flex items-center gap-4 flex-1">
+                      <div className="flex items-start sm:items-center justify-between gap-2 mb-6">
+                        <div className="flex items-start sm:items-center gap-3 sm:gap-4 flex-1 min-w-0">
                           <button
                             onClick={toggleCollapse}
-                            className={`w-12 h-12 rounded-2xl flex items-center justify-center text-white font-bold text-lg hover:scale-110 transition-transform shadow-lg shadow-slate-200 cursor-pointer ${
+                            className={`w-11 h-11 sm:w-12 sm:h-12 rounded-2xl flex items-center justify-center text-white font-bold text-lg hover:scale-110 transition-transform shadow-lg shadow-slate-200 cursor-pointer shrink-0 ${
                               isCompletedSprint
                                 ? 'bg-emerald-600'
                                 : isCollapsed
@@ -415,7 +415,7 @@ export const CalendarStrategyView: React.FC<CalendarStrategyViewProps> = ({
                           >
                             {isCollapsed ? <ChevronDown size={20} /> : sIndex + 1}
                           </button>
-                          <div className="flex-1">
+                          <div className="flex-1 min-w-0">
                             {editingSprintId === sprint.id ? (
                               <input
                                 autoFocus
@@ -499,7 +499,7 @@ export const CalendarStrategyView: React.FC<CalendarStrategyViewProps> = ({
                                       )}
                                     </p>
 
-                                    <div className="flex items-center gap-3">
+                                    <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                                       <div
                                         className={`flex items-center gap-1.5 p-1 px-2.5 rounded-xl border transition-colors ${
                                           isDirector || currentUser.role === 'cm'
@@ -585,7 +585,7 @@ export const CalendarStrategyView: React.FC<CalendarStrategyViewProps> = ({
                         {(isDirector || currentUser.role === 'cm') && (
                           <button
                             onClick={() => onRequestDeleteSprint(sprint.id)}
-                            className="p-3 text-[#94A3B8] hover:text-red-500 transition-all rounded-xl hover:bg-red-50 opacity-0 group-hover:opacity-100"
+                            className="p-2.5 sm:p-3 text-[#94A3B8] hover:text-red-500 transition-all rounded-xl hover:bg-red-50 opacity-100 md:opacity-0 md:group-hover:opacity-100 shrink-0"
                             title="Eliminar Sprint"
                           >
                             <Trash2 size={20} />
@@ -691,17 +691,17 @@ export const CalendarStrategyView: React.FC<CalendarStrategyViewProps> = ({
 
       <AnimatePresence>
         {isReorderingSprints && (
-          <div className="fixed inset-0 z-[70] bg-[#0F172A]/80 backdrop-blur-md flex items-center justify-center p-6">
+          <div className="fixed inset-0 z-[70] bg-[#0F172A]/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6">
             <motion.div
               initial={{ scale: 0.9, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.9, opacity: 0 }}
-              className="bg-white w-full max-w-2xl rounded-[40px] shadow-2xl overflow-hidden flex flex-col max-h-[85vh]"
+              className="bg-white w-full max-w-2xl rounded-3xl sm:rounded-[40px] shadow-2xl overflow-hidden flex flex-col max-h-[90dvh]"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="p-8 border-b border-slate-100 flex items-center justify-between shrink-0">
-                <div>
-                  <h3 className="text-2xl font-black text-[#0F172A] italic uppercase tracking-tighter leading-none mb-1">
+              <div className="p-4 sm:p-6 md:p-8 border-b border-slate-100 flex items-center justify-between gap-3 shrink-0">
+                <div className="min-w-0">
+                  <h3 className="text-lg sm:text-2xl font-black text-[#0F172A] italic uppercase tracking-tighter leading-none mb-1 truncate">
                     Organizar Estrategia
                   </h3>
                   <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest italic">
@@ -710,13 +710,13 @@ export const CalendarStrategyView: React.FC<CalendarStrategyViewProps> = ({
                 </div>
                 <button
                   onClick={() => setIsReorderingSprints(false)}
-                  className="p-3 bg-slate-100 rounded-full hover:bg-slate-200 transition-all"
+                  className="p-2.5 sm:p-3 bg-slate-100 rounded-full hover:bg-slate-200 transition-all shrink-0"
                 >
                   <X size={20} />
                 </button>
               </div>
 
-              <div className="flex-1 overflow-y-auto p-8 custom-scrollbar">
+              <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 custom-scrollbar">
                 <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleSprintDragEnd}>
                   <SortableContext
                     items={visibleSprints.map((s) => s.id)}

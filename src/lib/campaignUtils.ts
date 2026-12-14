@@ -252,16 +252,24 @@ export const countCampaignContents = (camp?: Partial<Campaign> | null): number =
 };
 
 export const deduplicateSprintsList = (sprints: CalendarSprint[]): CalendarSprint[] => {
-  const seenSprintIds = new Set<string>();
-  const seenGlobalContentIds = new Set<string>();
-  const result: CalendarSprint[] = [];
+  const bestSprintById = new Map<string, CalendarSprint>();
+  const order: string[] = [];
 
   for (const sprint of sprints) {
     if (!sprint || !sprint.id) continue;
-    if (seenSprintIds.has(sprint.id)) continue;
-    seenSprintIds.add(sprint.id);
+    const existing = bestSprintById.get(sprint.id);
+    if (!existing) {
+      order.push(sprint.id);
+      bestSprintById.set(sprint.id, sprint);
+    } else if (countSprintContents(sprint) > countSprintContents(existing)) {
+      bestSprintById.set(sprint.id, sprint);
+    }
+  }
 
-    result.push({
+  const seenGlobalContentIds = new Set<string>();
+  return order.map((id) => {
+    const sprint = bestSprintById.get(id)!;
+    return {
       ...sprint,
       weeks: (sprint.weeks || []).map((week) => ({
         ...week,
@@ -272,10 +280,8 @@ export const deduplicateSprintsList = (sprints: CalendarSprint[]): CalendarSprin
           return true;
         }),
       })),
-    });
-  }
-
-  return result;
+    };
+  });
 };
 
 export const mergeDuplicateCampaigns = (campaignsList: Campaign[], clients: Client[]): Campaign[] => {
@@ -318,6 +324,7 @@ export const mergeDuplicateCampaigns = (campaignsList: Campaign[], clients: Clie
         ...primary,
         clientId: canonicalClient || primary.clientId,
         quarter: resolvedQ || primary.quarter,
+        sprints: deduplicateSprintsList(primary.sprints || []),
       });
       return;
     }
@@ -374,13 +381,17 @@ export const getFilteredUsersForContent = (
   const assignedIds = clientObj?.assignedUsers || [];
 
   const fmt = (format || '').toLowerCase();
-  const isVideo = fmt.includes('reel') || fmt.includes('video');
+  const isVideo =
+    fmt.includes('reel') ||
+    fmt.includes('video') ||
+    fmt.includes('youtube') ||
+    fmt.includes('tiktok');
   const isStory = fmt.includes('historia');
 
   return users.filter(u => {
-    const role = (u.role || '').toLowerCase();
+    const role = (u.role || '').trim().toLowerCase();
     // Always include admin / director (Creative Director)
-    if (['admin', 'director'].includes(role)) return true;
+    if (['admin', 'director', 'director creativo'].includes(role)) return true;
 
     // If client has assigned users, user must be assigned to this client
     if (assignedIds.length > 0 && !assignedIds.includes(u.id)) {
@@ -388,13 +399,13 @@ export const getFilteredUsersForContent = (
     }
 
     if (isVideo) {
-      return ['editor', 'filmmaker'].includes(role);
+      return ['editor', 'filmmaker', 'editor de video'].includes(role);
     }
     if (isStory) {
-      return ['cm', 'publicador'].includes(role);
+      return ['cm', 'publicador', 'community manager'].includes(role);
     }
     // Design / Default (carrusel, foto, simple, etc.)
-    return ['designer', 'diseno'].includes(role);
+    return ['designer', 'diseno', 'diseño', 'diseñador', 'disenador'].includes(role);
   });
 };
 

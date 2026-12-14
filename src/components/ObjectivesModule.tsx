@@ -296,7 +296,7 @@ const ObjectivesModule: React.FC<ObjectivesModuleProps> = ({
 
   const KRCard: React.FC<{ kr: any }> = ({ kr }) => {
     return (
-      <div className="bg-white p-8 rounded-[32px] border border-slate-100 hover:border-blue-200 transition-all shadow-sm hover:shadow-xl hover:shadow-blue-50/50 group flex flex-col justify-between">
+      <div className="bg-white p-5 sm:p-8 rounded-3xl sm:rounded-[32px] border border-slate-100 hover:border-blue-200 transition-all shadow-sm hover:shadow-xl hover:shadow-blue-50/50 group flex flex-col justify-between">
         <div>
           <div className="flex items-center gap-4 mb-6">
             <div className={`w-12 h-12 rounded-2xl flex items-center justify-center transition-transform group-hover:scale-110 shadow-lg bg-${kr.color}-50 text-${kr.color}-600`}>
@@ -367,17 +367,17 @@ const ObjectivesModule: React.FC<ObjectivesModuleProps> = ({
   };
 
   return (
-    <div className="p-8 max-w-7xl mx-auto space-y-12">
+    <div className="p-3 sm:p-6 md:p-8 max-w-7xl mx-auto space-y-8 sm:space-y-12">
       {/* Header */}
       <section>
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-12">
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 bg-blue-600 rounded-2xl flex items-center justify-center text-white shadow-xl shadow-blue-100">
-              <Target size={24} />
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6 mb-6 sm:mb-12">
+          <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+            <div className="w-11 h-11 sm:w-12 sm:h-12 bg-blue-600 rounded-2xl flex items-center justify-center text-white shadow-xl shadow-blue-100 shrink-0">
+              <Target size={22} className="sm:w-6 sm:h-6" />
             </div>
-            <div>
-              <h1 className="text-4xl font-black text-[#0F172A] italic uppercase tracking-tighter leading-none">Objetivos de Rendimiento</h1>
-              <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mt-1">Panel de Control de OKRs y Métricas en Tiempo Real</p>
+            <div className="min-w-0">
+              <h1 className="text-2xl sm:text-4xl font-black text-[#0F172A] italic uppercase tracking-tighter leading-none">Objetivos de Rendimiento</h1>
+              <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.15em] sm:tracking-[0.2em] mt-1">Panel de Control de OKRs y Métricas en Tiempo Real</p>
             </div>
           </div>
 
@@ -385,12 +385,12 @@ const ObjectivesModule: React.FC<ObjectivesModuleProps> = ({
         </div>
 
         {/* Global Objective Card */}
-        <div className="bg-white rounded-[48px] border border-slate-100 shadow-sm overflow-hidden mb-12">
+        <div className="bg-white rounded-3xl sm:rounded-[48px] border border-slate-100 shadow-sm overflow-hidden mb-8 sm:mb-12">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-0">
             {/* Left side: Objectives */}
-            <div className="lg:col-span-8 p-10 lg:p-12 space-y-8">
-              <div className="flex items-center justify-between group">
-                <div className="space-y-1">
+            <div className="lg:col-span-8 p-5 sm:p-8 lg:p-12 space-y-6 sm:space-y-8">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 group">
+                <div className="space-y-1 min-w-0">
                   <div className={`inline-flex px-3 py-1 rounded-full text-[8px] font-black uppercase tracking-[0.2em] mb-2 bg-emerald-500 text-white`}>
                     Metas Cliente
                   </div>
@@ -398,15 +398,15 @@ const ObjectivesModule: React.FC<ObjectivesModuleProps> = ({
                     <input 
                       value={currentQData.title}
                       onChange={(e) => updateQData({ title: e.target.value })}
-                      className="w-full bg-slate-50 border-b-2 border-blue-500 text-3xl font-black italic uppercase tracking-tighter focus:outline-none py-1"
+                      className="w-full bg-slate-50 border-b-2 border-blue-500 text-2xl sm:text-3xl font-black italic uppercase tracking-tighter focus:outline-none py-1"
                       autoFocus
                     />
                   ) : (
-                    <h2 className="text-3xl font-black italic uppercase tracking-tighter text-[#0F172A]">{currentQData.title}</h2>
+                    <h2 className="text-2xl sm:text-3xl font-black italic uppercase tracking-tighter text-[#0F172A] break-words">{currentQData.title}</h2>
                   )}
                   <p className="text-slate-400 text-[10px] font-black uppercase tracking-[0.3em]">Horizonte: {activeQuarter}</p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <button 
                     onClick={() => setIsEditing(!isEditing)}
                     className="px-4 py-2 bg-slate-100 hover:bg-slate-200 rounded-full text-[8px] font-black uppercase tracking-widest text-slate-600 transition-all flex items-center gap-2"
@@ -422,7 +422,7 @@ const ObjectivesModule: React.FC<ObjectivesModuleProps> = ({
                 </div>
               </div>
 
-              <div className="bg-slate-50/50 p-8 rounded-[32px] border border-slate-100/50 min-h-[140px] flex flex-col justify-center">
+              <div className="bg-slate-50/50 p-5 sm:p-8 rounded-3xl sm:rounded-[32px] border border-slate-100/50 min-h-[120px] sm:min-h-[140px] flex flex-col justify-center">
                 {isEditing ? (
                   <textarea 
                     value={currentQData.desc}
@@ -430,7 +430,7 @@ const ObjectivesModule: React.FC<ObjectivesModuleProps> = ({
                     className="w-full bg-white border border-slate-200 rounded-2xl p-4 text-[#1E293B] font-medium leading-relaxed focus:ring-2 focus:ring-blue-500 focus:outline-none h-32"
                   />
                 ) : (
-                  <p className="text-[#1E293B] font-medium leading-relaxed text-xl italic text-slate-700">
+                  <p className="text-[#1E293B] font-medium leading-relaxed text-base sm:text-xl italic text-slate-700">
                     "{currentQData.desc}"
                   </p>
                 )}
@@ -438,18 +438,18 @@ const ObjectivesModule: React.FC<ObjectivesModuleProps> = ({
             </div>
 
             {/* Right side: Minimal Progress Percentage */}
-            <div className="lg:col-span-4 bg-[#0F172A] p-10 lg:p-12 flex flex-col items-center justify-center relative overflow-hidden text-center">
+            <div className="lg:col-span-4 bg-[#0F172A] p-6 sm:p-10 lg:p-12 flex flex-col items-center justify-center relative overflow-hidden text-center">
               <div className="absolute top-0 right-0 p-4 text-white/5 pointer-events-none">
                  <Target size={240} />
               </div>
               
               <div className="relative z-10 w-full">
-                <div className="inline-flex items-center gap-2 px-4 py-1.5 bg-blue-500/20 rounded-full border border-blue-500/20 mb-6">
+                <div className="inline-flex items-center gap-2 px-4 py-1.5 bg-blue-500/20 rounded-full border border-blue-500/20 mb-4 sm:mb-6">
                   <span className="text-[9px] font-black text-blue-400 uppercase tracking-widest leading-none">Progreso General Q</span>
                 </div>
                 
                 <div className="flex flex-col items-center justify-center">
-                  <span className="text-[120px] font-black text-white italic tracking-tighter leading-none mb-2 tabular-nums">
+                  <span className="text-6xl sm:text-8xl lg:text-[120px] font-black text-white italic tracking-tighter leading-none mb-2 tabular-nums">
                     {Math.round(globalProgress)}%
                   </span>
                   
@@ -470,23 +470,23 @@ const ObjectivesModule: React.FC<ObjectivesModuleProps> = ({
 
 
       {/* KR Section: LARGER CARDS */}
-      <section className="space-y-8">
-        <div className="flex items-center justify-between px-4">
+      <section className="space-y-6 sm:space-y-8">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-1 sm:px-4">
           <div className="flex items-center gap-3">
-            <div className="w-2 h-8 bg-blue-600 rounded-full" />
-            <h3 className="text-2xl font-black text-[#0F172A] italic uppercase tracking-tighter">Key Results Prioritarios</h3>
+            <div className="w-2 h-8 bg-blue-600 rounded-full shrink-0" />
+            <h3 className="text-xl sm:text-2xl font-black text-[#0F172A] italic uppercase tracking-tighter">Key Results Prioritarios</h3>
           </div>
           <button 
             onClick={() => setIsSelectorOpen('kr')}
-            className="px-6 py-2 bg-blue-600 text-white rounded-full text-[10px] font-black uppercase tracking-widest transition-all shadow-lg shadow-blue-200 hover:scale-105 active:scale-95"
+            className="px-6 py-2.5 sm:py-2 bg-blue-600 text-white rounded-full text-[10px] font-black uppercase tracking-widest transition-all shadow-lg shadow-blue-200 hover:scale-105 active:scale-95 w-full sm:w-auto text-center"
           >
             Configurar KR
           </button>
         </div>
         
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 sm:gap-8">
           {mainKRs.map(kr => (
-            <div key={kr.id} className="bg-white p-10 rounded-[48px] border-2 border-slate-100 shadow-sm hover:shadow-2xl hover:shadow-blue-100/50 transition-all hover:-translate-y-2 group flex flex-col justify-between">
+            <div key={kr.id} className="bg-white p-5 sm:p-8 md:p-10 rounded-3xl sm:rounded-[48px] border-2 border-slate-100 shadow-sm hover:shadow-2xl hover:shadow-blue-100/50 transition-all hover:-translate-y-2 group flex flex-col justify-between">
               <div>
                 <div className="flex items-center justify-between mb-8">
                   <div className={`w-16 h-16 rounded-[24px] flex items-center justify-center transition-transform group-hover:rotate-6 bg-${kr.color}-50 text-${kr.color}-600`}>
@@ -592,28 +592,28 @@ const ObjectivesModule: React.FC<ObjectivesModuleProps> = ({
       </section>
 
       {/* Tracking Vars Section */}
-      <section className="space-y-8 pt-12 border-t-2 border-slate-100">
-        <div className="flex items-center justify-between">
+      <section className="space-y-6 sm:space-y-8 pt-8 sm:pt-12 border-t-2 border-slate-100">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h3 className="text-2xl font-black text-[#0F172A] italic uppercase tracking-tighter">Variables de Seguimiento</h3>
+            <h3 className="text-xl sm:text-2xl font-black text-[#0F172A] italic uppercase tracking-tighter">Variables de Seguimiento</h3>
             <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Monitoreo Salud Operativa</p>
           </div>
-          <div className="flex gap-4">
+          <div className="flex flex-wrap gap-2.5 sm:gap-4 w-full sm:w-auto">
             <button 
               onClick={() => setIsCreatingVar(true)}
-              className="px-6 py-2 bg-white border-2 border-slate-900 rounded-full text-[9px] font-black text-[#0F172A] uppercase tracking-widest hover:bg-[#0F172A] hover:text-white transition-all shadow-sm"
+              className="flex-1 sm:flex-initial px-5 sm:px-6 py-2.5 sm:py-2 bg-white border-2 border-slate-900 rounded-full text-[9px] font-black text-[#0F172A] uppercase tracking-widest hover:bg-[#0F172A] hover:text-white transition-all shadow-sm text-center"
             >
               Nueva Variable
             </button>
             <button 
               onClick={() => setIsSelectorOpen('tracking')}
-              className="px-6 py-2 bg-slate-100 hover:bg-slate-200 rounded-full text-[9px] font-black text-slate-500 uppercase tracking-widest transition-all"
+              className="flex-1 sm:flex-initial px-5 sm:px-6 py-2.5 sm:py-2 bg-slate-100 hover:bg-slate-200 rounded-full text-[9px] font-black text-slate-500 uppercase tracking-widest transition-all text-center"
             >
               Panel Setup
             </button>
           </div>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-8">
           {activeTracking.map((kr) => (
             <KRCard key={kr.id} kr={kr} />
           ))}
@@ -622,21 +622,21 @@ const ObjectivesModule: React.FC<ObjectivesModuleProps> = ({
 
       {/* Targets Selector Modal */}
       {isSelectorOpen === 'targets' && (
-        <div className="fixed inset-0 bg-[#0F172A]/80 backdrop-blur-md z-[120] flex items-center justify-center p-6">
+        <div className="fixed inset-0 bg-[#0F172A]/80 backdrop-blur-md z-[120] flex items-center justify-center p-2.5 sm:p-6">
           <motion.div 
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            className="bg-white w-full max-w-lg rounded-[40px] overflow-hidden shadow-2xl"
+            className="bg-white w-full max-w-lg rounded-3xl sm:rounded-[40px] max-h-[92dvh] overflow-y-auto flex flex-col shadow-2xl"
           >
-            <div className="p-8 bg-slate-50 border-b border-slate-100 flex justify-between items-center">
-              <div>
-                <h3 className="text-xl font-black italic uppercase tracking-tighter text-[#0F172A]">Objetivos Reales Q</h3>
+            <div className="p-5 sm:p-8 bg-slate-50 border-b border-slate-100 flex justify-between items-center gap-3 shrink-0">
+              <div className="min-w-0">
+                <h3 className="text-lg sm:text-xl font-black italic uppercase tracking-tighter text-[#0F172A]">Objetivos Reales Q</h3>
                 <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Define las metas numéricas para este periodo</p>
               </div>
-              <button onClick={() => setIsSelectorOpen(null)} className="w-8 h-8 rounded-full border border-slate-200 flex items-center justify-center">✕</button>
+              <button onClick={() => setIsSelectorOpen(null)} className="w-8 h-8 rounded-full border border-slate-200 flex items-center justify-center shrink-0">✕</button>
             </div>
             
-            <div className="p-8 space-y-6 max-h-[55vh] overflow-y-auto overscroll-contain custom-scrollbar">
+            <div className="p-5 sm:p-8 space-y-4 sm:space-y-6 max-h-[55vh] overflow-y-auto overscroll-contain custom-scrollbar">
               {[
                 { key: 'cartera', label: 'Cartera Activa (Total Contactos)', icon: <Users size={16} /> },
                 { key: 'propiedades_en_cartera', label: 'Meta Propiedades en Cartera', icon: <LayoutGrid size={16} /> },
@@ -647,25 +647,25 @@ const ObjectivesModule: React.FC<ObjectivesModuleProps> = ({
                 { key: 'interact', label: 'Meta Interacciones', icon: <MousePointer2 size={16} /> },
                 { key: 'posteos', label: 'Meta Publicaciones', icon: <Share2 size={16} /> },
               ].map(target => (
-                <div key={target.key} className="flex items-center justify-between gap-8 p-4 bg-slate-50 rounded-2xl border border-slate-100">
-                  <div className="flex items-center gap-3">
-                    <div className="text-blue-600">{target.icon}</div>
+                <div key={target.key} className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 sm:gap-8 p-3.5 sm:p-4 bg-slate-50 rounded-2xl border border-slate-100">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="text-blue-600 shrink-0">{target.icon}</div>
                     <span className="text-[10px] font-black text-[#0F172A] uppercase tracking-widest">{target.label}</span>
                   </div>
                   <input 
                     type="number"
                     value={currentQData.targets[target.key] !== undefined ? currentQData.targets[target.key] : 0}
                     onChange={(e) => setTarget(target.key, parseInt(e.target.value) || 0)}
-                    className="w-24 bg-white border border-slate-200 rounded-lg p-2 text-right font-black focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-20 sm:w-24 bg-white border border-slate-200 rounded-lg p-2 text-right font-black focus:outline-none focus:ring-2 focus:ring-blue-500 ml-auto shrink-0"
                   />
                 </div>
               ))}
             </div>
 
-            <div className="p-8 bg-[#0F172A] flex justify-end">
+            <div className="p-5 sm:p-8 bg-[#0F172A] flex justify-end shrink-0">
               <button 
                 onClick={() => setIsSelectorOpen(null)}
-                className="px-8 py-3 bg-blue-600 text-white rounded-full text-[10px] font-black uppercase tracking-widest hover:scale-105 transition-transform shadow-lg shadow-blue-900"
+                className="w-full sm:w-auto px-8 py-3 bg-blue-600 text-white rounded-full text-[10px] font-black uppercase tracking-widest hover:scale-105 transition-transform shadow-lg shadow-blue-900 text-center"
               >
                 Guardar Objetivos
               </button>
@@ -676,28 +676,28 @@ const ObjectivesModule: React.FC<ObjectivesModuleProps> = ({
 
       {/* Selector Modal */}
       {isSelectorOpen && (
-        <div className="fixed inset-0 bg-[#0F172A]/80 backdrop-blur-md z-[100] flex items-center justify-center p-6">
+        <div className="fixed inset-0 bg-[#0F172A]/80 backdrop-blur-md z-[100] flex items-center justify-center p-2.5 sm:p-6">
           <motion.div 
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
-            className="bg-white w-full max-w-2xl rounded-[40px] overflow-hidden shadow-2xl"
+            className="bg-white w-full max-w-2xl rounded-3xl sm:rounded-[40px] max-h-[92dvh] overflow-y-auto flex flex-col shadow-2xl"
           >
-            <div className="p-8 bg-slate-50 border-b border-slate-100 flex justify-between items-center">
-              <div>
-                <h3 className="text-xl font-black italic uppercase tracking-tighter text-[#0F172A]">
+            <div className="p-5 sm:p-8 bg-slate-50 border-b border-slate-100 flex justify-between items-center gap-3 shrink-0">
+              <div className="min-w-0">
+                <h3 className="text-lg sm:text-xl font-black italic uppercase tracking-tighter text-[#0F172A]">
                   Seleccionar {isSelectorOpen === 'kr' ? 'Key Results' : 'Variables'}
                 </h3>
                 <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Elige hasta 3 para visualizar</p>
               </div>
               <button 
                 onClick={() => setIsSelectorOpen(null)}
-                className="w-10 h-10 rounded-full bg-white border border-slate-200 flex items-center justify-center hover:bg-slate-50 transition-colors"
+                className="w-10 h-10 rounded-full bg-white border border-slate-200 flex items-center justify-center hover:bg-slate-50 transition-colors shrink-0"
               >
                 ✕
               </button>
             </div>
             
-            <div className="p-8 grid grid-cols-1 sm:grid-cols-2 gap-4 overflow-y-auto max-h-[60vh] pr-4">
+            <div className="p-5 sm:p-8 grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 overflow-y-auto max-h-[60vh]">
               {allPossibleMetrics.map(m => {
                 const isSelected = isSelectorOpen === 'kr' 
                   ? selectedKRIds.includes(m.id) 
@@ -716,16 +716,16 @@ const ObjectivesModule: React.FC<ObjectivesModuleProps> = ({
                         toggleSelection(m.id, isSelectorOpen);
                       }
                     }}
-                    className={`flex items-center gap-4 p-5 rounded-[24px] border-2 transition-all text-left group ${
+                    className={`flex items-center gap-3 sm:gap-4 p-4 sm:p-5 rounded-2xl sm:rounded-[24px] border-2 transition-all text-left group ${
                       isSelected 
                         ? `bg-${m.color}-50 border-${m.color}-200` 
                         : isDisabled ? "opacity-20 grayscale border-slate-50 cursor-not-allowed" : "bg-white border-slate-100 hover:border-slate-200 opacity-60 hover:opacity-100"
                     }`}
                   >
-                    <div className={`p-2 rounded-xl bg-white shadow-sm text-${m.color}-600`}>
+                    <div className={`p-2 rounded-xl bg-white shadow-sm text-${m.color}-600 shrink-0`}>
                       {m.icon}
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <p className="text-[10px] font-black uppercase text-[#0F172A]">{m.label}</p>
                       <p className="text-[8px] font-bold text-slate-400 uppercase tracking-widest">{m.detail}</p>
                     </div>
@@ -734,22 +734,22 @@ const ObjectivesModule: React.FC<ObjectivesModuleProps> = ({
               })}
 
               <button
-                className="flex items-center gap-4 p-5 rounded-[24px] border-2 border-dashed border-slate-200 bg-slate-50 opacity-60 hover:opacity-100 hover:border-slate-300 transition-all text-left group"
+                className="flex items-center gap-3 sm:gap-4 p-4 sm:p-5 rounded-2xl sm:rounded-[24px] border-2 border-dashed border-slate-200 bg-slate-50 opacity-60 hover:opacity-100 hover:border-slate-300 transition-all text-left group"
               >
-                <div className="p-2 rounded-xl bg-white shadow-sm text-slate-400">
+                <div className="p-2 rounded-xl bg-white shadow-sm text-slate-400 shrink-0">
                   <UserPlus size={20} />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <p className="text-[10px] font-black uppercase text-slate-400 italic leading-none">Crear Nueva Variable</p>
                   <p className="text-[8px] font-bold text-slate-400 uppercase tracking-widest mt-1">(Próximamente)</p>
                 </div>
               </button>
             </div>
 
-            <div className="p-8 bg-slate-50 border-t border-slate-100 flex justify-end">
+            <div className="p-5 sm:p-8 bg-slate-50 border-t border-slate-100 flex justify-end shrink-0">
               <button 
                 onClick={() => setIsSelectorOpen(null)}
-                className="px-8 py-3 bg-[#0F172A] text-white rounded-full text-[10px] font-black uppercase tracking-widest hover:scale-105 transition-transform"
+                className="w-full sm:w-auto px-8 py-3 bg-[#0F172A] text-white rounded-full text-[10px] font-black uppercase tracking-widest hover:scale-105 transition-transform text-center"
               >
                 Confirmar Selección
               </button>
@@ -760,29 +760,29 @@ const ObjectivesModule: React.FC<ObjectivesModuleProps> = ({
 
       {/* Create Variable Modal */}
       {isCreatingVar && (
-        <div className="fixed inset-0 bg-[#0F172A]/90 backdrop-blur-xl z-[110] flex items-center justify-center p-6">
+        <div className="fixed inset-0 bg-[#0F172A]/90 backdrop-blur-xl z-[110] flex items-center justify-center p-2.5 sm:p-6">
           <motion.div 
             initial={{ opacity: 0, scale: 0.9, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            className="bg-white w-full max-w-md rounded-[48px] overflow-hidden shadow-2xl border border-slate-100"
+            className="bg-white w-full max-w-md rounded-3xl sm:rounded-[48px] max-h-[92dvh] overflow-y-auto flex flex-col shadow-2xl border border-slate-100"
           >
-            <div className="p-10 bg-slate-50 border-b border-slate-100 flex justify-between items-center">
-              <div>
-                <h3 className="text-xl font-black italic uppercase tracking-tighter text-[#0F172A]">Nueva Variable</h3>
+            <div className="p-5 sm:p-8 md:p-10 bg-slate-50 border-b border-slate-100 flex justify-between items-center gap-3 shrink-0">
+              <div className="min-w-0">
+                <h3 className="text-lg sm:text-xl font-black italic uppercase tracking-tighter text-[#0F172A]">Nueva Variable</h3>
                 <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Define una métrica de seguimiento</p>
               </div>
               <button 
                 onClick={() => setIsCreatingVar(false)}
-                className="w-10 h-10 rounded-full bg-white border border-slate-200 flex items-center justify-center hover:bg-slate-50 transition-colors"
+                className="w-10 h-10 rounded-full bg-white border border-slate-200 flex items-center justify-center hover:bg-slate-50 transition-colors shrink-0"
               >
                 ✕
               </button>
             </div>
             
-            <div className="p-10 space-y-8">
+            <div className="p-5 sm:p-8 md:p-10 space-y-6 sm:space-y-8">
               <div className="space-y-2">
                 <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest px-2">Categoría</label>
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-2 gap-3 sm:gap-4">
                   <button 
                     onClick={() => setNewVarData(d => ({ ...d, category: 'team' }))}
                     className={`py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest border-2 transition-all ${newVarData.category === 'team' ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white border-slate-100 text-slate-400 hover:border-indigo-100'}`}
@@ -798,7 +798,7 @@ const ObjectivesModule: React.FC<ObjectivesModuleProps> = ({
                 </div>
               </div>
 
-              <div className="space-y-6">
+              <div className="space-y-4 sm:space-y-6">
                 <div className="space-y-2">
                   <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest px-2">Nombre de Variable</label>
                   <input 
@@ -820,7 +820,7 @@ const ObjectivesModule: React.FC<ObjectivesModuleProps> = ({
               </div>
             </div>
 
-            <div className="p-10 bg-slate-50 border-t border-slate-100">
+            <div className="p-5 sm:p-8 md:p-10 bg-slate-50 border-t border-slate-100 shrink-0">
               <button 
                 onClick={handleCreateVar}
                 className="w-full py-4 bg-[#0F172A] text-white rounded-[24px] text-xs font-black uppercase tracking-widest hover:scale-[1.02] active:scale-95 transition-all shadow-xl shadow-slate-200"
@@ -834,28 +834,28 @@ const ObjectivesModule: React.FC<ObjectivesModuleProps> = ({
 
       {/* Reportes del Mes Modal */}
       {openModalId === 'reportes' && (
-        <div className="fixed inset-0 bg-[#0F172A]/80 backdrop-blur-md z-[120] flex items-center justify-center p-6">
+        <div className="fixed inset-0 bg-[#0F172A]/80 backdrop-blur-md z-[120] flex items-center justify-center p-2.5 sm:p-6">
           <motion.div 
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            className="bg-white w-full max-w-md rounded-[40px] overflow-hidden shadow-2xl border border-slate-100 text-left"
+            className="bg-white w-full max-w-md rounded-3xl sm:rounded-[40px] max-h-[92dvh] overflow-y-auto flex flex-col shadow-2xl border border-slate-100 text-left"
           >
-            <div className="p-8 bg-slate-50 border-b border-slate-100 flex justify-between items-center">
-              <div>
-                <h3 className="text-xl font-black italic uppercase tracking-tighter text-[#0F172A]">Reportes del Periodo</h3>
+            <div className="p-5 sm:p-8 bg-slate-50 border-b border-slate-100 flex justify-between items-center gap-3 shrink-0">
+              <div className="min-w-0">
+                <h3 className="text-lg sm:text-xl font-black italic uppercase tracking-tighter text-[#0F172A]">Reportes del Periodo</h3>
                 <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Aprobaciones Mensuales de Reportes del Q</p>
               </div>
               <button 
                 onClick={() => setOpenModalId(null)} 
-                className="w-8 h-8 rounded-full bg-white border border-slate-200 flex items-center justify-center hover:bg-slate-100 transition-colors text-xs font-bold"
+                className="w-8 h-8 rounded-full bg-white border border-slate-200 flex items-center justify-center hover:bg-slate-100 transition-colors text-xs font-bold shrink-0"
               >
                 ✕
               </button>
             </div>
             
-            <div className="p-8 space-y-6">
+            <div className="p-5 sm:p-8 space-y-5 sm:space-y-6">
               <span className="text-[10px] font-black uppercase text-slate-400 tracking-wider block">Marcar meses entregados y validados:</span>
-              <div className="space-y-3 bg-slate-50 border border-slate-200/50 p-6 rounded-3xl">
+              <div className="space-y-3 bg-slate-50 border border-slate-200/50 p-4 sm:p-6 rounded-3xl">
                 {getQuarterMonths(activeQuarter).map(month => {
                   const reportsKey = `${activeClientId || 'all'}_${activeQuarter}`;
                   const currentCompletedMonths = completedReportMonths[reportsKey] || [];
@@ -877,9 +877,9 @@ const ObjectivesModule: React.FC<ObjectivesModuleProps> = ({
                             [reportsKey]: next
                           }));
                         }}
-                        className="rounded border-slate-300 text-purple-600 focus:ring-purple-500 w-5 h-5 cursor-pointer"
+                        className="rounded border-slate-300 text-purple-600 focus:ring-purple-500 w-5 h-5 cursor-pointer shrink-0"
                       />
-                      <div className="flex flex-col">
+                      <div className="flex flex-col min-w-0">
                         <span className="text-xs font-black uppercase tracking-wider">{month}</span>
                         <span className="text-[8px] font-bold text-slate-400 uppercase tracking-wider">{isChecked ? '✓ Entregado y Revisado por el Cliente' : '○ Reporte Pendiente'}</span>
                       </div>
@@ -889,10 +889,10 @@ const ObjectivesModule: React.FC<ObjectivesModuleProps> = ({
               </div>
             </div>
 
-            <div className="p-8 bg-[#0F172A] flex justify-end">
+            <div className="p-5 sm:p-8 bg-[#0F172A] flex justify-end shrink-0">
               <button 
                 onClick={() => setOpenModalId(null)}
-                className="px-8 py-3 bg-purple-600 text-white rounded-full text-[10px] font-black uppercase tracking-widest hover:scale-105 transition-transform"
+                className="w-full sm:w-auto px-8 py-3 bg-purple-600 text-white rounded-full text-[10px] font-black uppercase tracking-widest hover:scale-105 transition-transform text-center"
               >
                 Cerrar Pantalla
               </button>
@@ -903,26 +903,26 @@ const ObjectivesModule: React.FC<ObjectivesModuleProps> = ({
 
       {/* Propiedades Anunciadas selector modal */}
       {openModalId === 'anunciadas' && (
-        <div className="fixed inset-0 bg-[#0F172A]/80 backdrop-blur-md z-[120] flex items-center justify-center p-6">
+        <div className="fixed inset-0 bg-[#0F172A]/80 backdrop-blur-md z-[120] flex items-center justify-center p-2.5 sm:p-6">
           <motion.div 
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
-            className="bg-white w-full max-w-lg rounded-[40px] overflow-hidden shadow-2xl border border-slate-100 text-left"
+            className="bg-white w-full max-w-lg rounded-3xl sm:rounded-[40px] max-h-[92dvh] overflow-y-auto flex flex-col shadow-2xl border border-slate-100 text-left"
           >
-            <div className="p-8 bg-slate-50 border-b border-slate-100 flex justify-between items-center">
-              <div>
-                <h3 className="text-xl font-black italic uppercase tracking-tighter text-[#0F172A]">Propiedades en Pauta</h3>
+            <div className="p-5 sm:p-8 bg-slate-50 border-b border-slate-100 flex justify-between items-center gap-3 shrink-0">
+              <div className="min-w-0">
+                <h3 className="text-lg sm:text-xl font-black italic uppercase tracking-tighter text-[#0F172A]">Propiedades en Pauta</h3>
                 <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Activar Ads para propiedades</p>
               </div>
               <button 
                 onClick={() => setOpenModalId(null)} 
-                className="w-10 h-10 rounded-full bg-white border border-slate-200 flex items-center justify-center hover:bg-slate-50 transition-colors text-xs font-bold"
+                className="w-10 h-10 rounded-full bg-white border border-slate-200 flex items-center justify-center hover:bg-slate-50 transition-colors text-xs font-bold shrink-0"
               >
                 ✕
               </button>
             </div>
             
-            <div className="p-8 space-y-4 max-h-[50vh] overflow-y-auto">
+            <div className="p-5 sm:p-8 space-y-3 sm:space-y-4 max-h-[50vh] overflow-y-auto">
               {properties.filter(p => {
                 const s = p.status?.toLowerCase();
                 return s !== 'vendido';
@@ -948,10 +948,10 @@ const ObjectivesModule: React.FC<ObjectivesModuleProps> = ({
                             : [...advertisedIds, prop.id];
                           updateAdvertised(next);
                         }}
-                        className="rounded border-slate-300 text-pink-600 focus:ring-pink-500 w-5 h-5 cursor-pointer"
+                        className="rounded border-slate-300 text-pink-600 focus:ring-pink-500 w-5 h-5 cursor-pointer shrink-0"
                       />
-                      <div className="flex flex-col">
-                        <span className="text-xs font-black uppercase tracking-wider">{prop.name}</span>
+                      <div className="flex flex-col min-w-0">
+                        <span className="text-xs font-black uppercase tracking-wider truncate">{prop.name}</span>
                         <span className="text-[9px] font-bold text-slate-550 italic uppercase tracking-wide">Estado: {prop.status} • Categoría: {prop.category}</span>
                       </div>
                     </label>
@@ -960,10 +960,10 @@ const ObjectivesModule: React.FC<ObjectivesModuleProps> = ({
               )}
             </div>
 
-            <div className="p-8 bg-[#0F172A] flex justify-end">
+            <div className="p-5 sm:p-8 bg-[#0F172A] flex justify-end shrink-0">
               <button 
                 onClick={() => setOpenModalId(null)}
-                className="px-8 py-3 bg-pink-600 text-white rounded-full text-[10px] font-black uppercase tracking-widest hover:scale-105 transition-transform"
+                className="w-full sm:w-auto px-8 py-3 bg-pink-600 text-white rounded-full text-[10px] font-black uppercase tracking-widest hover:scale-105 transition-transform text-center"
               >
                 Confirmar
               </button>

@@ -173,7 +173,14 @@ export const UserManagement: React.FC<UserManagementProps> = ({
     { id: 'brand', label: 'ADN de Marca' },
     { id: 'properties', label: 'Cartera Activa (Propiedades)' },
     { id: 'admin', label: 'Administración' },
-    { id: 'finance', label: 'Contable' },
+    { id: 'auditoria_actividad', label: 'Auditoría de Actividad' },
+    { id: 'cobranzas', label: 'Cobranzas (Clientes & Tarifas)' },
+    { id: 'liquidaciones_equipo', label: 'Liquidaciones & Equipo' },
+    { id: 'dashboard_contable', label: 'Dashboard Contable' },
+    { id: 'finance', label: 'Contable (Acceso Total)' },
+    { id: 'clientes_unicos', label: 'Clientes Únicos' },
+    { id: 'crm', label: 'CRM' },
+    { id: 'appointments', label: 'Citas' },
     { id: 'users', label: 'Equipo y Roles' },
     { id: 'help', label: 'Centro de Ayuda' },
   ];
@@ -397,14 +404,14 @@ export const UserManagement: React.FC<UserManagementProps> = ({
     >
       {/* SECTION: CLIENTS */}
       <section>
-        <div className="flex flex-col md:flex-row md:items-center justify-between mb-10 gap-6">
-          <div className="flex items-center gap-6">
-            <div className="w-16 h-16 bg-[#0F172A] rounded-[24px] flex items-center justify-center shadow-xl shadow-slate-900/10">
-              <Shield className="text-white" size={32} />
+        <div className="flex flex-col md:flex-row md:items-center justify-between mb-8 sm:mb-10 gap-5 sm:gap-6">
+          <div className="flex items-center gap-4 sm:gap-6 min-w-0">
+            <div className="w-14 h-14 sm:w-16 sm:h-16 bg-[#0F172A] rounded-2xl sm:rounded-[24px] flex items-center justify-center shadow-xl shadow-slate-900/10 shrink-0">
+              <Shield className="text-white" size={28} />
             </div>
-            <div>
-              <h2 className="text-3xl font-black text-[#0F172A] italic uppercase tracking-tighter leading-none">Marcas y Clientes</h2>
-              <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.25em] mt-2 italic flex items-center gap-2">
+            <div className="min-w-0">
+              <h2 className="text-2xl sm:text-3xl font-black text-[#0F172A] italic uppercase tracking-tighter leading-none">Marcas y Clientes</h2>
+              <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.25em] mt-2 italic flex flex-wrap items-center gap-2">
                 <span>Gestión de Portafolio</span>
                 <span className="w-1 h-1 rounded-full bg-slate-300"></span>
                 <span>{clients.length} Activos</span>
@@ -413,77 +420,111 @@ export const UserManagement: React.FC<UserManagementProps> = ({
           </div>
           <button 
             onClick={() => setIsAddingClient(true)}
-            className="flex items-center gap-3 bg-blue-600 text-white px-8 py-5 rounded-[24px] font-black uppercase tracking-[0.1em] text-xs hover:scale-105 transition-all shadow-xl shadow-blue-500/20 active:scale-95"
+            className="w-full md:w-auto flex items-center justify-center gap-3 bg-blue-600 text-white px-6 sm:px-8 py-4 sm:py-5 rounded-2xl sm:rounded-[24px] font-black uppercase tracking-[0.1em] text-xs hover:scale-105 transition-all shadow-xl shadow-blue-500/20 active:scale-95 shrink-0"
           >
             <Plus size={18} /> Nueva Marca
           </button>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {clients.map(client => (
-            <div key={client.id} className="group bg-white rounded-[40px] border border-[#E2E8F0] shadow-sm hover:shadow-xl transition-all p-8 relative overflow-hidden">
-              <div className="absolute top-0 right-0 p-4 opacity-0 group-hover:opacity-100 transition-all flex gap-2">
-                <button 
-                  onClick={() => setEditingClient(client)}
-                  className="p-3 bg-white text-slate-600 rounded-2xl hover:bg-blue-600 hover:text-white transition-all shadow-md border border-slate-100"
-                >
-                  <Edit2 size={16} />
-                </button>
-              </div>
-
-              <div className="flex flex-col items-center text-center">
-                <div className="w-28 h-28 rounded-[36px] bg-[#F8FAFC] border-2 border-[#F1F5F9] flex items-center justify-center overflow-hidden mb-6 relative group/logo shadow-inner">
-                  {client.logo ? <img src={client.logo} alt={client.name} className="w-full h-full object-cover" /> : <Users size={40} className="text-slate-300" />}
-                  <label className="absolute inset-0 bg-black/40 opacity-0 group-hover/logo:opacity-100 transition-all flex items-center justify-center cursor-pointer">
-                    {isUploading ? <Loader2 size={24} className="text-white animate-spin" /> : <Camera size={24} className="text-white" />}
-                    <input type="file" className="hidden" accept="image/*" onChange={(e) => handleLogoUpload(e, client.id)} disabled={isUploading} />
-                  </label>
-                </div>
-                
-                <h3 className="text-2xl font-black text-[#0F172A] uppercase italic mb-1">{client.name}</h3>
-                <p className="text-xs font-bold text-blue-600 uppercase tracking-[0.2em] mb-8">{client.industry}</p>
-
-                <div className="w-full pt-8 border-t border-slate-100">
-                  <div className="flex items-center justify-between mb-4">
-                    <p className="text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em]">Equipo Asignado</p>
-                    <button 
-                      onClick={() => setAssigningToClientId(client.id)}
-                      className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                    >
-                      <Plus size={14} />
-                    </button>
-                  </div>
-                  <div className="flex flex-wrap justify-center gap-2">
-                    {(client.assignedUsers || []).length === 0 ? (
-                        <p className="text-[10px] text-slate-400 italic">Sin personal asignado</p>
-                    ) : (
-                        Array.from(new Set(client.assignedUsers || [])).map(userId => {
-                          const user = users.find(u => u.id === userId);
-                          return user ? (
-                            <div key={userId} className="w-10 h-10 rounded-xl border-2 border-white shadow-sm overflow-hidden bg-slate-100 hover:scale-110 transition-transform cursor-help" title={user.name}>
-                              {user.avatar ? <img src={user.avatar} className="w-full h-full object-cover" /> : <div className="w-full h-full flex items-center justify-center text-xs font-black text-slate-400 bg-slate-50 uppercase">{user.name[0]}</div>}
-                            </div>
-                          ) : null;
-                        })
-                    )}
-                  </div>
-                </div>
-              </div>
-            </div>
-          ))}
+        <div className="bg-white rounded-3xl sm:rounded-[40px] border border-[#E2E8F0] shadow-sm overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left">
+              <thead>
+                <tr className="bg-[#F8FAFC] border-b border-slate-100">
+                  <th className="px-6 sm:px-8 py-5 text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em]">Marca / Cliente</th>
+                  <th className="px-6 sm:px-8 py-5 text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em]">Industria</th>
+                  <th className="px-6 sm:px-8 py-5 text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em]">Equipo Asignado</th>
+                  <th className="px-6 sm:px-8 py-5 text-right text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em]">Acciones</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#F1F5F9]">
+                {clients.map(client => (
+                  <tr key={client.id} className="hover:bg-slate-50/60 transition-colors group">
+                    <td className="px-6 sm:px-8 py-5">
+                      <div className="flex items-center gap-4">
+                        <div className="w-12 h-12 rounded-2xl bg-[#F8FAFC] border border-[#F1F5F9] flex items-center justify-center overflow-hidden shrink-0 relative group/logo shadow-xs">
+                          {client.logo ? (
+                            <img src={client.logo} alt={client.name} className="w-full h-full object-cover" />
+                          ) : (
+                            <Users size={20} className="text-slate-300" />
+                          )}
+                          <label className="absolute inset-0 bg-black/50 opacity-0 group-hover/logo:opacity-100 transition-all flex items-center justify-center cursor-pointer" title="Cambiar logo">
+                            {isUploading ? <Loader2 size={16} className="text-white animate-spin" /> : <Camera size={16} className="text-white" />}
+                            <input type="file" className="hidden" accept="image/*" onChange={(e) => handleLogoUpload(e, client.id)} disabled={isUploading} />
+                          </label>
+                        </div>
+                        <div className="min-w-0">
+                          <h4 className="text-base font-black text-[#0F172A] uppercase italic tracking-tight truncate">
+                            {client.name}
+                          </h4>
+                          {client.fantasyName && client.fantasyName !== client.name && (
+                            <p className="text-xs text-slate-400 font-bold truncate">{client.fantasyName}</p>
+                          )}
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-6 sm:px-8 py-5 whitespace-nowrap">
+                      <span className="px-3 py-1 bg-blue-50 text-blue-600 rounded-xl text-[10px] font-black uppercase tracking-wider border border-blue-100">
+                        {client.industry || 'General'}
+                      </span>
+                    </td>
+                    <td className="px-6 sm:px-8 py-5">
+                      <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5 max-w-[280px]">
+                          {(client.assignedUsers || []).length === 0 ? (
+                            <span className="text-[10px] text-slate-400 italic font-medium">Sin personal asignado</span>
+                          ) : (
+                            Array.from(new Set(client.assignedUsers || [])).map(userId => {
+                              const user = users.find(u => u.id === userId);
+                              return user ? (
+                                <div key={userId} className="w-8 h-8 rounded-xl border border-white shadow-xs overflow-hidden bg-slate-100 hover:scale-110 transition-transform cursor-help" title={user.name}>
+                                  {user.avatar ? (
+                                    <img src={user.avatar} className="w-full h-full object-cover" />
+                                  ) : (
+                                    <div className="w-full h-full flex items-center justify-center text-[10px] font-black text-slate-500 bg-slate-50 uppercase">{user.name[0]}</div>
+                                  )}
+                                </div>
+                              ) : null;
+                            })
+                          )}
+                        </div>
+                        <button 
+                          onClick={() => setAssigningToClientId(client.id)}
+                          className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors border border-blue-100 shrink-0"
+                          title="Asignar miembros"
+                        >
+                          <Plus size={14} />
+                        </button>
+                      </div>
+                    </td>
+                    <td className="px-6 sm:px-8 py-5 text-right whitespace-nowrap">
+                      <button 
+                        onClick={() => setEditingClient(client)}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-50 text-slate-600 hover:bg-blue-600 hover:text-white rounded-xl transition-all shadow-xs border border-slate-200 text-xs font-bold cursor-pointer"
+                        title="Editar Marca"
+                      >
+                        <Edit2 size={14} />
+                        <span>Editar</span>
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       </section>
 
       {/* SECTION: TEAM USERS */}
       <section>
-        <div className="flex flex-col md:flex-row md:items-center justify-between mb-10 gap-6">
-          <div className="flex items-center gap-6">
-            <div className="w-16 h-16 bg-blue-600 rounded-[24px] flex items-center justify-center shadow-xl shadow-blue-500/20">
-              <Users className="text-white" size={32} />
+        <div className="flex flex-col md:flex-row md:items-center justify-between mb-8 sm:mb-10 gap-5 sm:gap-6">
+          <div className="flex items-center gap-4 sm:gap-6 min-w-0">
+            <div className="w-14 h-14 sm:w-16 sm:h-16 bg-blue-600 rounded-2xl sm:rounded-[24px] flex items-center justify-center shadow-xl shadow-blue-500/20 shrink-0">
+              <Users className="text-white" size={28} />
             </div>
-            <div>
-              <h2 className="text-3xl font-black text-[#0F172A] italic uppercase tracking-tighter leading-none">Miembros del Equipo</h2>
-              <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.25em] mt-2 italic flex items-center gap-2">
+            <div className="min-w-0">
+              <h2 className="text-2xl sm:text-3xl font-black text-[#0F172A] italic uppercase tracking-tighter leading-none">Miembros del Equipo</h2>
+              <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.25em] mt-2 italic flex flex-wrap items-center gap-2">
                 <span>Estructura Operativa</span>
                 <span className="w-1 h-1 rounded-full bg-slate-300"></span>
                 <span>{users.length} Integrantes</span>
@@ -492,14 +533,14 @@ export const UserManagement: React.FC<UserManagementProps> = ({
           </div>
           <button 
             onClick={openAddUserModal}
-            className="flex items-center gap-3 bg-[#0F172A] text-white px-8 py-5 rounded-[24px] font-black uppercase tracking-[0.1em] text-xs hover:scale-105 transition-all shadow-xl shadow-slate-900/10 active:scale-95"
+            className="w-full md:w-auto flex items-center justify-center gap-3 bg-[#0F172A] text-white px-6 sm:px-8 py-4 sm:py-5 rounded-2xl sm:rounded-[24px] font-black uppercase tracking-[0.1em] text-xs hover:scale-105 transition-all shadow-xl shadow-slate-900/10 active:scale-95 shrink-0"
           >
             <Plus size={18} /> Crear nuevo miembro
           </button>
         </div>
 
         {/* Workload Dashboard per Team Member */}
-        <div className="mb-10 bg-white p-8 rounded-[40px] border border-[#E2E8F0] shadow-sm">
+        <div className="mb-10 bg-white p-4 sm:p-6 md:p-8 rounded-3xl sm:rounded-[40px] border border-[#E2E8F0] shadow-sm">
           <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4 border-b border-slate-100 pb-4">
             <div>
               <h3 className="text-xl font-black text-[#0F172A] italic uppercase tracking-tighter">Carga de Contenido Asignado por Miembro</h3>
@@ -510,48 +551,71 @@ export const UserManagement: React.FC<UserManagementProps> = ({
             </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {users
-              .filter(user => ['editor', 'designer', 'diseñador', 'director', 'director creativo', 'cm'].includes((user.role || '').toLowerCase()))
-              .map(user => {
-                const userContents = calendarContents.filter(c => c.memberId === user.id);
-                const approvedCount = userContents.filter(c => ['Aprobado', 'Publicado', 'Hecho'].includes(c.status)).length;
-                const editingCount = userContents.filter(c => ['En Edición', 'Review', 'Revisar', 'Modificando'].includes(c.status)).length;
-                const pendingCount = userContents.filter(c => ['Pendiente', 'Crudo'].includes(c.status)).length;
-                const roleLabel = roles.find(r => r.id === user.role)?.label || user.role;
+          <div className="overflow-x-auto rounded-2xl border border-slate-100">
+            <table className="w-full border-collapse text-left">
+              <thead>
+                <tr className="bg-slate-50/80 border-b border-slate-100">
+                  <th className="px-6 py-4 text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em]">Miembro Operativo</th>
+                  <th className="px-6 py-4 text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em]">Rol</th>
+                  <th className="px-6 py-4 text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em] text-center">Total Piezas</th>
+                  <th className="px-6 py-4 text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em] text-center">Aprobados</th>
+                  <th className="px-6 py-4 text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em] text-center">En Proceso</th>
+                  <th className="px-6 py-4 text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em] text-center">Pendientes</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#F1F5F9]">
+                {users
+                  .filter(user => ['editor', 'designer', 'diseñador', 'director', 'director creativo', 'cm'].includes((user.role || '').toLowerCase()))
+                  .map(user => {
+                    const userContents = calendarContents.filter(c => c.memberId === user.id);
+                    const approvedCount = userContents.filter(c => ['Aprobado', 'Publicado', 'Hecho'].includes(c.status)).length;
+                    const editingCount = userContents.filter(c => ['En Edición', 'Review', 'Revisar', 'Modificando'].includes(c.status)).length;
+                    const pendingCount = userContents.filter(c => ['Pendiente', 'Crudo'].includes(c.status)).length;
+                    const roleLabel = roles.find(r => r.id === user.role)?.label || user.role;
 
-                return (
-                  <div key={user.id} className="p-5 bg-[#F8FAFC] border border-[#F1F5F9] rounded-[28px] space-y-3 hover:border-blue-200 transition-all">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 shadow-xs flex items-center justify-center font-black text-slate-700 text-xs overflow-hidden uppercase">
-                        {user.avatar ? <img src={user.avatar} className="w-full h-full object-cover" /> : user.name[0]}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <h4 className="text-xs font-black text-[#0F172A] uppercase italic truncate">{user.name}</h4>
-                        <p className="text-[9px] font-bold text-slate-500 uppercase tracking-wider">{roleLabel}</p>
-                      </div>
-                      <span className="text-xs font-black text-blue-600 bg-white px-3 py-1.5 rounded-xl border border-blue-100 shadow-2xs">
-                        {userContents.length} {userContents.length === 1 ? 'pieza' : 'piezas'}
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-200/50 text-center">
-                      <div className="bg-emerald-50 p-2 rounded-xl border border-emerald-100">
-                        <p className="text-[8px] font-black text-emerald-600 uppercase italic">Aprobados</p>
-                        <p className="text-xs font-black text-emerald-700">{approvedCount}</p>
-                      </div>
-                      <div className="bg-amber-50 p-2 rounded-xl border border-amber-100">
-                        <p className="text-[8px] font-black text-amber-600 uppercase italic">En Proceso</p>
-                        <p className="text-xs font-black text-amber-700">{editingCount}</p>
-                      </div>
-                      <div className="bg-slate-100 p-2 rounded-xl border border-slate-200">
-                        <p className="text-[8px] font-black text-slate-600 uppercase italic">Pendientes</p>
-                        <p className="text-xs font-black text-slate-800">{pendingCount}</p>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
+                    return (
+                      <tr key={user.id} className="hover:bg-slate-50/60 transition-colors group">
+                        <td className="px-6 py-4">
+                          <div className="flex items-center gap-3">
+                            <div className="w-9 h-9 rounded-xl bg-white border border-slate-200 shadow-xs flex items-center justify-center font-black text-slate-700 text-xs overflow-hidden uppercase shrink-0">
+                              {user.avatar ? <img src={user.avatar} className="w-full h-full object-cover" /> : user.name[0]}
+                            </div>
+                            <div className="min-w-0">
+                              <h4 className="text-xs font-black text-[#0F172A] uppercase italic truncate">{user.name}</h4>
+                              <p className="text-[10px] text-slate-400 lowercase font-medium truncate">{user.email}</p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap">
+                          <span className="px-2.5 py-1 bg-slate-100 text-slate-700 text-[10px] font-black rounded-lg uppercase tracking-wider border border-slate-200">
+                            {roleLabel}
+                          </span>
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-center">
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-blue-50 text-blue-700 rounded-full text-xs font-black tabular-nums border border-blue-100">
+                            {userContents.length} {userContents.length === 1 ? 'Pieza' : 'Piezas'}
+                          </span>
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-center">
+                          <span className="inline-flex items-center gap-1 px-3 py-1 bg-emerald-50 text-emerald-700 rounded-full text-xs font-black tabular-nums border border-emerald-100">
+                            {approvedCount}
+                          </span>
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-center">
+                          <span className="inline-flex items-center gap-1 px-3 py-1 bg-amber-50 text-amber-700 rounded-full text-xs font-black tabular-nums border border-amber-100">
+                            {editingCount}
+                          </span>
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-center">
+                          <span className="inline-flex items-center gap-1 px-3 py-1 bg-slate-100 text-slate-700 rounded-full text-xs font-black tabular-nums border border-slate-200">
+                            {pendingCount}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+              </tbody>
+            </table>
           </div>
         </div>
 
@@ -661,43 +725,49 @@ export const UserManagement: React.FC<UserManagementProps> = ({
           </div>
         </div>
 
-        {/* Mobile Member Cards */}
-        <div className="md:hidden space-y-6">
+        {/* Mobile Member List */}
+        <div className="md:hidden bg-white rounded-3xl border border-[#E2E8F0] shadow-sm divide-y divide-[#F1F5F9] overflow-hidden">
           {users.filter(u => roleFilter === 'all' || resolveValidRoleId(u.role) === roleFilter).map(user => {
             const roleInfo = roles.find(r => r.id === resolveValidRoleId(user.role)) || roles[1];
             return (
-              <div key={user.id} className="bg-white p-8 rounded-[40px] border border-slate-100 shadow-xl shadow-slate-100/50">
-                <div className="flex items-center justify-between mb-6">
-                  <div className="flex items-center gap-4">
-                    <div className="w-16 h-16 rounded-[24px] border-2 border-white shadow-lg overflow-hidden bg-white">
-                      {user.avatar ? <img src={user.avatar} className="w-full h-full object-cover" /> : <div className="w-full h-full flex items-center justify-center font-black text-slate-300 bg-slate-50 uppercase text-xl">{user.name[0]}</div>}
-                    </div>
-                    <div>
-                      <h4 className="text-lg font-black text-[#0F172A] uppercase italic tracking-tighter">{user.name}</h4>
-                      <p className="text-xs font-bold text-slate-400 lowercase">{user.email}</p>
+              <div key={user.id} className="p-4 flex items-center justify-between gap-3 hover:bg-slate-50/60 transition-colors">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-11 h-11 rounded-xl border border-slate-200 overflow-hidden bg-slate-50 shrink-0">
+                    {user.avatar ? (
+                      <img src={user.avatar} className="w-full h-full object-cover" />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center font-black text-slate-400 uppercase text-sm">
+                        {user.name[0]}
+                      </div>
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <h4 className="text-sm font-black text-[#0F172A] uppercase italic tracking-tight truncate">{user.name}</h4>
+                    <p className="text-[10px] text-slate-400 lowercase truncate">{user.email}</p>
+                    <div className="mt-1">
+                      <span className={`inline-block px-2 py-0.5 rounded-md text-[8px] font-black uppercase tracking-wider border shadow-xs ${roleInfo.color}`}>
+                        {roleInfo.label}
+                      </span>
                     </div>
                   </div>
                 </div>
-                <div className="flex items-center justify-between pt-6 border-t border-slate-50">
-                   <span className={`px-4 py-1.5 rounded-xl text-[9px] font-black uppercase tracking-widest border shadow-sm ${roleInfo.color}`}>
-                     {roleInfo.label}
-                   </span>
-                   <div className="flex gap-2">
-                      <button 
-                        onClick={() => openEditUserModal(user)}
-                        className="p-4 bg-slate-50 text-blue-600 rounded-2xl"
-                      >
-                        <Edit2 size={18} />
-                      </button>
-                      <button 
-                        onClick={() => {
-                          if(confirm(`¿Estás seguro de eliminar a ${user.name}?`)) onDeleteUser(user.id);
-                        }}
-                        className="p-4 bg-slate-50 text-red-500 rounded-2xl"
-                      >
-                        <Trash2 size={18} />
-                      </button>
-                   </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button 
+                    onClick={() => openEditUserModal(user)}
+                    className="p-2 bg-slate-50 text-blue-600 hover:bg-blue-50 rounded-xl transition-colors"
+                    title="Editar"
+                  >
+                    <Edit2 size={15} />
+                  </button>
+                  <button 
+                    onClick={() => {
+                      if(confirm(`¿Estás seguro de eliminar a ${user.name}?`)) onDeleteUser(user.id);
+                    }}
+                    className="p-2 bg-slate-50 text-red-500 hover:bg-red-50 rounded-xl transition-colors"
+                    title="Eliminar"
+                  >
+                    <Trash2 size={15} />
+                  </button>
                 </div>
               </div>
             );
@@ -723,60 +793,89 @@ export const UserManagement: React.FC<UserManagementProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {roles.map(role => {
-                const modules = (rolePermissions[role.id] && rolePermissions[role.id].length > 0)
-                  ? rolePermissions[role.id]
-                  : (customRoles.find(cr => cr.id === role.id)?.permissions || []);
-                return (
-                    <button 
-                        key={role.id}
-                        onClick={() => setSelectedRoleForPermissions(role.id)}
-                        className="bg-white p-8 rounded-[40px] border border-[#E2E8F0] shadow-sm hover:shadow-xl transition-all text-left group cursor-pointer"
+        <div className="bg-white rounded-3xl sm:rounded-[40px] border border-[#E2E8F0] shadow-sm overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left">
+              <thead>
+                <tr className="bg-[#F8FAFC] border-b border-slate-100">
+                  <th className="px-6 sm:px-8 py-5 text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em]">Rol Operativo</th>
+                  <th className="px-6 sm:px-8 py-5 text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em]">Módulos Predeterminados</th>
+                  <th className="px-6 sm:px-8 py-5 text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em] text-center">Total Cobertura</th>
+                  <th className="px-6 sm:px-8 py-5 text-right text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em]">Acción</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#F1F5F9]">
+                {roles.map(role => {
+                  const modules = (rolePermissions[role.id] && rolePermissions[role.id].length > 0)
+                    ? rolePermissions[role.id]
+                    : (customRoles.find(cr => cr.id === role.id)?.permissions || []);
+                  const validModules = modules.filter(module => availableModules.some(am => am.id === module));
+
+                  return (
+                    <tr 
+                      key={role.id} 
+                      onClick={() => setSelectedRoleForPermissions(role.id)}
+                      className="hover:bg-slate-50/70 transition-colors cursor-pointer group"
                     >
-                        <div className="flex items-center justify-between mb-6">
-                            <span className={`px-4 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-widest border shadow-sm ${role.color}`}>
-                                {role.label}
-                            </span>
-                            <Settings className="text-slate-400 group-hover:text-blue-500 transition-colors" size={20} />
+                      <td className="px-6 sm:px-8 py-5 whitespace-nowrap">
+                        <span className={`inline-block px-3.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-widest border shadow-xs ${role.color}`}>
+                          {role.label}
+                        </span>
+                      </td>
+                      <td className="px-6 sm:px-8 py-5">
+                        <div className="flex flex-wrap gap-1.5 max-w-xl">
+                          {validModules.length === 0 ? (
+                            <span className="text-xs text-slate-400 italic">Ningún módulo asignado</span>
+                          ) : (
+                            validModules.map(module => (
+                              <span 
+                                key={module} 
+                                className="px-2.5 py-0.5 bg-slate-100 text-[#0F172A] text-[9px] font-black uppercase rounded-lg border border-slate-200"
+                              >
+                                {availableModules.find(am => am.id === module)?.label || module}
+                              </span>
+                            ))
+                          )}
                         </div>
-                        
-                        <div className="space-y-2">
-                            <p className="text-[10px] font-black text-[#0F172A] uppercase tracking-widest mb-3">Módulos predeterminados:</p>
-                            <div className="flex flex-wrap gap-2">
-                                {modules.length === 0 ? (
-                                    <p className="text-xs text-[#0F172A] italic font-bold">Ningún módulo asignado</p>
-                                ) : (
-                                    modules
-                                      .filter(module => availableModules.some(am => am.id === module))
-                                      .map(module => (
-                                        <div key={module} className="px-3 py-1 bg-slate-100 border border-slate-200 rounded-lg text-[9px] font-black text-[#0F172A] uppercase">
-                                            {availableModules.find(am => am.id === module)?.label}
-                                        </div>
-                                      ))
-                                )}
-                            </div>
-                        </div>
-                        
-                        <div className="mt-8 pt-6 border-t border-slate-100 flex items-center gap-2 text-blue-600 font-black text-xs uppercase tracking-widest italic group-hover:translate-x-2 transition-transform">
-                           Personalizar funciones <ChevronRight size={14} />
-                        </div>
-                    </button>
-                );
-            })}
+                      </td>
+                      <td className="px-6 sm:px-8 py-5 text-center whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-slate-100 text-slate-700 rounded-full text-xs font-bold tabular-nums">
+                          {validModules.length} {validModules.length === 1 ? 'Módulo' : 'Módulos'}
+                        </span>
+                      </td>
+                      <td className="px-6 sm:px-8 py-5 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedRoleForPermissions(role.id);
+                          }}
+                          className="inline-flex items-center gap-2 px-4 py-2 bg-slate-50 text-blue-600 hover:bg-blue-600 hover:text-white rounded-xl transition-all shadow-xs border border-slate-200 text-xs font-black uppercase tracking-wider group-hover:bg-blue-600 group-hover:text-white group-hover:border-blue-600 cursor-pointer"
+                        >
+                          <Settings size={14} />
+                          <span>Personalizar</span>
+                          <ChevronRight size={14} className="group-hover:translate-x-1 transition-transform" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       </section>
 
       {/* SECTION: QUARTER SETTINGS */}
       <section>
-        <div className="flex flex-col md:flex-row md:items-center justify-between mb-10 gap-6">
-          <div className="flex items-center gap-6">
-            <div className="w-16 h-16 bg-amber-400 rounded-[24px] flex items-center justify-center shadow-xl shadow-amber-400/20">
-              <CalendarIcon className="text-[#0F172A]" size={32} />
+        <div className="flex flex-col md:flex-row md:items-center justify-between mb-8 sm:mb-10 gap-5 sm:gap-6">
+          <div className="flex items-center gap-4 sm:gap-6 min-w-0">
+            <div className="w-14 h-14 sm:w-16 sm:h-16 bg-amber-400 rounded-2xl sm:rounded-[24px] flex items-center justify-center shadow-xl shadow-amber-400/20 shrink-0">
+              <CalendarIcon className="text-[#0F172A]" size={28} />
             </div>
-            <div>
-              <h2 className="text-3xl font-black text-[#0F172A] italic uppercase tracking-tighter leading-none">Cronograma Maestro</h2>
-              <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.25em] mt-2 italic flex items-center gap-2">
+            <div className="min-w-0">
+              <h2 className="text-2xl sm:text-3xl font-black text-[#0F172A] italic uppercase tracking-tighter leading-none">Cronograma Maestro</h2>
+              <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.25em] mt-2 italic flex flex-wrap items-center gap-2">
                 <span>Hitos Temporales Q1-Q4</span>
                 <span className="w-1 h-1 rounded-full bg-slate-300"></span>
                 <span>Configuración de Fechas</span>
@@ -785,7 +884,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
           </div>
         </div>
 
-        <div className="bg-white p-8 md:p-12 rounded-[48px] border border-[#E2E8F0] shadow-sm">
+        <div className="bg-white p-4 sm:p-8 md:p-12 rounded-3xl sm:rounded-[48px] border border-[#E2E8F0] shadow-sm">
           <form 
             onSubmit={(e: any) => {
               e.preventDefault();
@@ -797,13 +896,13 @@ export const UserManagement: React.FC<UserManagementProps> = ({
               });
               toast.success('Configuración de trimestres guardada correctamente.');
             }}
-            className="space-y-8"
+            className="space-y-6 sm:space-y-8"
           >
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-8">
               {(['Q1', 'Q2', 'Q3', 'Q4'] as const).map((q) => (
-                <div key={q} className="p-6 bg-[#F8FAFC] rounded-3xl border border-[#F1F5F9]">
+                <div key={q} className="p-4 sm:p-6 bg-[#F8FAFC] rounded-3xl border border-[#F1F5F9]">
                   <h4 className="text-sm font-black text-[#0F172A] uppercase italic mb-4">{q}</h4>
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="space-y-2">
                       <label className="block text-[10px] font-black text-[#0F172A] uppercase tracking-widest">Fecha Inicio</label>
                       <input 
@@ -831,7 +930,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
               ))}
             </div>
             <div className="flex justify-end pt-4 border-t border-slate-100">
-               <button type="submit" className="px-10 py-5 bg-[#0F172A] text-white rounded-[24px] font-black uppercase tracking-widest text-[10px] hover:bg-blue-600 transition-all shadow-xl shadow-slate-200 active:scale-95 italic">
+               <button type="submit" className="w-full sm:w-auto px-8 sm:px-10 py-4 sm:py-5 bg-[#0F172A] text-white rounded-2xl sm:rounded-[24px] font-black uppercase tracking-widest text-[10px] hover:bg-blue-600 transition-all shadow-xl shadow-slate-200 active:scale-95 italic">
                   Guardar Fechas
                </button>
             </div>
@@ -843,24 +942,24 @@ export const UserManagement: React.FC<UserManagementProps> = ({
       <AnimatePresence>
         {/* ROLE PERMISSIONS MODAL */}
         {selectedRoleForPermissions && (
-            <div className="fixed inset-0 z-[140] flex items-center justify-center p-0 md:p-6 bg-[#0F172A]/90 backdrop-blur-xl" onClick={() => setSelectedRoleForPermissions(null)}>
+            <div className="fixed inset-0 z-[140] flex items-center justify-center p-2.5 sm:p-6 bg-[#0F172A]/90 backdrop-blur-xl" onClick={() => setSelectedRoleForPermissions(null)}>
                 <motion.div 
                     initial={{ y: "100%", opacity: 0 }}
                     animate={{ y: 0, opacity: 1 }}
                     exit={{ y: "100%", opacity: 0 }}
                     transition={{ type: "spring", damping: 25, stiffness: 200 }}
-                    className="bg-white md:rounded-[40px] shadow-2xl w-full h-full md:h-auto md:max-h-[90vh] md:max-w-2xl p-6 md:p-10 flex flex-col"
+                    className="bg-white rounded-3xl md:rounded-[40px] shadow-2xl w-full max-h-[92dvh] md:max-w-2xl p-4 sm:p-6 md:p-10 flex flex-col"
                     onClick={e => e.stopPropagation()}
                 >
-                    <div className="flex items-center justify-between mb-5 sticky top-0 bg-white z-10 pb-4 border-b border-slate-100">
-                        <div>
-                            <h3 className="text-2xl md:text-3xl font-black text-[#0F172A] italic uppercase tracking-tighter">Funciones del Equipo</h3>
-                            <p className="text-[11px] font-black text-blue-600 uppercase tracking-widest mt-1">
+                    <div className="flex items-center justify-between mb-4 sm:mb-5 sticky top-0 bg-white z-10 pb-3 sm:pb-4 border-b border-slate-100 gap-3">
+                        <div className="min-w-0">
+                            <h3 className="text-xl sm:text-2xl md:text-3xl font-black text-[#0F172A] italic uppercase tracking-tighter truncate">Funciones del Equipo</h3>
+                            <p className="text-[11px] font-black text-blue-600 uppercase tracking-widest mt-1 truncate">
                               Rol: {roles.find(r => r.id === selectedRoleForPermissions)?.label}
                             </p>
                         </div>
-                        <button onClick={() => setSelectedRoleForPermissions(null)} className="p-3 bg-slate-100 text-[#0F172A] hover:bg-slate-200 rounded-full cursor-pointer">
-                            <X size={22} />
+                        <button onClick={() => setSelectedRoleForPermissions(null)} className="p-2.5 sm:p-3 bg-slate-100 text-[#0F172A] hover:bg-slate-200 rounded-full cursor-pointer shrink-0">
+                            <X size={20} />
                         </button>
                     </div>
 
@@ -892,9 +991,9 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                             return (
                                 <div 
                                     key={module.id}
-                                    className={`flex items-center justify-between gap-4 px-4 py-3 transition-colors ${isSelected ? 'bg-blue-50/40' : 'bg-white hover:bg-slate-50'}`}
+                                    className={`flex items-center justify-between gap-3 px-3 sm:px-4 py-3 transition-colors ${isSelected ? 'bg-blue-50/40' : 'bg-white hover:bg-slate-50'}`}
                                 >
-                                    <span className="text-xs font-black text-[#0F172A] uppercase tracking-wide">
+                                    <span className="text-xs font-black text-[#0F172A] uppercase tracking-wide min-w-0 break-words">
                                         {module.label}
                                     </span>
                                     <div className="inline-flex items-center rounded-xl border border-slate-300 bg-slate-100 p-0.5 shrink-0">
@@ -957,24 +1056,24 @@ export const UserManagement: React.FC<UserManagementProps> = ({
         )}
         {/* CLIENT MODAL (New/Edit) */}
         {(editingClient || isAddingClient) && (
-          <div className="fixed inset-0 z-[140] flex items-center justify-center p-0 md:p-6 bg-[#0F172A]/90 backdrop-blur-xl" onClick={() => { setEditingClient(null); setIsAddingClient(false); }}>
+          <div className="fixed inset-0 z-[140] flex items-center justify-center p-2.5 sm:p-6 bg-[#0F172A]/90 backdrop-blur-xl" onClick={() => { setEditingClient(null); setIsAddingClient(false); }}>
             <motion.div 
               initial={{ y: "100%", opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: "100%", opacity: 0 }}
               transition={{ type: "spring", damping: 25, stiffness: 200 }}
-              className="bg-white md:rounded-[48px] shadow-2xl w-full h-full md:h-auto md:max-h-[90vh] md:max-w-lg p-6 md:p-12 flex flex-col"
+              className="bg-white rounded-3xl md:rounded-[48px] shadow-2xl w-full max-h-[92dvh] md:max-w-lg p-5 sm:p-6 md:p-12 flex flex-col"
               onClick={e => e.stopPropagation()}
             >
-               <div className="flex items-center justify-between mb-10 sticky top-0 bg-white z-10 pb-4 border-b md:border-none">
-                 <div>
-                    <h3 className="text-2xl md:text-3xl font-black text-[#0F172A] italic uppercase tracking-tighter">
+               <div className="flex items-center justify-between mb-6 sm:mb-10 sticky top-0 bg-white z-10 pb-3 sm:pb-4 border-b md:border-none gap-3">
+                 <div className="min-w-0">
+                    <h3 className="text-xl sm:text-2xl md:text-3xl font-black text-[#0F172A] italic uppercase tracking-tighter truncate">
                       {editingClient ? 'Editar Marca' : 'Nueva Marca'}
                     </h3>
                     <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-1">Identidad Visual Inmobiliaria</p>
                  </div>
-                 <button onClick={() => { setEditingClient(null); setIsAddingClient(false); }} className="p-4 bg-slate-100 text-[#0F172A] rounded-full">
-                    <X size={24} />
+                 <button onClick={() => { setEditingClient(null); setIsAddingClient(false); }} className="p-2.5 sm:p-4 bg-slate-100 text-[#0F172A] rounded-full shrink-0">
+                    <X size={20} />
                  </button>
                </div>
 
@@ -1055,24 +1154,24 @@ export const UserManagement: React.FC<UserManagementProps> = ({
 
         {/* USER MODAL (New/Edit) */}
         {(editingUser || isAddingUser) && (
-          <div className="fixed inset-0 z-[140] flex items-center justify-center p-0 md:p-6 bg-[#0F172A]/90 backdrop-blur-xl" onClick={() => { setEditingUser(null); setIsAddingUser(false); setTempAvatar(''); setPendingAdminConfirm(false); }}>
+          <div className="fixed inset-0 z-[140] flex items-center justify-center p-2.5 sm:p-6 bg-[#0F172A]/90 backdrop-blur-xl" onClick={() => { setEditingUser(null); setIsAddingUser(false); setTempAvatar(''); setPendingAdminConfirm(false); }}>
             <motion.div 
               initial={{ y: "100%", opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: "100%", opacity: 0 }}
               transition={{ type: "spring", damping: 25, stiffness: 200 }}
-              className="bg-white md:rounded-[40px] shadow-2xl w-full h-full md:h-auto md:max-h-[90vh] md:max-w-4xl p-6 md:p-10 flex flex-col overflow-hidden"
+              className="bg-white rounded-3xl md:rounded-[40px] shadow-2xl w-full max-h-[92dvh] md:max-w-4xl p-4 sm:p-6 md:p-10 flex flex-col overflow-hidden"
               onClick={e => e.stopPropagation()}
             >
-               <div className="flex items-center justify-between mb-6 sticky top-0 bg-white z-10 pb-4 border-b border-slate-100">
-                 <div>
-                    <h3 className="text-2xl md:text-3xl font-black text-[#0F172A] italic uppercase tracking-tighter">
+               <div className="flex items-center justify-between mb-5 sm:mb-6 sticky top-0 bg-white z-10 pb-3 sm:pb-4 border-b border-slate-100 gap-3">
+                 <div className="min-w-0">
+                    <h3 className="text-xl sm:text-2xl md:text-3xl font-black text-[#0F172A] italic uppercase tracking-tighter truncate">
                       {editingUser ? 'Gestión de Perfil' : 'Nuevo Integrante'}
                     </h3>
                     <p className="text-[10px] font-black text-blue-600 uppercase tracking-widest mt-1">Configuración Interna del Equipo</p>
                  </div>
-                 <button onClick={() => { setEditingUser(null); setIsAddingUser(false); setTempAvatar(''); setPendingAdminConfirm(false); }} className="p-3 bg-slate-100 text-[#0F172A] hover:bg-slate-200 rounded-full cursor-pointer">
-                    <X size={22} />
+                 <button onClick={() => { setEditingUser(null); setIsAddingUser(false); setTempAvatar(''); setPendingAdminConfirm(false); }} className="p-2.5 sm:p-3 bg-slate-100 text-[#0F172A] hover:bg-slate-200 rounded-full cursor-pointer shrink-0">
+                    <X size={20} />
                  </button>
                </div>
 
@@ -1291,25 +1390,25 @@ export const UserManagement: React.FC<UserManagementProps> = ({
 
         {/* ASSIGNMENT MODAL */}
         {assigningToClientId && (
-            <div className="fixed inset-0 z-[140] flex items-center justify-center p-0 md:p-6 bg-[#0F172A]/90 backdrop-blur-xl" onClick={() => setAssigningToClientId(null)}>
+            <div className="fixed inset-0 z-[140] flex items-center justify-center p-2.5 sm:p-6 bg-[#0F172A]/90 backdrop-blur-xl" onClick={() => setAssigningToClientId(null)}>
                 <motion.div 
                     initial={{ y: "100%", opacity: 0 }}
                     animate={{ y: 0, opacity: 1 }}
                     exit={{ y: "100%", opacity: 0 }}
                     transition={{ type: "spring", damping: 25, stiffness: 200 }}
-                    className="bg-white md:rounded-[48px] shadow-2xl w-full h-full md:h-auto md:max-h-[90vh] md:max-w-md p-6 md:p-10 flex flex-col"
+                    className="bg-white rounded-3xl md:rounded-[48px] shadow-2xl w-full max-h-[92dvh] md:max-w-md p-5 sm:p-6 md:p-10 flex flex-col"
                     onClick={e => e.stopPropagation()}
                 >
-                    <div className="flex items-center justify-between mb-8 sticky top-0 bg-white z-10 pb-4 border-b md:border-none">
-                      <div>
-                        <h3 className="text-2xl font-black text-[#0F172A] uppercase italic tracking-tighter flex items-center gap-3">
-                            <Users size={28} className="text-blue-600" />
-                            Escuadra Asignada
+                    <div className="flex items-center justify-between mb-5 sm:mb-8 sticky top-0 bg-white z-10 pb-3 sm:pb-4 border-b md:border-none gap-3">
+                      <div className="min-w-0">
+                        <h3 className="text-xl sm:text-2xl font-black text-[#0F172A] uppercase italic tracking-tighter flex items-center gap-2.5 truncate">
+                            <Users size={24} className="text-blue-600 shrink-0" />
+                            <span>Escuadra Asignada</span>
                         </h3>
                         <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-1">Configuración de Personal</p>
                       </div>
-                      <button onClick={() => setAssigningToClientId(null)} className="p-4 bg-slate-100 text-[#0F172A] rounded-full">
-                        <X size={24} />
+                      <button onClick={() => setAssigningToClientId(null)} className="p-2.5 sm:p-4 bg-slate-100 text-[#0F172A] rounded-full shrink-0">
+                        <X size={20} />
                       </button>
                     </div>
 

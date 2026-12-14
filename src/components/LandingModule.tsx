@@ -367,18 +367,18 @@ export default function LandingModule({
   return (
     <div className="space-y-8 pb-20">
       {/* Header */}
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-6">
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 sm:gap-6">
         <div>
-          <h2 className="text-4xl font-black text-[#0F172A] uppercase italic tracking-tighter">Editor de Landing Page</h2>
-          <p className="text-slate-500 font-medium mt-1">
+          <h2 className="text-2xl sm:text-4xl font-black text-[#0F172A] uppercase italic tracking-tighter">Editor de Landing Page</h2>
+          <p className="text-slate-500 font-medium mt-1 text-sm sm:text-base">
             Personaliza el perfil "Link in Bio" {selectedClient ? `de ${selectedClient.name}` : 'para clientes y redes sociales'}.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full xl:w-auto">
           <button 
             type="button"
             onClick={() => setViewMode(prev => prev === 'preview' ? 'editor' : 'preview')}
-            className={`flex items-center gap-2.5 px-6 py-4 rounded-2xl text-xs font-black uppercase tracking-widest transition-all shadow-lg cursor-pointer ${
+            className={`w-full sm:w-auto flex items-center justify-center gap-2.5 px-4 sm:px-6 py-3 sm:py-4 rounded-2xl text-xs font-black uppercase tracking-widest transition-all shadow-lg cursor-pointer ${
               viewMode === 'preview' ? 'bg-rose-500 text-white shadow-rose-200' : 'bg-white text-blue-600 border border-blue-100 shadow-blue-50 hover:bg-blue-50'
             }`}
           >
@@ -389,7 +389,7 @@ export default function LandingModule({
           <button 
             type="button"
             onClick={() => setViewMode(prev => prev === 'leads' ? 'editor' : 'leads')}
-            className={`flex items-center gap-2.5 px-6 py-4 rounded-2xl text-xs font-black uppercase tracking-widest transition-all shadow-lg cursor-pointer ${
+            className={`w-full sm:w-auto flex items-center justify-center gap-2.5 px-4 sm:px-6 py-3 sm:py-4 rounded-2xl text-xs font-black uppercase tracking-widest transition-all shadow-lg cursor-pointer ${
               viewMode === 'leads'
                 ? 'bg-blue-600 text-white shadow-blue-200'
                 : 'bg-white text-[#0F172A] border border-slate-200 hover:bg-slate-50'
@@ -415,7 +415,7 @@ export default function LandingModule({
               type="button"
               onClick={handleSave}
               disabled={isSaving || isLoading}
-              className="flex items-center gap-3 bg-[#0F172A] text-white px-8 py-4 rounded-2xl text-xs font-black uppercase tracking-widest hover:scale-[1.02] active:scale-[0.98] transition-all shadow-xl shadow-slate-200 disabled:opacity-50 cursor-pointer"
+              className="w-full sm:w-auto flex items-center justify-center gap-3 bg-[#0F172A] text-white px-4 sm:px-8 py-3 sm:py-4 rounded-2xl text-xs font-black uppercase tracking-widest hover:scale-[1.02] active:scale-[0.98] transition-all shadow-xl shadow-slate-200 disabled:opacity-50 cursor-pointer"
             >
               {isSaving ? <Loader2 size={18} className="animate-spin" /> : <Save size={18} />}
               {isSaving ? 'Guardando...' : 'Guardar Cambios'}
@@ -474,7 +474,7 @@ export default function LandingModule({
               onClick={() => setActiveSection(section.id as any)}
               className={`w-full flex items-center gap-4 px-6 py-4 rounded-2xl text-sm font-bold transition-all cursor-pointer ${
                 activeSection === section.id 
-                ? 'bg-blue-600 text-white shadow-lg shadow-blue-200 translate-x-2' 
+                ? 'bg-blue-600 text-white shadow-lg shadow-blue-200 lg:translate-x-2' 
                 : 'bg-white text-slate-400 hover:bg-slate-50'
               }`}
             >
@@ -511,9 +511,9 @@ export default function LandingModule({
 
         {/* Editor Area */}
         <div className="lg:col-span-9">
-          <div className="bg-white rounded-[48px] border border-slate-100 shadow-sm p-10 min-h-[600px] relative">
+          <div className="bg-white rounded-3xl sm:rounded-[48px] border border-slate-100 shadow-sm p-4 sm:p-6 md:p-10 min-h-0 sm:min-h-[600px] relative">
             {isLoading && (
-              <div className="absolute inset-0 bg-white/80 backdrop-blur-xs z-20 rounded-[48px] flex items-center justify-center">
+              <div className="absolute inset-0 bg-white/80 backdrop-blur-xs z-20 rounded-3xl sm:rounded-[48px] flex items-center justify-center">
                 <div className="flex items-center gap-3 text-slate-500 font-bold text-sm">
                   <Loader2 size={20} className="animate-spin text-blue-600" />
                   Cargando configuración...
@@ -545,8 +545,8 @@ export default function LandingModule({
                     <span className="text-[9px] font-bold text-blue-500 bg-blue-50 px-3 py-1 rounded-full uppercase">Perfil del Agente</span>
                   </div>
                   
-                  <div className="flex flex-col md:flex-row items-start gap-10">
-                    <div className="w-48 h-64 bg-slate-100 rounded-[3rem] flex items-center justify-center text-slate-300 shrink-0 border-4 border-white shadow-2xl overflow-hidden relative group/photo">
+                  <div className="flex flex-col md:flex-row items-start gap-6 md:gap-10">
+                    <div className="w-40 h-52 sm:w-48 sm:h-64 max-w-full bg-slate-100 rounded-[2.5rem] sm:rounded-[3rem] flex items-center justify-center text-slate-300 shrink-0 border-4 border-white shadow-2xl overflow-hidden relative group/photo">
                       {landingConfig.agentProfile?.photoUrl ? (
                         <img src={landingConfig.agentProfile?.photoUrl} alt="Agent" className="w-full h-full object-cover" />
                       ) : (

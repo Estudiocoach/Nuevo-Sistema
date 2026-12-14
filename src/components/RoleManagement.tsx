@@ -41,7 +41,10 @@ export const RoleManagement: React.FC<RoleManagementProps> = ({ roles, onAddRole
     { id: 'brand', label: 'ADN de Marca', icon: <Fingerprint size={14} /> },
     { id: 'properties', label: 'Cartera Activa (Propiedades)', icon: <Home size={14} /> },
     { id: 'admin', label: 'Administración', icon: <Shield size={14} /> },
-    { id: 'finance', label: 'Módulo Contable', icon: <DollarSign size={14} /> },
+    { id: 'cobranzas', label: 'Cobranzas (Clientes & Tarifas)', icon: <DollarSign size={14} /> },
+    { id: 'liquidaciones_equipo', label: 'Liquidaciones & Equipo', icon: <Users size={14} /> },
+    { id: 'dashboard_contable', label: 'Dashboard Contable', icon: <TrendingUp size={14} /> },
+    { id: 'finance', label: 'Contable (Acceso Total)', icon: <DollarSign size={14} /> },
     { id: 'users', label: 'Equipo y Roles', icon: <Users size={14} /> },
     { id: 'help', label: 'Centro de Ayuda', icon: <BookOpen size={14} /> }
   ];
@@ -66,20 +69,20 @@ export const RoleManagement: React.FC<RoleManagementProps> = ({ roles, onAddRole
   };
 
   return (
-    <div className="bg-white rounded-[32px] border border-slate-200 shadow-sm p-8 space-y-8">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="w-12 h-12 bg-indigo-600 rounded-2xl flex items-center justify-center text-white shadow-lg">
-            <Shield size={24} />
+    <div className="bg-white rounded-3xl sm:rounded-[32px] border border-slate-200 shadow-sm p-4 sm:p-6 md:p-8 space-y-6 sm:space-y-8">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-11 h-11 sm:w-12 sm:h-12 bg-indigo-600 rounded-2xl flex items-center justify-center text-white shadow-lg shrink-0">
+            <Shield size={22} />
           </div>
-          <div>
-            <h3 className="text-xl font-black text-[#0F172A] italic uppercase tracking-tighter">Gestión de Roles Dinámicos</h3>
+          <div className="min-w-0">
+            <h3 className="text-lg sm:text-xl font-black text-[#0F172A] italic uppercase tracking-tighter">Gestión de Roles Dinámicos</h3>
             <p className="text-xs text-slate-400 font-bold uppercase tracking-widest">Crea y personaliza permisos por función</p>
           </div>
         </div>
         <button 
           onClick={() => setIsAdding(!isAdding)}
-          className="bg-[#0F172A] text-white px-6 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest hover:scale-105 transition-all flex items-center gap-2"
+          className="w-full sm:w-auto justify-center bg-[#0F172A] text-white px-5 sm:px-6 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest hover:scale-105 transition-all flex items-center gap-2 shrink-0"
         >
           {isAdding ? <X size={14} /> : <Plus size={14} />}
           {isAdding ? 'Cerrar' : 'Nuevo Rol'}
@@ -107,8 +110,8 @@ export const RoleManagement: React.FC<RoleManagementProps> = ({ roles, onAddRole
               </div>
 
               <div className="space-y-4">
-                <label className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] ml-4">Permisos del Módulo</label>
-                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+                <label className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] ml-1 sm:ml-4">Permisos del Módulo</label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
                   {allModules.map(mod => (
                     <button
                       key={mod.id}
@@ -141,9 +144,9 @@ export const RoleManagement: React.FC<RoleManagementProps> = ({ roles, onAddRole
         )}
       </AnimatePresence>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-6">
         {roles.map(role => (
-          <div key={role.id} className="bg-slate-50 rounded-3xl p-6 border border-slate-100 flex flex-col justify-between">
+          <div key={role.id} className="bg-slate-50 rounded-3xl p-4 sm:p-6 border border-slate-100 flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between mb-4">
                 <h4 className="text-lg font-black text-[#0F172A] italic uppercase tracking-tighter leading-none">{role.name}</h4>

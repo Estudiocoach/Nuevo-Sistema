@@ -758,37 +758,37 @@ export const PropertyModule: React.FC<PropertyModuleProps> = ({
         </div>
 
         {/* Property List */}
-        <div className="bg-white rounded-[32px] border border-[#E2E8F0] overflow-hidden shadow-sm">
-          <div className="p-6 md:p-8 border-b border-[#F1F5F9] flex flex-col gap-5">
-            <div className="flex flex-col md:flex-row justify-between items-stretch md:items-center gap-6">
+        <div className="bg-white rounded-3xl sm:rounded-[32px] border border-[#E2E8F0] overflow-hidden shadow-sm">
+          <div className="p-4 sm:p-6 md:p-8 border-b border-[#F1F5F9] flex flex-col gap-5">
+            <div className="flex flex-col md:flex-row justify-between items-stretch md:items-center gap-4 md:gap-6">
               <div>
-                <h3 className="text-2xl font-black text-[#0F172A] italic uppercase tracking-tighter">Parque de Propiedades</h3>
+                <h3 className="text-xl sm:text-2xl font-black text-[#0F172A] italic uppercase tracking-tighter">Parque de Propiedades</h3>
                 <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mt-0.5">
                   Gestión anual continua (independiente del trimestre)
                 </p>
               </div>
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4">
-                <div className="relative flex-1 sm:w-64">
+              <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3 sm:gap-4">
+                <div className="relative flex-1 min-w-0 sm:w-64">
                   <Search size={14} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
                   <input
                     type="text"
                     placeholder="BUSCAR PROPIEDAD..."
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    className="w-full pl-10 pr-4 py-3.5 rounded-2xl border-2 border-[#E2E8F0] text-xs font-bold text-[#0F172A] outline-none focus:border-blue-500 uppercase tracking-widest placeholder:text-slate-400 bg-slate-50 transition-all"
+                    className="w-full pl-10 pr-4 py-3 sm:py-3.5 rounded-2xl border-2 border-[#E2E8F0] text-xs font-bold text-[#0F172A] outline-none focus:border-blue-500 uppercase tracking-widest placeholder:text-slate-400 bg-slate-50 transition-all"
                   />
                 </div>
                 <button 
                   onClick={exportPortfolioReport}
                   disabled={isExportingPortfolio}
-                  className="flex items-center justify-center gap-2 px-6 py-4 rounded-2xl border-2 border-[#0F172A] text-[#0F172A] text-[10px] font-black uppercase tracking-widest hover:bg-slate-50 transition-all whitespace-nowrap disabled:opacity-50 cursor-pointer"
+                  className="flex items-center justify-center gap-2 px-4 sm:px-6 py-3 sm:py-4 rounded-2xl border-2 border-[#0F172A] text-[#0F172A] text-[10px] font-black uppercase tracking-widest hover:bg-slate-50 transition-all w-full sm:w-auto disabled:opacity-50 cursor-pointer"
                 >
                   {isExportingPortfolio ? <Loader2 className="animate-spin" size={14} /> : <Download size={14} />}
                   Exportar Cartera
                 </button>
                 <button 
                   onClick={() => setIsNewPropertyModalOpen(true)}
-                  className="bg-[#0F172A] text-white px-8 py-4 rounded-2xl text-[10px] font-black uppercase tracking-widest hover:scale-105 transition-all shadow-xl shadow-slate-200 italic text-center whitespace-nowrap cursor-pointer"
+                  className="bg-[#0F172A] text-white px-4 sm:px-8 py-3 sm:py-4 rounded-2xl text-[10px] font-black uppercase tracking-widest hover:scale-105 transition-all shadow-xl shadow-slate-200 italic text-center w-full sm:w-auto whitespace-normal sm:whitespace-nowrap cursor-pointer"
                 >
                   Registrar Nueva Propiedad
                 </button>
@@ -796,53 +796,53 @@ export const PropertyModule: React.FC<PropertyModuleProps> = ({
             </div>
 
             {/* Sub-tabs: Cartera Activa / En Negociación / Operaciones Cerradas / Propiedades Dadas de Baja */}
-            <div className="flex flex-wrap items-center gap-2 bg-slate-50 p-1.5 rounded-2xl border border-slate-200 w-fit">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 bg-slate-50 p-1.5 rounded-2xl border border-slate-200 w-full sm:w-fit max-w-full">
               <button
                 type="button"
                 onClick={() => setActiveListTab('active')}
-                className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                className={`flex items-center justify-center gap-2 px-3 sm:px-5 py-2 sm:py-2.5 rounded-xl text-[10px] sm:text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer flex-1 sm:flex-initial ${
                   activeListTab === 'active'
                     ? 'bg-[#0F172A] text-white shadow-sm'
                     : 'text-[#0F172A] hover:bg-white'
                 }`}
               >
-                <Home size={14} />
+                <Home size={14} className="shrink-0" />
                 <span>Cartera Activa ({activePortfolioProperties.length})</span>
               </button>
               <button
                 type="button"
                 onClick={() => setActiveListTab('negotiation')}
-                className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                className={`flex items-center justify-center gap-2 px-3 sm:px-5 py-2 sm:py-2.5 rounded-xl text-[10px] sm:text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer flex-1 sm:flex-initial ${
                   activeListTab === 'negotiation'
                     ? 'bg-amber-600 text-white shadow-sm'
                     : 'text-[#0F172A] hover:bg-white'
                 }`}
               >
-                <Handshake size={14} />
+                <Handshake size={14} className="shrink-0" />
                 <span>En Negociación ({negotiationProperties.length})</span>
               </button>
               <button
                 type="button"
                 onClick={() => setActiveListTab('closed')}
-                className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                className={`flex items-center justify-center gap-2 px-3 sm:px-5 py-2 sm:py-2.5 rounded-xl text-[10px] sm:text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer flex-1 sm:flex-initial ${
                   activeListTab === 'closed'
                     ? 'bg-emerald-600 text-white shadow-sm'
                     : 'text-[#0F172A] hover:bg-white'
                 }`}
               >
-                <DollarSign size={14} />
+                <DollarSign size={14} className="shrink-0" />
                 <span>Operaciones Cerradas ({closedOperationsProperties.length})</span>
               </button>
               <button
                 type="button"
                 onClick={() => setActiveListTab('decommissioned')}
-                className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                className={`flex items-center justify-center gap-2 px-3 sm:px-5 py-2 sm:py-2.5 rounded-xl text-[10px] sm:text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer flex-1 sm:flex-initial ${
                   activeListTab === 'decommissioned'
                     ? 'bg-[#0F172A] text-white shadow-sm'
                     : 'text-[#0F172A] hover:bg-white'
                 }`}
               >
-                <Archive size={14} />
+                <Archive size={14} className="shrink-0" />
                 <span>Propiedades Dadas de Baja ({decommissionedProperties.length})</span>
               </button>
             </div>
@@ -1304,7 +1304,7 @@ export const PropertyModule: React.FC<PropertyModuleProps> = ({
         <AnimatePresence>
           {reservedTarget && (
             <div
-              className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-[#0F172A]/80 backdrop-blur-sm"
+              className="fixed inset-0 z-[150] flex items-center justify-center p-2.5 sm:p-4 bg-[#0F172A]/80 backdrop-blur-sm"
               onClick={() => setReservedTarget(null)}
             >
               <motion.div
@@ -1312,24 +1312,24 @@ export const PropertyModule: React.FC<PropertyModuleProps> = ({
                 animate={{ scale: 1, opacity: 1 }}
                 exit={{ scale: 0.95, opacity: 0 }}
                 onClick={(e) => e.stopPropagation()}
-                className="bg-white rounded-[32px] shadow-2xl w-full max-w-lg p-8 space-y-6 border border-slate-200"
+                className="bg-white rounded-3xl sm:rounded-[32px] shadow-2xl w-full max-w-lg max-h-[92dvh] overflow-y-auto p-5 sm:p-8 space-y-5 sm:space-y-6 border border-slate-200"
               >
-                <div className="flex items-start justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    <div className="w-11 h-11 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
-                      <Handshake size={22} />
+                <div className="flex items-start justify-between gap-3 sm:gap-4">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                      <Handshake size={20} />
                     </div>
-                    <div>
-                      <h3 className="text-xl font-black text-[#0F172A] uppercase italic tracking-tight">
+                    <div className="min-w-0">
+                      <h3 className="text-lg sm:text-xl font-black text-[#0F172A] uppercase italic tracking-tight">
                         En Negociación (Reservada)
                       </h3>
-                      <p className="text-xs font-bold text-amber-700 mt-0.5">{reservedTarget.name}</p>
+                      <p className="text-xs font-bold text-amber-700 mt-0.5 truncate">{reservedTarget.name}</p>
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => setReservedTarget(null)}
-                    className="p-2 bg-slate-100 rounded-full text-[#0F172A] hover:bg-slate-200 cursor-pointer"
+                    className="p-2 bg-slate-100 rounded-full text-[#0F172A] hover:bg-slate-200 cursor-pointer shrink-0"
                   >
                     <XIcon size={18} />
                   </button>
@@ -1351,7 +1351,7 @@ export const PropertyModule: React.FC<PropertyModuleProps> = ({
                     />
                   </div>
 
-                  <div className="flex gap-3 pt-2">
+                  <div className="flex flex-col-reverse sm:flex-row gap-2.5 sm:gap-3 pt-2">
                     <button
                       type="button"
                       onClick={() => setReservedTarget(null)}
@@ -1377,7 +1377,7 @@ export const PropertyModule: React.FC<PropertyModuleProps> = ({
         <AnimatePresence>
           {soldTarget && (
             <div
-              className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-[#0F172A]/80 backdrop-blur-sm"
+              className="fixed inset-0 z-[150] flex items-center justify-center p-2.5 sm:p-4 bg-[#0F172A]/80 backdrop-blur-sm"
               onClick={() => setSoldTarget(null)}
             >
               <motion.div
@@ -1385,24 +1385,24 @@ export const PropertyModule: React.FC<PropertyModuleProps> = ({
                 animate={{ scale: 1, opacity: 1 }}
                 exit={{ scale: 0.95, opacity: 0 }}
                 onClick={(e) => e.stopPropagation()}
-                className="bg-white rounded-[32px] shadow-2xl w-full max-w-lg p-8 space-y-6 border border-slate-200"
+                className="bg-white rounded-3xl sm:rounded-[32px] shadow-2xl w-full max-w-lg max-h-[92dvh] overflow-y-auto p-5 sm:p-8 space-y-5 sm:space-y-6 border border-slate-200"
               >
-                <div className="flex items-start justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    <div className="w-11 h-11 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
-                      <DollarSign size={22} strokeWidth={2.5} />
+                <div className="flex items-start justify-between gap-3 sm:gap-4">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                      <DollarSign size={20} strokeWidth={2.5} />
                     </div>
-                    <div>
-                      <h3 className="text-xl font-black text-[#0F172A] uppercase italic tracking-tight">
+                    <div className="min-w-0">
+                      <h3 className="text-lg sm:text-xl font-black text-[#0F172A] uppercase italic tracking-tight">
                         Operación Cerrada (Vendida)
                       </h3>
-                      <p className="text-xs font-bold text-emerald-700 mt-0.5">{soldTarget.name}</p>
+                      <p className="text-xs font-bold text-emerald-700 mt-0.5 truncate">{soldTarget.name}</p>
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => setSoldTarget(null)}
-                    className="p-2 bg-slate-100 rounded-full text-[#0F172A] hover:bg-slate-200 cursor-pointer"
+                    className="p-2 bg-slate-100 rounded-full text-[#0F172A] hover:bg-slate-200 cursor-pointer shrink-0"
                   >
                     <XIcon size={18} />
                   </button>
@@ -1424,7 +1424,7 @@ export const PropertyModule: React.FC<PropertyModuleProps> = ({
                     />
                   </div>
 
-                  <div className="flex gap-3 pt-2">
+                  <div className="flex flex-col-reverse sm:flex-row gap-2.5 sm:gap-3 pt-2">
                     <button
                       type="button"
                       onClick={() => setSoldTarget(null)}
@@ -1450,7 +1450,7 @@ export const PropertyModule: React.FC<PropertyModuleProps> = ({
         <AnimatePresence>
           {decommissionTarget && (
             <div
-              className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-[#0F172A]/80 backdrop-blur-sm"
+              className="fixed inset-0 z-[150] flex items-center justify-center p-2.5 sm:p-4 bg-[#0F172A]/80 backdrop-blur-sm"
               onClick={() => setDecommissionTarget(null)}
             >
               <motion.div
@@ -1458,19 +1458,19 @@ export const PropertyModule: React.FC<PropertyModuleProps> = ({
                 animate={{ scale: 1, opacity: 1 }}
                 exit={{ scale: 0.95, opacity: 0 }}
                 onClick={(e) => e.stopPropagation()}
-                className="bg-white rounded-[32px] shadow-2xl w-full max-w-lg p-8 space-y-6 border border-slate-200"
+                className="bg-white rounded-3xl sm:rounded-[32px] shadow-2xl w-full max-w-lg max-h-[92dvh] overflow-y-auto p-5 sm:p-8 space-y-5 sm:space-y-6 border border-slate-200"
               >
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <h3 className="text-xl font-black text-[#0F172A] uppercase italic tracking-tight">
+                <div className="flex items-start justify-between gap-3 sm:gap-4">
+                  <div className="min-w-0">
+                    <h3 className="text-lg sm:text-xl font-black text-[#0F172A] uppercase italic tracking-tight">
                       Dar de Baja Propiedad
                     </h3>
-                    <p className="text-xs font-bold text-red-600 mt-1">{decommissionTarget.name}</p>
+                    <p className="text-xs font-bold text-red-600 mt-1 truncate">{decommissionTarget.name}</p>
                   </div>
                   <button
                     type="button"
                     onClick={() => setDecommissionTarget(null)}
-                    className="p-2 bg-slate-100 rounded-full text-[#0F172A] hover:bg-slate-200 cursor-pointer"
+                    className="p-2 bg-slate-100 rounded-full text-[#0F172A] hover:bg-slate-200 cursor-pointer shrink-0"
                   >
                     <XIcon size={18} />
                   </button>
@@ -1511,7 +1511,7 @@ export const PropertyModule: React.FC<PropertyModuleProps> = ({
                     />
                   </div>
 
-                  <div className="flex gap-3 pt-2">
+                  <div className="flex flex-col-reverse sm:flex-row gap-2.5 sm:gap-3 pt-2">
                     <button
                       type="button"
                       onClick={() => setDecommissionTarget(null)}
@@ -1536,7 +1536,7 @@ export const PropertyModule: React.FC<PropertyModuleProps> = ({
         <AnimatePresence>
           {monthlyReportTarget && (
             <div
-              className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-[#0F172A]/80 backdrop-blur-sm"
+              className="fixed inset-0 z-[150] flex items-center justify-center p-2.5 sm:p-4 bg-[#0F172A]/80 backdrop-blur-sm"
               onClick={() => setMonthlyReportTarget(null)}
             >
               <motion.div
@@ -1544,28 +1544,28 @@ export const PropertyModule: React.FC<PropertyModuleProps> = ({
                 animate={{ scale: 1, opacity: 1 }}
                 exit={{ scale: 0.95, opacity: 0 }}
                 onClick={(e) => e.stopPropagation()}
-                className="bg-white rounded-[32px] shadow-2xl w-full max-w-lg p-8 space-y-5 border border-slate-200 max-h-[90vh] overflow-y-auto"
+                className="bg-white rounded-3xl sm:rounded-[32px] shadow-2xl w-full max-w-lg p-5 sm:p-8 space-y-5 border border-slate-200 max-h-[92dvh] overflow-y-auto"
               >
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <h3 className="text-xl font-black text-[#0F172A] uppercase italic tracking-tight">
+                <div className="flex items-start justify-between gap-3 sm:gap-4">
+                  <div className="min-w-0">
+                    <h3 className="text-lg sm:text-xl font-black text-[#0F172A] uppercase italic tracking-tight">
                       Informe Mensual · Mes {monthlyReportTarget.monthNumber}
                     </h3>
-                    <p className="text-xs font-bold text-blue-600 uppercase tracking-wider mt-1">
+                    <p className="text-xs font-bold text-blue-600 uppercase tracking-wider mt-1 truncate">
                       {monthlyReportTarget.property.name} · {monthlyReportTarget.monthLabel}
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={() => setMonthlyReportTarget(null)}
-                    className="p-2 bg-slate-100 rounded-full text-[#0F172A] hover:bg-slate-200 cursor-pointer"
+                    className="p-2 bg-slate-100 rounded-full text-[#0F172A] hover:bg-slate-200 cursor-pointer shrink-0"
                   >
                     <XIcon size={18} />
                   </button>
                 </div>
 
                 <form onSubmit={handleSaveMonthlyReport} className="space-y-4">
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1">
                       <label className="text-[10px] font-black text-[#0F172A] uppercase tracking-wider">Visualizaciones</label>
                       <input
@@ -1620,7 +1620,7 @@ export const PropertyModule: React.FC<PropertyModuleProps> = ({
                     />
                   </div>
 
-                  <div className="flex gap-3 pt-2">
+                  <div className="flex flex-col-reverse sm:flex-row gap-2.5 sm:gap-3 pt-2">
                     <button
                       type="button"
                       onClick={() => setMonthlyReportTarget(null)}
@@ -1630,7 +1630,7 @@ export const PropertyModule: React.FC<PropertyModuleProps> = ({
                     </button>
                     <button
                       type="submit"
-                      className="flex-[2] py-3.5 bg-emerald-600 text-white rounded-2xl text-xs font-black uppercase tracking-wider hover:bg-emerald-700 shadow-lg cursor-pointer"
+                      className="sm:flex-[2] py-3.5 bg-emerald-600 text-white rounded-2xl text-xs font-black uppercase tracking-wider hover:bg-emerald-700 shadow-lg cursor-pointer"
                     >
                       Guardar Informe Listo
                     </button>
@@ -1651,7 +1651,7 @@ export const PropertyModule: React.FC<PropertyModuleProps> = ({
 
             return (
               <div
-                className="fixed inset-0 z-[140] flex items-center justify-center p-4 bg-[#0F172A]/65 backdrop-blur-sm"
+                className="fixed inset-0 z-[140] flex items-center justify-center p-2.5 sm:p-4 bg-[#0F172A]/65 backdrop-blur-sm"
                 onClick={() => setMonthlyOverviewPropertyId(null)}
               >
                 <motion.div
@@ -1659,9 +1659,9 @@ export const PropertyModule: React.FC<PropertyModuleProps> = ({
                   animate={{ scale: 1, opacity: 1 }}
                   exit={{ scale: 0.96, opacity: 0 }}
                   onClick={(e) => e.stopPropagation()}
-                  className="bg-white rounded-[28px] shadow-2xl w-full max-w-md border border-slate-200 overflow-hidden"
+                  className="bg-white rounded-3xl sm:rounded-[28px] shadow-2xl w-full max-w-md max-h-[92dvh] flex flex-col border border-slate-200 overflow-hidden"
                 >
-                  <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between gap-4">
+                  <div className="px-4 sm:px-6 py-4 sm:py-5 border-b border-slate-100 flex items-center justify-between gap-3 sm:gap-4">
                     <div className="min-w-0">
                       <h3 className="text-base font-black text-[#0F172A] truncate">
                         {targetProp.name}
@@ -1683,7 +1683,7 @@ export const PropertyModule: React.FC<PropertyModuleProps> = ({
                     {slots.map((slot) => (
                       <div
                         key={slot.monthNumber}
-                        className="px-6 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 transition-colors"
+                        className="px-4 sm:px-6 py-3.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 hover:bg-slate-50 transition-colors"
                       >
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
@@ -1786,7 +1786,7 @@ export const PropertyModule: React.FC<PropertyModuleProps> = ({
       <AnimatePresence>
         {decommissionTarget && (
           <div
-            className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-[#0F172A]/80 backdrop-blur-sm"
+            className="fixed inset-0 z-[200] flex items-center justify-center p-2.5 sm:p-4 bg-[#0F172A]/80 backdrop-blur-sm"
             onClick={() => setDecommissionTarget(null)}
           >
             <motion.div
@@ -1794,19 +1794,19 @@ export const PropertyModule: React.FC<PropertyModuleProps> = ({
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
               onClick={(e) => e.stopPropagation()}
-              className="bg-white rounded-[32px] shadow-2xl w-full max-w-lg p-8 space-y-6 border border-slate-200"
+              className="bg-white rounded-3xl sm:rounded-[32px] shadow-2xl w-full max-w-lg max-h-[92dvh] overflow-y-auto p-5 sm:p-8 space-y-5 sm:space-y-6 border border-slate-200"
             >
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <h3 className="text-xl font-black text-[#0F172A] uppercase italic tracking-tight">
+              <div className="flex items-start justify-between gap-3 sm:gap-4">
+                <div className="min-w-0">
+                  <h3 className="text-lg sm:text-xl font-black text-[#0F172A] uppercase italic tracking-tight">
                     Dar de Baja Propiedad
                   </h3>
-                  <p className="text-xs font-bold text-red-600 mt-1">{decommissionTarget.name}</p>
+                  <p className="text-xs font-bold text-red-600 mt-1 truncate">{decommissionTarget.name}</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setDecommissionTarget(null)}
-                  className="p-2 bg-slate-100 rounded-full text-[#0F172A] hover:bg-slate-200 cursor-pointer"
+                  className="p-2 bg-slate-100 rounded-full text-[#0F172A] hover:bg-slate-200 cursor-pointer shrink-0"
                 >
                   <XIcon size={18} />
                 </button>
@@ -1845,7 +1845,7 @@ export const PropertyModule: React.FC<PropertyModuleProps> = ({
                     className="w-full bg-slate-50 border-2 border-slate-200 focus:border-blue-600 rounded-2xl p-4 text-sm font-bold text-[#0F172A] placeholder:text-slate-400 outline-none min-h-[110px] resize-none"
                   />
                 </div>
-                <div className="flex gap-3 pt-2">
+                <div className="flex flex-col-reverse sm:flex-row gap-2.5 sm:gap-3 pt-2">
                   <button
                     type="button"
                     onClick={() => setDecommissionTarget(null)}
@@ -1906,7 +1906,7 @@ const PropertyChangeHistoryModal: React.FC<{
 
   return (
     <div
-      className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-[#0F172A]/80 backdrop-blur-sm"
+      className="fixed inset-0 z-[200] flex items-center justify-center p-2.5 sm:p-4 bg-[#0F172A]/80 backdrop-blur-sm"
       onClick={onClose}
     >
       <motion.div
@@ -1914,20 +1914,20 @@ const PropertyChangeHistoryModal: React.FC<{
         animate={{ scale: 1, opacity: 1 }}
         exit={{ scale: 0.95, opacity: 0 }}
         onClick={(e) => e.stopPropagation()}
-        className="bg-white rounded-[32px] shadow-2xl w-full max-w-2xl p-8 flex flex-col max-h-[85vh] border border-slate-200"
+        className="bg-white rounded-3xl sm:rounded-[32px] shadow-2xl w-full max-w-2xl p-5 sm:p-8 flex flex-col max-h-[92dvh] border border-slate-200"
       >
-        <div className="flex items-start justify-between gap-4 pb-4 border-b border-slate-100">
-          <div>
-            <h3 className="text-xl font-black text-[#0F172A] uppercase italic tracking-tight flex items-center gap-2">
-              <History size={20} className="text-blue-600" />
-              Historial de Cambios
+        <div className="flex items-start justify-between gap-3 sm:gap-4 pb-4 border-b border-slate-100 shrink-0">
+          <div className="min-w-0">
+            <h3 className="text-lg sm:text-xl font-black text-[#0F172A] uppercase italic tracking-tight flex items-center gap-2">
+              <History size={20} className="text-blue-600 shrink-0" />
+              <span className="truncate">Historial de Cambios</span>
             </h3>
-            <p className="text-xs font-bold text-slate-500 mt-1">{property.name}</p>
+            <p className="text-xs font-bold text-slate-500 mt-1 truncate">{property.name}</p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-2 bg-slate-100 rounded-full text-[#0F172A] hover:bg-slate-200 cursor-pointer"
+            className="p-2 bg-slate-100 rounded-full text-[#0F172A] hover:bg-slate-200 cursor-pointer shrink-0"
           >
             <XIcon size={18} />
           </button>
@@ -2045,22 +2045,22 @@ const NewPropertyModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-[120] flex items-center justify-center p-0 md:p-6 bg-[#0F172A]/90 backdrop-blur-xl" onClick={onClose}>
+    <div className="fixed inset-0 z-[120] flex items-center justify-center p-2.5 sm:p-4 md:p-6 bg-[#0F172A]/90 backdrop-blur-xl" onClick={onClose}>
       <motion.div 
         initial={{ y: "100%", opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
         exit={{ y: "100%", opacity: 0 }}
         transition={{ type: "spring", damping: 25, stiffness: 200 }}
-        className="bg-white md:rounded-[40px] shadow-2xl w-full h-full md:h-auto md:max-h-[90vh] md:max-w-lg overflow-hidden p-6 md:p-10 flex flex-col"
+        className="bg-white rounded-3xl md:rounded-[40px] shadow-2xl w-full max-h-[92dvh] md:max-w-lg overflow-hidden p-5 sm:p-6 md:p-10 flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between mb-6 sticky top-0 bg-white z-10 pb-4 border-b border-slate-100 md:border-none md:static md:pb-0 shrink-0">
-          <div>
-            <h3 className="text-2xl font-black text-[#0F172A] italic uppercase tracking-tighter">Nueva Propiedad</h3>
+        <div className="flex items-center justify-between gap-3 mb-5 sm:mb-6 sticky top-0 bg-white z-10 pb-3 sm:pb-4 border-b border-slate-100 md:border-none md:static md:pb-0 shrink-0">
+          <div className="min-w-0">
+            <h3 className="text-xl sm:text-2xl font-black text-[#0F172A] italic uppercase tracking-tighter">Nueva Propiedad</h3>
             <p className="text-[10px] font-black text-blue-600 uppercase tracking-widest mt-1 italic">Ingreso de Activo al Ecosistema OS</p>
           </div>
-          <button type="button" onClick={onClose} className="p-3 bg-slate-100 text-[#0F172A] rounded-2xl hover:bg-slate-200 transition-colors cursor-pointer">
-            <XIcon className="w-6 h-6" />
+          <button type="button" onClick={onClose} className="p-2.5 sm:p-3 bg-slate-100 text-[#0F172A] rounded-2xl hover:bg-slate-200 transition-colors cursor-pointer shrink-0">
+            <XIcon className="w-5 h-5 sm:w-6 sm:h-6" />
           </button>
         </div>
 
@@ -2182,20 +2182,20 @@ const ScheduleShootingModal: React.FC<{
   }, [currentUser]);
 
   return (
-    <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-[#0F172A]/80 backdrop-blur-sm" onClick={onClose}>
+    <div className="fixed inset-0 z-[120] flex items-center justify-center p-2.5 sm:p-4 bg-[#0F172A]/80 backdrop-blur-sm" onClick={onClose}>
       <motion.div 
         initial={{ y: "100%", opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
         exit={{ y: "100%", opacity: 0 }}
-        className="bg-white rounded-[32px] shadow-2xl w-full max-w-lg overflow-hidden flex flex-col p-8"
+        className="bg-white rounded-3xl sm:rounded-[32px] shadow-2xl w-full max-w-lg max-h-[92dvh] overflow-y-auto flex flex-col p-5 sm:p-8"
         onClick={e => e.stopPropagation()}
       >
-        <div className="flex justify-between items-center mb-6">
-          <h3 className="text-xl font-black text-[#0F172A] italic uppercase tracking-tighter">Agendar Grabación</h3>
-          <button onClick={onClose} className="p-2 bg-slate-100 rounded-xl hover:bg-slate-200"><XIcon size={20} /></button>
+        <div className="flex justify-between items-center gap-3 mb-5 sm:mb-6">
+          <h3 className="text-lg sm:text-xl font-black text-[#0F172A] italic uppercase tracking-tighter">Agendar Grabación</h3>
+          <button onClick={onClose} className="p-2 bg-slate-100 rounded-xl hover:bg-slate-200 shrink-0"><XIcon size={20} /></button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-5">
+        <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
           <div className="space-y-2">
             <label className="block text-[10px] font-black text-[#64748B] uppercase tracking-widest">Título del Evento</label>
             <input 
@@ -2217,7 +2217,7 @@ const ScheduleShootingModal: React.FC<{
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
               <label className="block text-[10px] font-black text-[#64748B] uppercase tracking-widest">Hora de Inicio</label>
               <input 
@@ -3129,14 +3129,14 @@ const PropertyDetailSheet: React.FC<{
 
       <div className={`md:rounded-[48px] border-x-0 md:border-4 overflow-hidden shadow-2xl transition-all ${statusColor} bg-white flex flex-col ${isModalMode ? 'h-full flex-1' : 'h-full md:h-auto'}`}>
         {/* Header Ficha - Limpio, sin foto ni tarjetas anidadas */}
-        <div className="bg-[#0F172A] text-white p-6 md:px-10 md:py-8 flex-shrink-0 border-b border-slate-800">
+        <div className="bg-[#0F172A] text-white p-4 sm:p-6 md:px-10 md:py-8 flex-shrink-0 border-b border-slate-800">
           {/* Top bar */}
-          <div className="flex flex-wrap justify-between items-center gap-4 mb-6 pb-4 border-b border-white/10">
-            <div className="flex items-center gap-3">
+          <div className="flex flex-wrap justify-between items-center gap-3 sm:gap-4 mb-6 pb-4 border-b border-white/10">
+            <div className="flex items-center gap-2 sm:gap-3">
               {!isModalMode && (
                 <button 
                   onClick={onBack}
-                  className="flex items-center gap-2 text-xs font-black text-white/80 hover:text-white transition-all bg-white/10 hover:bg-white/20 px-4 py-2.5 rounded-xl border border-white/10 cursor-pointer"
+                  className="flex items-center gap-2 text-xs font-black text-white/80 hover:text-white transition-all bg-white/10 hover:bg-white/20 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl border border-white/10 cursor-pointer"
                 >
                   <ChevronLeft size={16} /> Propiedades
                 </button>
@@ -3151,22 +3151,22 @@ const PropertyDetailSheet: React.FC<{
               )}
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full sm:w-auto">
               {onOpenHistory && (
                 <button
                   type="button"
                   onClick={onOpenHistory}
-                  className="flex items-center gap-2 text-xs font-black text-white bg-white/10 hover:bg-white/20 px-4 py-2.5 rounded-xl border border-white/10 transition-all cursor-pointer"
+                  className="flex items-center justify-center gap-2 text-xs font-black text-white bg-white/10 hover:bg-white/20 px-3 sm:px-4 py-2.5 rounded-xl border border-white/10 transition-all cursor-pointer flex-1 sm:flex-initial"
                 >
-                  <History size={14} className="text-blue-400" />
+                  <History size={14} className="text-blue-400 shrink-0" />
                   <span>Historial</span>
                 </button>
               )}
               <button
                 onClick={handleExportPDF}
-                className="flex items-center gap-2 text-xs font-black text-slate-900 bg-white hover:bg-slate-100 px-5 py-2.5 rounded-xl transition-all shadow-sm cursor-pointer"
+                className="flex items-center justify-center gap-2 text-xs font-black text-slate-900 bg-white hover:bg-slate-100 px-4 sm:px-5 py-2.5 rounded-xl transition-all shadow-sm cursor-pointer flex-1 sm:flex-initial"
               >
-                <Download size={14} className="text-blue-600" />
+                <Download size={14} className="text-blue-600 shrink-0" />
                 <span>Descargar Reporte</span>
               </button>
             </div>
@@ -3624,25 +3624,25 @@ const PropertyDetailSheet: React.FC<{
         </div>
     <AnimatePresence>
         {isMetricModalOpen && (
-          <motion.div key="metric" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} className="fixed inset-0 z-[140] flex items-center justify-center p-0 md:p-6 bg-[#0F172A]/90 backdrop-blur-xl">
+          <motion.div key="metric" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} className="fixed inset-0 z-[140] flex items-center justify-center p-2.5 sm:p-4 md:p-6 bg-[#0F172A]/90 backdrop-blur-xl">
             <motion.div 
               initial={{ y: "100%", opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: "100%", opacity: 0 }}
               transition={{ type: "spring", damping: 25, stiffness: 200 }}
-              className="bg-white md:rounded-[40px] shadow-2xl w-full h-full md:h-auto md:max-h-[90vh] md:max-w-lg overflow-hidden p-6 md:p-10 flex flex-col"
+              className="bg-white rounded-3xl md:rounded-[40px] shadow-2xl w-full max-h-[92dvh] md:max-w-lg overflow-hidden p-5 sm:p-6 md:p-10 flex flex-col"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center justify-between mb-8 sticky top-0 bg-white z-10 pb-4 border-b border-slate-50 md:border-none">
-                <div>
-                  <h3 className="text-2xl font-black text-[#0F172A] italic uppercase tracking-tighter">Cargar Métricas</h3>
+              <div className="flex items-center justify-between gap-3 mb-5 sm:mb-8 sticky top-0 bg-white z-10 pb-3 sm:pb-4 border-b border-slate-50 md:border-none shrink-0">
+                <div className="min-w-0">
+                  <h3 className="text-xl sm:text-2xl font-black text-[#0F172A] italic uppercase tracking-tighter">Cargar Métricas</h3>
                   <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1">Gestión de Rendimiento de Mercado</p>
                 </div>
                 <button onClick={() => {
                   setIsMetricModalOpen(false);
                   setEditingMetric(null);
-                }} className="p-3 bg-slate-100 text-[#64748B] rounded-2xl">
-                  <XIcon className="w-6 h-6" />
+                }} className="p-2.5 sm:p-3 bg-slate-100 text-[#64748B] rounded-2xl shrink-0">
+                  <XIcon className="w-5 h-5 sm:w-6 sm:h-6" />
                 </button>
               </div>
 
@@ -3668,25 +3668,25 @@ const PropertyDetailSheet: React.FC<{
         )}
         
         {isDocModalOpen && (
-          <motion.div key="doc" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} className="fixed inset-0 z-[140] flex items-center justify-center p-0 md:p-6 bg-[#0F172A]/90 backdrop-blur-xl" onClick={() => setIsDocModalOpen(false)}>
+          <motion.div key="doc" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} className="fixed inset-0 z-[140] flex items-center justify-center p-2.5 sm:p-4 md:p-6 bg-[#0F172A]/90 backdrop-blur-xl" onClick={() => setIsDocModalOpen(false)}>
             <motion.div 
               initial={{ y: "100%", opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: "100%", opacity: 0 }}
               transition={{ type: "spring", damping: 25, stiffness: 200 }}
-              className="bg-white md:rounded-[40px] shadow-2xl w-full h-full md:h-auto md:max-h-[90vh] md:max-w-md overflow-hidden p-6 md:p-10 flex flex-col"
+              className="bg-white rounded-3xl md:rounded-[40px] shadow-2xl w-full max-h-[92dvh] md:max-w-md overflow-hidden p-5 sm:p-6 md:p-10 flex flex-col"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center justify-between mb-8">
-                <div>
-                  <h3 className="text-2xl font-black text-[#0F172A] italic uppercase tracking-tighter">Vincular Documento</h3>
+              <div className="flex items-center justify-between gap-3 mb-5 sm:mb-8 shrink-0">
+                <div className="min-w-0">
+                  <h3 className="text-xl sm:text-2xl font-black text-[#0F172A] italic uppercase tracking-tighter">Vincular Documento</h3>
                   <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1">Expediente Digital Inmobiliario</p>
                 </div>
                 <button 
                   onClick={() => setIsDocModalOpen(false)}
-                  className="p-3 bg-slate-100 text-[#64748B] rounded-2xl"
+                  className="p-2.5 sm:p-3 bg-slate-100 text-[#64748B] rounded-2xl shrink-0"
                 >
-                  <XIcon size={24} />
+                  <XIcon size={22} />
                 </button>
               </div>
               <form onSubmit={handleSubmitDoc} className="space-y-6 flex-1 overflow-y-auto custom-scrollbar px-1">
@@ -3721,25 +3721,25 @@ const PropertyDetailSheet: React.FC<{
         )}
 
         {isEditModalOpen && (
-          <motion.div key="edit" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} className="fixed inset-0 z-[140] flex items-center justify-center p-0 md:p-6 bg-[#0F172A]/90 backdrop-blur-xl" onClick={() => setIsEditModalOpen(false)}>
+          <motion.div key="edit" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} className="fixed inset-0 z-[140] flex items-center justify-center p-2.5 sm:p-4 md:p-6 bg-[#0F172A]/90 backdrop-blur-xl" onClick={() => setIsEditModalOpen(false)}>
             <motion.div 
               initial={{ y: "100%", opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: "100%", opacity: 0 }}
               transition={{ type: "spring", damping: 25, stiffness: 200 }}
-              className="bg-white md:rounded-[40px] shadow-2xl w-full h-full md:h-auto md:max-h-[90vh] md:max-w-xl overflow-hidden p-6 md:p-10 flex flex-col"
+              className="bg-white rounded-3xl md:rounded-[40px] shadow-2xl w-full max-h-[92dvh] md:max-w-xl overflow-hidden p-5 sm:p-6 md:p-10 flex flex-col"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center justify-between mb-8">
-                <div>
-                  <h3 className="text-2xl font-black text-[#0F172A] italic uppercase tracking-tighter">Editar Propiedad</h3>
+              <div className="flex items-center justify-between gap-3 mb-5 sm:mb-8 shrink-0">
+                <div className="min-w-0">
+                  <h3 className="text-xl sm:text-2xl font-black text-[#0F172A] italic uppercase tracking-tighter">Editar Propiedad</h3>
                   <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1">Actualizar Información del Activo</p>
                 </div>
                 <button 
                   onClick={() => setIsEditModalOpen(false)}
-                  className="p-3 bg-slate-100 text-[#64748B] rounded-2xl"
+                  className="p-2.5 sm:p-3 bg-slate-100 text-[#64748B] rounded-2xl shrink-0"
                 >
-                  <XIcon size={24} />
+                  <XIcon size={22} />
                 </button>
               </div>
               <form onSubmit={(e) => {
@@ -3849,25 +3849,25 @@ const PropertyDetailSheet: React.FC<{
         )}
 
         {documentingChecklist && (
-          <motion.div key="doc-checklist-modal" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[140] flex items-center justify-center p-0 md:p-6 bg-[#0F172A]/90 backdrop-blur-xl" onClick={() => setDocumentingChecklist(null)}>
+          <motion.div key="doc-checklist-modal" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[140] flex items-center justify-center p-2.5 sm:p-4 md:p-6 bg-[#0F172A]/90 backdrop-blur-xl" onClick={() => setDocumentingChecklist(null)}>
             <motion.div 
               initial={{ y: "100%", opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: "100%", opacity: 0 }}
               transition={{ type: "spring", damping: 25, stiffness: 200 }}
-              className="bg-white md:rounded-[40px] shadow-2xl w-full h-full md:h-auto md:max-h-[90vh] md:max-w-md overflow-hidden p-6 md:p-10 flex flex-col"
+              className="bg-white rounded-3xl md:rounded-[40px] shadow-2xl w-full max-h-[92dvh] md:max-w-md overflow-hidden p-5 sm:p-6 md:p-10 flex flex-col"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center justify-between mb-8">
-                <div>
-                  <h3 className="text-2xl font-black text-[#0F172A] italic uppercase tracking-tighter">Vincular Entregable</h3>
-                  <p className="text-[10px] font-bold text-blue-600 uppercase tracking-widest mt-1 italic">{documentingChecklist}</p>
+              <div className="flex items-center justify-between gap-3 mb-5 sm:mb-8 shrink-0">
+                <div className="min-w-0">
+                  <h3 className="text-xl sm:text-2xl font-black text-[#0F172A] italic uppercase tracking-tighter">Vincular Entregable</h3>
+                  <p className="text-[10px] font-bold text-blue-600 uppercase tracking-widest mt-1 italic truncate">{documentingChecklist}</p>
                 </div>
                 <button 
                   onClick={() => setDocumentingChecklist(null)}
-                  className="p-3 bg-slate-100 text-[#64748B] rounded-2xl"
+                  className="p-2.5 sm:p-3 bg-slate-100 text-[#64748B] rounded-2xl shrink-0"
                 >
-                  <XIcon size={24} />
+                  <XIcon size={22} />
                 </button>
               </div>
               <form onSubmit={(e) => {
@@ -3984,7 +3984,7 @@ const PropertyDetailSheet: React.FC<{
 
     <AnimatePresence>
       {isClientSelectionModalOpen && (
-        <div className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm" onClick={() => {
+        <div className="fixed inset-0 z-[300] flex items-center justify-center p-2.5 sm:p-4 bg-slate-900/60 backdrop-blur-sm" onClick={() => {
           setIsClientSelectionModalOpen(false);
           setPendingAction(null);
         }}>
@@ -3992,40 +3992,40 @@ const PropertyDetailSheet: React.FC<{
             initial={{ opacity: 0, scale: 0.95, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 20 }}
-            className="bg-white rounded-[40px] p-10 max-w-2xl w-full shadow-2xl"
+            className="bg-white rounded-3xl sm:rounded-[40px] p-5 sm:p-8 md:p-10 max-w-2xl w-full shadow-2xl max-h-[92dvh] overflow-y-auto"
             onClick={e => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between mb-8">
-              <div>
-                <h3 className="text-2xl font-black text-slate-900 uppercase italic tracking-tighter">Asociar Cliente</h3>
-                <p className="text-xs text-slate-400 font-bold uppercase tracking-widest mt-2">¿Con qué cliente se realizó la acción: <span className="text-blue-600 italic">"{pendingAction?.text}"</span>?</p>
+            <div className="flex items-start justify-between gap-3 mb-6 sm:mb-8">
+              <div className="min-w-0">
+                <h3 className="text-xl sm:text-2xl font-black text-slate-900 uppercase italic tracking-tighter">Asociar Cliente</h3>
+                <p className="text-xs text-slate-400 font-bold uppercase tracking-widest mt-2 break-words">¿Con qué cliente se realizó la acción: <span className="text-blue-600 italic">"{pendingAction?.text}"</span>?</p>
               </div>
               <button onClick={() => {
                 setIsClientSelectionModalOpen(false);
                 setPendingAction(null);
-              }} className="p-3 bg-slate-50 text-slate-400 hover:text-slate-600 rounded-2xl transition-all">
+              }} className="p-2.5 sm:p-3 bg-slate-50 text-slate-400 hover:text-slate-600 rounded-2xl transition-all shrink-0">
                 <XIcon size={20} />
               </button>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 max-h-[400px] overflow-y-auto pr-2 custom-scrollbar">
+            <div className="grid grid-cols-1 gap-3 max-h-[400px] overflow-y-auto pr-1 sm:pr-2 custom-scrollbar">
               {contacts.filter(c => c.property === property.name || !c.property).length > 0 ? (
                 contacts.filter(c => c.property === property.name || !c.property).map(c => (
                   <button 
                     key={c.id}
                     onClick={() => confirmActionWithClient(c.id)}
-                    className="flex items-center justify-between p-5 rounded-3xl border-2 border-slate-100 hover:border-blue-600 hover:bg-blue-50 transition-all text-left group"
+                    className="flex items-center justify-between p-4 sm:p-5 rounded-3xl border-2 border-slate-100 hover:border-blue-600 hover:bg-blue-50 transition-all text-left group gap-3"
                   >
-                    <div className="flex items-center gap-4">
-                      <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 flex items-center justify-center">
+                    <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+                      <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 flex items-center justify-center shrink-0">
                         {c.avatar ? <img src={c.avatar} className="w-full h-full object-cover rounded-xl" /> : <Users className="text-slate-300" size={18} />}
                       </div>
-                      <div>
-                        <p className="font-bold text-slate-900 text-sm">{c.name}</p>
+                      <div className="min-w-0">
+                        <p className="font-bold text-slate-900 text-sm truncate">{c.name}</p>
                         <p className="text-[9px] font-black text-blue-500 uppercase tracking-widest">{c.clientType || 'Lead'}</p>
                       </div>
                     </div>
-                    <ChevronRight className="text-slate-300 group-hover:text-blue-600 transition-colors" size={16} />
+                    <ChevronRight className="text-slate-300 group-hover:text-blue-600 transition-colors shrink-0" size={16} />
                   </button>
                 ))
               ) : (
@@ -4035,13 +4035,13 @@ const PropertyDetailSheet: React.FC<{
               )}
             </div>
 
-            <div className="mt-8 pt-8 border-t border-slate-100 flex justify-end">
+            <div className="mt-6 sm:mt-8 pt-6 sm:pt-8 border-t border-slate-100 flex justify-end">
               <button 
                 onClick={() => {
                   setIsClientSelectionModalOpen(false);
                   setPendingAction(null);
                 }}
-                className="px-8 py-4 text-[10px] font-black text-slate-400 uppercase tracking-widest hover:text-slate-600 transition-all"
+                className="w-full sm:w-auto px-6 sm:px-8 py-3 sm:py-4 text-[10px] font-black text-slate-400 uppercase tracking-widest hover:text-slate-600 transition-all"
               >
                 Cancelar Registro
               </button>
@@ -4052,20 +4052,20 @@ const PropertyDetailSheet: React.FC<{
     </AnimatePresence>
 
     {isReportModalOpen && (
-      <div className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm" onClick={() => setIsReportModalOpen(false)}>
+      <div className="fixed inset-0 z-[300] flex items-center justify-center p-2.5 sm:p-4 bg-slate-900/60 backdrop-blur-sm" onClick={() => setIsReportModalOpen(false)}>
         <motion.div 
           initial={{ opacity: 0, scale: 0.95, y: 20 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: 20 }}
-          className="bg-white rounded-[40px] p-8 max-w-lg w-full shadow-2xl"
+          className="bg-white rounded-3xl sm:rounded-[40px] p-5 sm:p-8 max-w-lg w-full shadow-2xl max-h-[92dvh] overflow-y-auto"
           onClick={e => e.stopPropagation()}
         >
-          <div className="flex items-center justify-between mb-6">
-            <div>
-              <h3 className="text-xl font-black text-[#0F172A] italic uppercase tracking-tighter">Generar Reporte de Venta</h3>
+          <div className="flex items-start justify-between gap-3 mb-6">
+            <div className="min-w-0">
+              <h3 className="text-lg sm:text-xl font-black text-[#0F172A] italic uppercase tracking-tighter">Generar Reporte de Venta</h3>
               <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1">Métricas de Dashboard de Venta por Canal</p>
             </div>
-            <button onClick={() => setIsReportModalOpen(false)} className="p-2.5 bg-slate-100 rounded-2xl text-slate-500 hover:bg-slate-200 transition-all"><XIcon size={20} /></button>
+            <button onClick={() => setIsReportModalOpen(false)} className="p-2 sm:p-2.5 bg-slate-100 rounded-2xl text-slate-500 hover:bg-slate-200 transition-all shrink-0"><XIcon size={20} /></button>
           </div>
 
           <div className="space-y-6">

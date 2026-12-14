@@ -191,50 +191,50 @@ export const FilmmakerModule: React.FC<FilmmakerModuleProps> = ({
       className="space-y-8 pb-10"
     >
       {/* Header Selector */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 bg-white p-6 rounded-3xl border border-[#E2E8F0] shadow-sm mb-8">
-        <div className="flex items-center gap-4">
-          <div className="w-14 h-14 bg-purple-50 rounded-2xl flex items-center justify-center text-purple-600 shadow-inner">
-            <Camera size={28} />
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-6 bg-white p-4 sm:p-6 rounded-3xl border border-[#E2E8F0] shadow-sm mb-6 sm:mb-8">
+        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+          <div className="w-12 h-12 sm:w-14 sm:h-14 bg-purple-50 rounded-2xl flex items-center justify-center text-purple-600 shadow-inner shrink-0">
+            <Camera size={24} />
           </div>
-          <div>
+          <div className="min-w-0">
             <p className="text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em] mb-1 italic">Módulo de Producción Raw</p>
-            <h4 className="text-xl font-black text-[#0F172A] uppercase italic leading-none">
+            <h4 className="text-lg sm:text-xl font-black text-[#0F172A] uppercase italic leading-none truncate">
               {activeClient?.name || 'Todos los Clientes'}
             </h4>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
            <button 
                 onClick={handleSyncToCalendar}
                 disabled={isSyncing}
-                className="flex flex-1 sm:flex-none items-center justify-center gap-3 px-6 py-3.5 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 transition-all font-black uppercase text-[10px] tracking-widest italic shadow-lg shadow-emerald-900/10 disabled:opacity-50"
+                className="w-full sm:w-auto flex sm:flex-none items-center justify-center gap-2.5 px-4 sm:px-6 py-3 sm:py-3.5 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 transition-all font-black uppercase text-[10px] tracking-widest italic shadow-lg shadow-emerald-900/10 disabled:opacity-50"
               >
                 {isSyncing ? <Loader2 size={16} className="animate-spin" /> : <Calendar size={16} />}
                 {isSyncing ? 'SINCRONIZANDO...' : 'SYNC CALENDAR'}
            </button>
-           <div className="flex-1 sm:flex-none flex bg-slate-50 p-1 rounded-2xl border border-slate-100">
+           <div className="w-full sm:w-auto flex flex-wrap bg-slate-50 p-1 rounded-2xl border border-slate-100">
               <button 
                 onClick={() => setView('pending')}
-                className={`flex-1 sm:flex-none px-6 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${view === 'pending' ? 'bg-white text-purple-600 shadow-sm' : 'text-slate-400'}`}
+                className={`flex-1 sm:flex-none px-3 sm:px-6 py-2.5 sm:py-3 rounded-xl text-[10px] font-black uppercase tracking-wider sm:tracking-widest transition-all ${view === 'pending' ? 'bg-white text-purple-600 shadow-sm' : 'text-slate-400'}`}
               >
                 POR GRABAR
               </button>
               <button 
                 onClick={() => setView('shootings')}
-                className={`flex-1 sm:flex-none px-6 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${view === 'shootings' ? 'bg-white text-purple-600 shadow-sm' : 'text-slate-400'}`}
+                className={`flex-1 sm:flex-none px-3 sm:px-6 py-2.5 sm:py-3 rounded-xl text-[10px] font-black uppercase tracking-wider sm:tracking-widest transition-all ${view === 'shootings' ? 'bg-white text-purple-600 shadow-sm' : 'text-slate-400'}`}
               >
                 JORNADAS
               </button>
               <button 
                 onClick={() => setView('designs')}
-                className={`flex-1 sm:flex-none px-6 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${view === 'designs' ? 'bg-white text-purple-600 shadow-sm' : 'text-slate-400'}`}
+                className={`flex-1 sm:flex-none px-3 sm:px-6 py-2.5 sm:py-3 rounded-xl text-[10px] font-black uppercase tracking-wider sm:tracking-widest transition-all ${view === 'designs' ? 'bg-white text-purple-600 shadow-sm' : 'text-slate-400'}`}
               >
                 DISEÑOS
               </button>
            </div>
            <button 
             onClick={onClientPickerOpen}
-            className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-6 py-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-[10px] font-black uppercase tracking-widest text-[#2563EB] hover:bg-blue-50 hover:border-blue-200 transition-all shadow-sm italic"
+            className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 sm:px-6 py-3 sm:py-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-[10px] font-black uppercase tracking-widest text-[#2563EB] hover:bg-blue-50 hover:border-blue-200 transition-all shadow-sm italic"
           >
             Filtrar Cliente
             <ChevronDown size={14} />
@@ -352,9 +352,9 @@ const PendingView: React.FC<{
   return (
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-center gap-6">
-          <h2 className="text-3xl font-black text-[#0F172A] italic uppercase tracking-tighter">Contenido a crear</h2>
-          <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200">
+        <div className="flex flex-wrap items-center justify-between sm:justify-start gap-4 sm:gap-6">
+          <h2 className="text-2xl sm:text-3xl font-black text-[#0F172A] italic uppercase tracking-tighter">Contenido a crear</h2>
+          <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 shrink-0">
             <button 
               onClick={() => onLayoutChange('grid')}
               className={`p-2 rounded-lg transition-all ${layout === 'grid' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-400'}`}
@@ -370,23 +370,23 @@ const PendingView: React.FC<{
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
-          <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+          <div className="flex flex-wrap bg-slate-100 p-1 rounded-xl border border-slate-200 w-full sm:w-auto">
             <button 
               onClick={() => setFilter('all')}
-              className={`px-4 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${filter === 'all' ? 'bg-white text-[#0F172A] shadow-sm' : 'text-slate-400'}`}
+              className={`flex-1 sm:flex-none px-3 sm:px-4 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider sm:tracking-widest transition-all ${filter === 'all' ? 'bg-white text-[#0F172A] shadow-sm' : 'text-slate-400'}`}
             >
               Todos
             </button>
             <button 
               onClick={() => setFilter('assigned')}
-              className={`px-4 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${filter === 'assigned' ? 'bg-white text-emerald-600 shadow-sm' : 'text-slate-400'}`}
+              className={`flex-1 sm:flex-none px-3 sm:px-4 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider sm:tracking-widest transition-all ${filter === 'assigned' ? 'bg-white text-emerald-600 shadow-sm' : 'text-slate-400'}`}
             >
               Asignados
             </button>
             <button 
               onClick={() => setFilter('unassigned')}
-              className={`px-4 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${filter === 'unassigned' ? 'bg-white text-amber-600 shadow-sm' : 'text-slate-400'}`}
+              className={`flex-1 sm:flex-none px-3 sm:px-4 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider sm:tracking-widest transition-all ${filter === 'unassigned' ? 'bg-white text-amber-600 shadow-sm' : 'text-slate-400'}`}
             >
               Sin Asignar
             </button>
@@ -590,8 +590,8 @@ const ShootingsView: React.FC<{
   return (
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <h2 className="text-3xl font-black text-[#0F172A] italic uppercase tracking-tighter">Gestión de Jornadas</h2>
-        <div className="flex items-center gap-4 flex-1 md:max-w-md">
+        <h2 className="text-2xl sm:text-3xl font-black text-[#0F172A] italic uppercase tracking-tighter">Gestión de Jornadas</h2>
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-1 md:max-w-md">
            <div className="relative flex-1">
              <Search size={14} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
              <input 
@@ -603,9 +603,9 @@ const ShootingsView: React.FC<{
            </div>
            <button 
             onClick={() => { setEditingShooting(null); setIsModalOpen(true); }}
-            className="bg-[#0F172A] text-white px-6 py-3 rounded-2xl font-black uppercase tracking-widest text-[10px] hover:scale-105 transition-all shadow-xl whitespace-nowrap"
+            className="w-full sm:w-auto flex items-center justify-center gap-1 bg-[#0F172A] text-white px-5 sm:px-6 py-3 rounded-2xl font-black uppercase tracking-widest text-[10px] hover:scale-105 transition-all shadow-xl whitespace-nowrap"
           >
-            <Plus size={16} className="inline-block mr-1" /> Nueva Jornada
+            <Plus size={16} /> Nueva Jornada
           </button>
         </div>
       </div>
@@ -715,7 +715,7 @@ const ShootingsView: React.FC<{
                     exit={{ height: 0, opacity: 0 }}
                     className="overflow-hidden bg-[#F8FAFC]/50"
                   >
-                    <div className="p-8">
+                    <div className="p-4 sm:p-8">
                        <ShootingCommand 
                           shooting={shooting}
                           allCampaigns={allCampaigns}
@@ -809,38 +809,38 @@ const ShootingCommand: React.FC<{
   const completedCount = contents.filter(c => c.status === 'Crudo').length;
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 bg-white p-8 rounded-[32px] border border-slate-100 shadow-sm">
-        <div className="flex items-center gap-6">
-          <div className="w-16 h-16 bg-blue-50 rounded-[24px] flex items-center justify-center text-blue-600 shadow-inner">
-            <ClipboardList size={32} />
+    <div className="space-y-6 sm:space-y-8">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6 bg-white p-4 sm:p-8 rounded-3xl sm:rounded-[32px] border border-slate-100 shadow-sm">
+        <div className="flex items-center gap-4 sm:gap-6 min-w-0">
+          <div className="w-12 h-12 sm:w-16 sm:h-16 bg-blue-50 rounded-2xl sm:rounded-[24px] flex items-center justify-center text-blue-600 shadow-inner shrink-0">
+            <ClipboardList size={28} />
           </div>
-          <div>
-            <h3 className="text-2xl font-black text-[#0F172A] italic uppercase tracking-tighter mb-1">Comanda de Grabación</h3>
+          <div className="min-w-0">
+            <h3 className="text-xl sm:text-2xl font-black text-[#0F172A] italic uppercase tracking-tighter mb-1">Comanda de Grabación</h3>
             <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest italic">{completedCount} de {contents.length} piezas listas para edición</p>
           </div>
         </div>
         
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap gap-2.5 sm:gap-3">
           <button 
             onClick={() => {
               const client = clients.find(c => c.id === shooting.clientId);
               exportShootingScriptsToDocx(shooting, contents, client);
             }}
-            className="flex items-center gap-2 px-6 py-3 bg-white border border-slate-200 text-blue-600 rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-blue-50 hover:border-blue-200 transition-all shadow-sm"
+            className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 sm:px-6 py-3 bg-white border border-slate-200 text-blue-600 rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-blue-50 hover:border-blue-200 transition-all shadow-sm"
           >
             <FileText size={16} /> DOWNLOAD .DOCX
           </button>
           <button 
             onClick={() => onStatusChange('En Progreso')}
             disabled={shooting.status === 'En Progreso'}
-            className={`px-6 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all ${shooting.status === 'En Progreso' ? 'bg-amber-100 text-amber-600 border border-amber-200 cursor-default' : 'bg-slate-100 text-slate-600 hover:bg-amber-500 hover:text-white'}`}
+            className={`flex-1 sm:flex-none px-4 sm:px-6 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all ${shooting.status === 'En Progreso' ? 'bg-amber-100 text-amber-600 border border-amber-200 cursor-default' : 'bg-slate-100 text-slate-600 hover:bg-amber-500 hover:text-white'}`}
           >
             {shooting.status === 'En Progreso' ? 'GRABANDO EN VIVO' : 'INICIAR JORNADA'}
           </button>
           <button 
             onClick={() => onStatusChange('Completada')}
-            className="bg-[#0F172A] text-white px-8 py-3 rounded-2xl font-black uppercase tracking-widest text-[10px] hover:scale-105 transition-all shadow-xl"
+            className="w-full sm:w-auto bg-[#0F172A] text-white px-6 sm:px-8 py-3 rounded-2xl font-black uppercase tracking-widest text-[10px] hover:scale-105 transition-all shadow-xl"
           >
             FINALIZAR TODO
           </button>
@@ -892,8 +892,8 @@ const ShootingCommand: React.FC<{
                     exit={{ height: 0, opacity: 0 }}
                     className="overflow-hidden"
                   >
-                    <div className="px-8 pb-8 pt-2 space-y-6">
-                       <div className="p-6 bg-slate-50 rounded-[32px] border border-slate-100">
+                    <div className="px-4 sm:px-8 pb-6 sm:pb-8 pt-2 space-y-6">
+                       <div className="p-4 sm:p-6 bg-slate-50 rounded-3xl sm:rounded-[32px] border border-slate-100">
                           <h5 className="text-[10px] font-black text-[#64748B] uppercase tracking-widest mb-3 flex items-center gap-2 italic">
                             <FileText size={14} className="text-blue-500" /> Guión Técnico & Instrucciones
                           </h5>
@@ -932,7 +932,7 @@ const ShootingCommand: React.FC<{
                        <div className="flex gap-4 pt-4">
                           <button 
                             onClick={() => onUpdateContent(content.id, { status: isDone ? 'Aprobado' : 'Crudo' })}
-                            className={`flex-1 py-4 rounded-2xl font-black uppercase tracking-[0.2em] text-[10px] italic transition-all flex items-center justify-center gap-3 shadow-xl ${
+                            className={`flex-1 py-4 px-4 rounded-2xl font-black uppercase tracking-wider sm:tracking-[0.2em] text-[10px] italic transition-all flex items-center justify-center gap-3 shadow-xl ${
                               isDone ? 'bg-slate-100 text-slate-400' : 'bg-emerald-500 text-white hover:scale-[1.02] active:scale-95'
                             }`}
                           >
@@ -1013,27 +1013,27 @@ const ShootingFormModal: React.FC<{
   const clientProperties = properties.filter(p => p.clientId === formData.clientId);
 
   return (
-    <div className="fixed inset-0 z-[150] flex items-center justify-center p-4 md:p-10 bg-[#0F172A]/90 backdrop-blur-xl" onClick={onClose}>
+    <div className="fixed inset-0 z-[150] flex items-center justify-center p-2.5 sm:p-4 md:p-10 bg-[#0F172A]/90 backdrop-blur-xl" onClick={onClose}>
       <motion.div 
         initial={{ y: 50, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
         exit={{ opacity: 0, y: 50 }}
-        className="bg-white rounded-[48px] shadow-2xl w-full max-w-5xl h-full md:max-h-[85vh] overflow-hidden flex flex-col"
+        className="bg-white rounded-3xl md:rounded-[48px] shadow-2xl w-full max-w-5xl max-h-[92dvh] md:max-h-[85vh] overflow-hidden flex flex-col"
         onClick={e => e.stopPropagation()}
       >
-        <div className="p-8 md:p-12 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white z-10 shrink-0">
-          <div>
-            <h3 className="text-3xl font-black text-[#0F172A] italic uppercase tracking-tighter leading-none mb-3">Planificación de Captura</h3>
+        <div className="p-4 sm:p-8 md:p-12 border-b border-slate-100 flex items-center justify-between gap-3 sticky top-0 bg-white z-10 shrink-0">
+          <div className="min-w-0">
+            <h3 className="text-xl sm:text-3xl font-black text-[#0F172A] italic uppercase tracking-tighter leading-none mb-2 sm:mb-3">Planificación de Captura</h3>
             <p className="text-[10px] font-black text-blue-600 uppercase tracking-widest italic">Configuración de Jornada de Rodaje</p>
           </div>
-          <button onClick={onClose} className="p-4 bg-slate-50 hover:bg-slate-100 rounded-3xl transition-all text-slate-400 group-hover:rotate-90">
-            <XIcon size={24} />
+          <button onClick={onClose} className="p-2.5 sm:p-4 bg-slate-50 hover:bg-slate-100 rounded-2xl sm:rounded-3xl transition-all text-slate-400 shrink-0">
+            <XIcon size={22} />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-8 md:p-12 custom-scrollbar bg-white">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
-             <div className="space-y-10">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-8 md:p-12 custom-scrollbar bg-white">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 sm:gap-12">
+             <div className="space-y-6 sm:space-y-10">
                 <div className="space-y-3">
                   <label className="text-[10px] font-black text-[#64748B] uppercase tracking-widest ml-4 flex items-center gap-2">
                     <Video size={12} className="text-blue-500" /> Título de la Jornada
@@ -1060,7 +1060,7 @@ const ShootingFormModal: React.FC<{
                   </select>
                 </div>
 
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-3 px-2">
                     <label className="text-[10px] font-black text-[#64748B] uppercase tracking-widest ml-4">Fecha de Grabación</label>
                     <div className="relative">
@@ -1140,7 +1140,7 @@ const ShootingFormModal: React.FC<{
                 </div>
              </div>
 
-             <div className="flex flex-col h-full bg-slate-50 p-8 rounded-[48px] border border-slate-100">
+             <div className="flex flex-col h-full bg-slate-50 p-4 sm:p-8 rounded-3xl sm:rounded-[48px] border border-slate-100">
                 <div className="flex items-center justify-between mb-6">
                   <h4 className="text-[10px] font-black text-[#0F172A] uppercase tracking-widest italic">Seleccionar Reel(s)</h4>
                   <span className="text-[9px] font-black bg-white px-3 py-1.5 rounded-xl border border-slate-200 text-blue-600 shadow-sm">{formData.contentIds.length} ELEGIDOS</span>
@@ -1179,12 +1179,12 @@ const ShootingFormModal: React.FC<{
           </div>
         </div>
 
-        <div className="p-8 md:p-12 border-t border-slate-100 flex flex-col md:flex-row gap-6 shrink-0 bg-white items-center">
-          <button onClick={onClose} className="px-8 py-4 text-slate-400 font-black uppercase tracking-widest text-[10px] italic hover:text-red-500 transition-all order-2 md:order-1">CANCELAR SELECCIÓN</button>
+        <div className="p-4 sm:p-8 md:p-12 border-t border-slate-100 flex flex-col md:flex-row gap-3 sm:gap-6 shrink-0 bg-white items-center">
+          <button onClick={onClose} className="w-full md:w-auto px-8 py-3.5 sm:py-4 text-slate-400 font-black uppercase tracking-widest text-[10px] italic hover:text-red-500 transition-all order-2 md:order-1">CANCELAR SELECCIÓN</button>
           <button 
             onClick={() => onSave(formData)} 
             disabled={!formData.clientId || formData.contentIds.length === 0}
-            className="flex-1 w-full py-5 bg-[#0F172A] text-white rounded-[24px] font-black uppercase tracking-[0.2em] text-[10px] italic hover:scale-[1.02] active:scale-95 transition-all shadow-2xl disabled:opacity-30 disabled:scale-100 order-1 md:order-2 flex items-center justify-center gap-3"
+            className="flex-1 w-full py-4 sm:py-5 bg-[#0F172A] text-white rounded-[24px] font-black uppercase tracking-wider sm:tracking-[0.2em] text-[10px] italic hover:scale-[1.02] active:scale-95 transition-all shadow-2xl disabled:opacity-30 disabled:scale-100 order-1 md:order-2 flex items-center justify-center gap-3"
           >
             <Save size={18} />
             GUARDAR CONFIGURACIÓN DE JORNADA
@@ -1225,34 +1225,34 @@ const ContentDetailModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 md:p-10 bg-[#0F172A]/90 backdrop-blur-xl" onClick={onClose}>
+    <div className="fixed inset-0 z-[200] flex items-center justify-center p-2.5 sm:p-4 md:p-10 bg-[#0F172A]/90 backdrop-blur-xl" onClick={onClose}>
       <motion.div 
         initial={{ scale: 0.95, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         exit={{ scale: 0.95, opacity: 0 }}
-        className="bg-white rounded-[40px] shadow-2xl w-full max-w-2xl h-full max-h-[90vh] overflow-hidden flex flex-col"
+        className="bg-white rounded-3xl sm:rounded-[40px] shadow-2xl w-full max-w-2xl max-h-[92dvh] overflow-hidden flex flex-col"
         onClick={e => e.stopPropagation()}
       >
-        <div className="p-8 border-b border-slate-100 flex items-center justify-between bg-white shrink-0">
-          <div className="flex items-center gap-4">
-             <div className="w-12 h-12 bg-purple-50 rounded-2xl flex items-center justify-center text-purple-600">
-               <Video size={24} />
+        <div className="p-4 sm:p-8 border-b border-slate-100 flex items-center justify-between gap-3 bg-white shrink-0">
+          <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+             <div className="w-10 h-10 sm:w-12 sm:h-12 bg-purple-50 rounded-2xl flex items-center justify-center text-purple-600 shrink-0">
+               <Video size={22} />
              </div>
-             <div>
-                <div className="flex items-center gap-2 mb-1">
+             <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2 mb-1">
                   <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest leading-none">{content.format}</p>
                   <span className="w-1 h-1 rounded-full bg-slate-300" />
-                  <p className="text-[10px] font-black text-blue-600 uppercase tracking-widest leading-none">{client?.name || 'Cliente Desconocido'}</p>
+                  <p className="text-[10px] font-black text-blue-600 uppercase tracking-widest leading-none truncate">{client?.name || 'Cliente Desconocido'}</p>
                 </div>
-                <h3 className="text-xl font-black text-[#0F172A] italic uppercase tracking-tighter leading-none">{content.title}</h3>
+                <h3 className="text-lg sm:text-xl font-black text-[#0F172A] italic uppercase tracking-tighter leading-tight">{content.title}</h3>
              </div>
           </div>
-          <button onClick={onClose} className="p-3 bg-slate-50 hover:bg-slate-100 rounded-2xl transition-all text-slate-400">
+          <button onClick={onClose} className="p-2.5 sm:p-3 bg-slate-50 hover:bg-slate-100 rounded-2xl transition-all text-slate-400 shrink-0">
             <XIcon size={20} />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-8 space-y-10 custom-scrollbar">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-8 space-y-6 sm:space-y-10 custom-scrollbar">
            {/* Section 1: Script (TOP) */}
            <div className="space-y-4">
               <div className="flex items-center justify-between px-1">
@@ -1270,7 +1270,7 @@ const ContentDetailModal: React.FC<{
                   value={content.script || ''}
                   onChange={(e) => onUpdate({ script: e.target.value })}
                   placeholder={canEditScript ? "Escribe el guión final aquí..." : "El guión no se puede editar hasta iniciar la jornada."}
-                  className={`w-full min-h-[180px] p-8 rounded-[32px] text-sm font-medium leading-relaxed italic border-2 transition-all outline-none resize-none shadow-inner ${
+                  className={`w-full min-h-[160px] sm:min-h-[180px] p-4 sm:p-8 rounded-3xl sm:rounded-[32px] text-sm font-medium leading-relaxed italic border-2 transition-all outline-none resize-none shadow-inner ${
                     canEditScript 
                     ? 'bg-white border-blue-100 focus:border-blue-300 text-[#0F172A]' 
                     : 'bg-slate-50 border-slate-100 text-slate-400 cursor-not-allowed'
@@ -1359,7 +1359,7 @@ const ContentDetailModal: React.FC<{
                       return timeB - timeA;
                     })
                     .map((c, i) => (
-                    <div key={i} className={`p-4 rounded-3xl border ${c.role === 'filmmaker' ? 'bg-purple-50 border-purple-100 ml-8' : 'bg-white border-slate-100 mr-8'}`}>
+                    <div key={i} className={`p-4 rounded-3xl border ${c.role === 'filmmaker' ? 'bg-purple-50 border-purple-100 ml-3 sm:ml-8' : 'bg-white border-slate-100 mr-3 sm:mr-8'}`}>
                       <div className="flex items-center justify-between mb-2">
                         <span className="text-[8px] font-black uppercase text-slate-400">{c.author} • {new Date(c.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                         <span className={`px-1.5 py-0.5 rounded-lg text-[7px] font-black uppercase ${c.role === 'filmmaker' ? 'bg-purple-100 text-purple-700' : 'bg-slate-100 text-slate-500'}`}>{c.role}</span>
@@ -1375,11 +1375,11 @@ const ContentDetailModal: React.FC<{
                   placeholder="Escribir observación técnica..."
                   value={comment}
                   onChange={(e) => setComment(e.target.value)}
-                  className="flex-1 bg-[#F8FAFC] border-2 border-slate-100 rounded-2xl px-6 py-4 text-xs font-bold outline-none focus:border-purple-200"
+                  className="flex-1 min-w-0 bg-[#F8FAFC] border-2 border-slate-100 rounded-2xl px-4 sm:px-6 py-3 sm:py-4 text-xs font-bold outline-none focus:border-purple-200"
                 />
                 <button 
                   onClick={handleAddComment}
-                  className="p-4 bg-[#0F172A] text-white rounded-2xl hover:scale-105 transition-all shadow-lg"
+                  className="p-3.5 sm:p-4 bg-[#0F172A] text-white rounded-2xl hover:scale-105 transition-all shadow-lg shrink-0"
                 >
                   <ArrowRight size={20} />
                 </button>
@@ -1387,13 +1387,13 @@ const ContentDetailModal: React.FC<{
            </div>
         </div>
 
-        <div className="p-8 bg-slate-50 border-t border-slate-100 flex items-center justify-between shrink-0">
-          <div className={`px-4 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest shadow-sm ${getStatusColor(content.status)}`}>
+        <div className="p-4 sm:p-8 bg-slate-50 border-t border-slate-100 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 shrink-0">
+          <div className={`px-4 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest shadow-sm text-center ${getStatusColor(content.status)}`}>
             Estado: {content.status === 'Crudo' ? 'CRUDO DISPONIBLE' : content.status}
           </div>
           <button 
             onClick={onClose}
-            className="px-10 py-4 bg-[#0F172A] text-white rounded-[24px] text-[10px] font-black uppercase tracking-widest shadow-xl hover:scale-105 transition-all"
+            className="w-full sm:w-auto px-6 sm:px-10 py-3.5 sm:py-4 bg-[#0F172A] text-white rounded-[24px] text-[10px] font-black uppercase tracking-widest shadow-xl hover:scale-105 transition-all"
           >
             GUARDAR Y SALIR
           </button>
@@ -1554,7 +1554,7 @@ const DesignsView: React.FC<DesignsViewProps> = ({
                       exit={{ height: 0, opacity: 0 }}
                       className="overflow-hidden bg-[#F8FAFC]/50"
                     >
-                      <div className="p-8">
+                      <div className="p-4 sm:p-8">
                          <DesignCommand 
                             sprintId={sprintItem.sprintId}
                             designs={sprintItem.designs}
@@ -1648,8 +1648,8 @@ const DesignCommand: React.FC<DesignCommandProps> = ({
                     exit={{ height: 0, opacity: 0 }}
                     className="overflow-hidden"
                   >
-                    <div className="px-8 pb-8 pt-2 space-y-6">
-                       <div className="p-6 bg-slate-50 rounded-[32px] border border-slate-100">
+                    <div className="px-4 sm:px-8 pb-6 sm:pb-8 pt-2 space-y-6">
+                       <div className="p-4 sm:p-6 bg-slate-50 rounded-3xl sm:rounded-[32px] border border-slate-100">
                           <h5 className="text-[10px] font-black text-[#64748B] uppercase tracking-widest mb-3 flex items-center gap-2 italic">
                             <Layers size={14} className="text-blue-500" /> Cuerpo del Diseño (Imágenes/Carrusel)
                           </h5>
@@ -1657,7 +1657,7 @@ const DesignCommand: React.FC<DesignCommandProps> = ({
                             value={content.designCopy || ''}
                             onChange={(e) => onUpdateContent(content.id, { designCopy: e.target.value })}
                             placeholder="Escribe el cuerpo del diseño (imágenes/carrusel) aquí..."
-                            className="w-full min-h-[150px] p-6 bg-white border-2 border-slate-100 rounded-2xl text-xs font-bold outline-none focus:border-blue-200 transition-all shadow-inner custom-scrollbar resize-none"
+                            className="w-full min-h-[150px] p-4 sm:p-6 bg-white border-2 border-slate-100 rounded-2xl text-xs font-bold outline-none focus:border-blue-200 transition-all shadow-inner custom-scrollbar resize-none"
                           />
                        </div>
 
@@ -1688,16 +1688,16 @@ const DesignCommand: React.FC<DesignCommandProps> = ({
                           </div>
                        </div>
 
-                       <div className="flex justify-end gap-2 pt-2">
+                       <div className="flex flex-col sm:flex-row justify-end gap-2 pt-2">
                          <button 
                            onClick={() => onUpdateContent(content.id, { status: 'Aprobado' })}
-                           className="px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-md"
+                           className="w-full sm:w-auto px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-md"
                          >
                            APROBAR DISEÑO
                          </button>
                          <button 
                            onClick={() => onUpdateContent(content.id, { status: 'Modificando' })}
-                           className="px-6 py-3 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-md"
+                           className="w-full sm:w-auto px-6 py-3 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-md"
                          >
                            PEDIR CAMBIOS
                          </button>

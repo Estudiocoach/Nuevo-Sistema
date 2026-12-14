@@ -710,16 +710,16 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
     <div className="max-w-5xl mx-auto space-y-10 pb-32">
       
       {/* 1. Minimalist Title */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 border-b border-slate-200/60 pb-10">
-        <div>
-          <div className="flex items-center gap-3 mb-3">
-            <Logo className="w-8 h-8" />
-            <div className="w-1.5 h-6 bg-blue-600 rounded-full"></div>
-            <h2 className="text-3xl font-black text-[#0F172A] uppercase italic tracking-tighter leading-none">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6 border-b border-slate-200/60 pb-6 sm:pb-10">
+        <div className="min-w-0">
+          <div className="flex items-center gap-3 mb-2 sm:mb-3">
+            <Logo className="w-7 h-7 sm:w-8 sm:h-8 shrink-0" />
+            <div className="w-1.5 h-6 bg-blue-600 rounded-full shrink-0"></div>
+            <h2 className="text-2xl sm:text-3xl font-black text-[#0F172A] uppercase italic tracking-tighter leading-none truncate">
               Hola, <span className="text-blue-600">{currentUser?.name || 'Admin'}.</span>
             </h2>
           </div>
-          <p className="text-[11px] font-black text-slate-400 uppercase tracking-[0.25em] mt-1 ml-4 italic flex items-center gap-3">
+          <p className="text-[10px] sm:text-[11px] font-black text-slate-400 uppercase tracking-[0.15em] sm:tracking-[0.25em] mt-1 sm:ml-4 italic flex flex-wrap items-center gap-2 sm:gap-3">
             <span>Gestión Estratégica v4.0</span>
             <span className="w-1 h-1 rounded-full bg-slate-300"></span>
             <span className="text-blue-500/80">Tienes {todoListCount} {todoListCount === 1 ? 'acción pendiente' : 'acciones pendientes'}</span>
@@ -727,12 +727,12 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
         </div>
 
         {(currentUser?.role === 'admin' || currentUser?.role === 'director') && (
-          <div className="flex items-center gap-3 bg-white p-2 border border-slate-200 rounded-2xl shadow-sm">
-            <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest pl-2">Modo:</span>
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3 bg-white p-2.5 sm:p-2 border border-slate-200 rounded-2xl shadow-sm w-full md:w-auto">
+            <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest pl-1 sm:pl-2">Modo:</span>
             <select 
               value={viewMode}
               onChange={(e) => setViewMode(e.target.value as 'quarter' | 'month')}
-              className="bg-slate-50 border-none rounded-xl px-4 py-2 text-xs font-bold text-slate-700 outline-none cursor-pointer"
+              className="flex-1 sm:flex-initial min-w-0 bg-slate-50 border-none rounded-xl px-3 sm:px-4 py-2 text-xs font-bold text-slate-700 outline-none cursor-pointer"
             >
               <option value="quarter">Trimestre</option>
               <option value="month">Mensual</option>
@@ -742,7 +742,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                <select 
                 value={activeMonth}
                 onChange={(e) => setActiveMonth(e.target.value)}
-                className="bg-slate-50 border-none rounded-xl px-4 py-2 text-xs font-bold text-slate-700 outline-none cursor-pointer"
+                className="flex-1 sm:flex-initial min-w-0 bg-slate-50 border-none rounded-xl px-3 sm:px-4 py-2 text-xs font-bold text-slate-700 outline-none cursor-pointer"
               >
                 {months.map((m, idx) => (
                   <option key={idx} value={idx}>{m}</option>
@@ -750,13 +750,13 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
               </select>
             )}
 
-            <div className="h-4 w-px bg-slate-200 mx-1"></div>
+            <div className="hidden sm:block h-4 w-px bg-slate-200 mx-1"></div>
 
-            <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest pl-2">Supervisar:</span>
+            <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest pl-1 sm:pl-2">Supervisar:</span>
             <select 
               value={selectedMemberId}
               onChange={(e) => setSelectedMemberId(e.target.value)}
-              className="bg-slate-50 border-none rounded-xl px-4 py-2 text-xs font-bold text-slate-700 outline-none cursor-pointer"
+              className="w-full sm:w-auto sm:max-w-[220px] min-w-0 bg-slate-50 border-none rounded-xl px-3 sm:px-4 py-2 text-xs font-bold text-slate-700 outline-none cursor-pointer"
             >
               <option value="all">Todo el Equipo</option>
               {users.filter(u => u.role !== 'client').map(u => (
@@ -766,7 +766,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
           </div>
         )}
 
-        <div className="flex items-center gap-4 bg-slate-50 p-2 rounded-[24px] border border-slate-100">
+        <div className="flex items-center justify-between sm:justify-start gap-3 sm:gap-4 bg-slate-50 p-2 rounded-[24px] border border-slate-100 w-fit max-w-full">
           <div className="flex -space-x-3 px-2">
             {users.slice(0, 4).map((user) => (
               <div key={user.id} className="w-10 h-10 rounded-[14px] border-2 border-white bg-slate-100 overflow-hidden shadow-sm hover:scale-110 active:scale-95 transition-all cursor-pointer">
@@ -781,7 +781,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
         </div>
       </div>
 
-      <section className="grid grid-cols-1 md:grid-cols-2 gap-10">
+      <section className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 md:gap-10">
         <AccessCard 
           onClick={() => setIsNotificationsModalOpen(true)}
           icon={<Star size={32} />}
@@ -1654,7 +1654,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
       <AnimatePresence>
         {/* Notifications Modal */}
         {isNotificationsModalOpen && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 md:p-8">
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-2.5 sm:p-4 md:p-8">
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -1666,15 +1666,15 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
               initial={{ scale: 0.95, opacity: 0, y: 20 }}
               animate={{ scale: 1, opacity: 1, y: 0 }}
               exit={{ scale: 0.95, opacity: 0, y: 20 }}
-              className="relative w-full max-w-2xl bg-white rounded-[24px] md:rounded-[48px] shadow-2xl overflow-hidden flex flex-col h-full max-h-[85vh] md:max-h-[85vh]"
+              className="relative w-full max-w-2xl bg-white rounded-3xl md:rounded-[48px] shadow-2xl overflow-hidden flex flex-col max-h-[92dvh]"
             >
-              <div className="p-6 md:p-8 border-b border-slate-100 flex flex-wrap items-center justify-between gap-4 shrink-0">
-                <div className="flex items-center gap-3 md:gap-4">
-                  <div className="p-3 md:p-4 bg-blue-50 text-blue-600 rounded-[18px] md:rounded-[24px]">
-                    <Bell className="w-6 h-6 md:w-8 md:h-8" />
+              <div className="p-4 sm:p-6 md:p-8 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3 sm:gap-4 shrink-0">
+                <div className="flex items-center gap-3 md:gap-4 min-w-0">
+                  <div className="p-2.5 sm:p-3 md:p-4 bg-blue-50 text-blue-600 rounded-[16px] md:rounded-[24px] shrink-0">
+                    <Bell className="w-5 h-5 sm:w-6 sm:h-6 md:w-8 md:h-8" />
                   </div>
-                  <div>
-                    <h2 className="text-xl md:text-2xl font-black text-[#0F172A] uppercase italic tracking-tighter">Notificaciones</h2>
+                  <div className="min-w-0">
+                    <h2 className="text-lg sm:text-xl md:text-2xl font-black text-[#0F172A] uppercase italic tracking-tighter">Notificaciones</h2>
                     <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{notifications.length} alertas</p>
                   </div>
                 </div>
@@ -1727,7 +1727,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
               </div>
 
               <motion.div 
-                className="flex-1 overflow-y-auto p-6 md:p-8 space-y-3"
+                className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 space-y-3"
                 variants={{
                   show: { transition: { staggerChildren: 0.05 } }
                 }}
@@ -1844,7 +1844,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
 
         {/* To Do List Modal */}
         {isTodoListModalOpen && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 md:p-8">
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-2.5 sm:p-4 md:p-8">
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -1856,28 +1856,28 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
               initial={{ scale: 0.95, opacity: 0, y: 20 }}
               animate={{ scale: 1, opacity: 1, y: 0 }}
               exit={{ scale: 0.95, opacity: 0, y: 20 }}
-              className="relative w-full max-w-2xl bg-[#0F172A] border border-white/10 rounded-[48px] shadow-2xl overflow-hidden flex flex-col max-h-[85vh]"
+              className="relative w-full max-w-2xl bg-[#0F172A] border border-white/10 rounded-3xl sm:rounded-[48px] shadow-2xl overflow-hidden flex flex-col max-h-[92dvh]"
             >
-              <div className="p-10 border-b border-white/5 flex items-center justify-between shrink-0">
-                <div className="flex items-center gap-4">
-                  <div className="p-4 bg-blue-500/20 text-blue-400 rounded-[24px]">
-                    <Star size={32} />
+              <div className="p-5 sm:p-8 md:p-10 border-b border-white/5 flex items-center justify-between gap-3 shrink-0">
+                <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+                  <div className="p-3 sm:p-4 bg-blue-500/20 text-blue-400 rounded-2xl sm:rounded-[24px] shrink-0">
+                    <Star size={26} />
                   </div>
-                  <div>
-                    <h2 className="text-3xl font-black text-white uppercase italic tracking-tighter">To Do List</h2>
+                  <div className="min-w-0">
+                    <h2 className="text-xl sm:text-3xl font-black text-white uppercase italic tracking-tighter">To Do List</h2>
                     <p className="text-[10px] font-black text-blue-400/50 uppercase tracking-widest mt-1">Gestión de tareas pendientes</p>
                   </div>
                 </div>
                 <button 
                   onClick={() => setIsTodoListModalOpen(false)}
-                  className="w-14 h-14 rounded-full bg-white/5 text-white flex items-center justify-center hover:bg-white/10"
+                  className="w-10 h-10 sm:w-14 sm:h-14 rounded-full bg-white/5 text-white flex items-center justify-center hover:bg-white/10 shrink-0"
                 >
-                  <ChevronDown size={32} />
+                  <ChevronDown size={24} />
                 </button>
               </div>
 
               <motion.div 
-                className="flex-1 overflow-y-auto p-10 space-y-4 custom-scrollbar"
+                className="flex-1 overflow-y-auto p-4 sm:p-8 md:p-10 space-y-3 sm:space-y-4 custom-scrollbar"
                 variants={{
                   show: { transition: { staggerChildren: 0.05 } }
                 }}
@@ -1896,22 +1896,22 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                       onSelectTask?.(task);
                       setIsTodoListModalOpen(false);
                     }}
-                    className="flex items-center justify-between p-6 rounded-[32px] bg-white/5 border border-white/5 hover:border-blue-500/50 hover:bg-white/10 transition-all cursor-pointer group"
+                    className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 p-4 sm:p-6 rounded-2xl sm:rounded-[32px] bg-white/5 border border-white/5 hover:border-blue-500/50 hover:bg-white/10 transition-all cursor-pointer group"
                   >
-                    <div className="flex items-center gap-5">
-                      <div className="w-12 h-12 rounded-2xl bg-blue-500/10 flex items-center justify-center shrink-0">
-                        <Clock size={20} className="text-blue-400" />
+                    <div className="flex items-center gap-3 sm:gap-5 min-w-0">
+                      <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-blue-500/10 flex items-center justify-center shrink-0">
+                        <Clock size={18} className="text-blue-400" />
                       </div>
-                      <div>
-                        <h4 className="text-sm font-black text-white uppercase italic tracking-tight group-hover:text-blue-400 transition-colors">{task.title}</h4>
-                        <p className="text-[10px] font-black text-white/30 uppercase tracking-widest mt-1">{task.clientName || 'Sin Cliente'} • {task.priority} • {task.status}</p>
+                      <div className="min-w-0">
+                        <h4 className="text-sm font-black text-white uppercase italic tracking-tight group-hover:text-blue-400 transition-colors truncate">{task.title}</h4>
+                        <p className="text-[10px] font-black text-white/30 uppercase tracking-widest mt-1 truncate">{task.clientName || 'Sin Cliente'} • {task.priority} • {task.status}</p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-4">
-                      <div className="px-4 py-2 rounded-xl bg-white/5 text-[10px] font-black text-white/50 uppercase tracking-widest">
+                    <div className="flex items-center gap-3 shrink-0 ml-auto">
+                      <div className="px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl bg-white/5 text-[10px] font-black text-white/50 uppercase tracking-widest">
                         Sync
                       </div>
-                      <ArrowRight size={20} className="text-white/20 group-hover:text-white group-hover:translate-x-1 transition-all" />
+                      <ArrowRight size={18} className="text-white/20 group-hover:text-white group-hover:translate-x-1 transition-all" />
                     </div>
                     </motion.div>
                 ))}
@@ -1928,7 +1928,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
 
         {/* Priority Manager Modal (Creative Director view) */}
         {isPriorityManagerOpen && (
-          <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 md:p-8">
+          <div className="fixed inset-0 z-[110] flex items-center justify-center p-2.5 sm:p-4 md:p-8">
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -1940,32 +1940,32 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
               initial={{ scale: 0.95, opacity: 0, y: 20 }}
               animate={{ scale: 1, opacity: 1, y: 0 }}
               exit={{ scale: 0.95, opacity: 0, y: 20 }}
-              className="relative w-full max-w-6xl bg-white rounded-[24px] md:rounded-[40px] shadow-2xl overflow-hidden flex flex-col h-full max-h-[92vh]"
+              className="relative w-full max-w-6xl bg-white rounded-3xl md:rounded-[40px] shadow-2xl overflow-hidden flex flex-col max-h-[92dvh]"
             >
-              <div className="p-6 md:px-10 md:py-8 border-b border-slate-100 flex items-center justify-between shrink-0">
-                <div className="flex items-center gap-4">
-                  <div className="p-3 bg-blue-50 text-blue-600 rounded-[22px]">
-                    <Calendar className="w-8 h-8" />
+              <div className="p-4 sm:p-6 md:px-10 md:py-8 border-b border-slate-100 flex items-center justify-between gap-3 shrink-0">
+                <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+                  <div className="p-2.5 sm:p-3 bg-blue-50 text-blue-600 rounded-2xl sm:rounded-[22px] shrink-0">
+                    <Calendar className="w-6 h-6 sm:w-8 sm:h-8" />
                   </div>
-                  <div>
-                    <h2 className="text-xl md:text-2xl font-black text-[#0F172A] uppercase italic tracking-tighter leading-none">
+                  <div className="min-w-0">
+                    <h2 className="text-lg sm:text-xl md:text-2xl font-black text-[#0F172A] uppercase italic tracking-tighter leading-none">
                       Establecer Prioridades del Sprint
                     </h2>
-                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-1">
+                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-1 line-clamp-2">
                       Marca las piezas prioritarias de {activeSectionClient?.fantasyName || activeSectionClient?.name || 'la empresa'} directamente desde su posición en el calendario
                     </p>
                   </div>
                 </div>
                 <button 
                   onClick={() => setIsPriorityManagerOpen(false)}
-                  className="w-10 h-10 md:w-12 md:h-12 rounded-full bg-slate-50 text-slate-900 flex items-center justify-center hover:bg-slate-100 transition-all font-black text-xs"
+                  className="w-9 h-9 sm:w-10 sm:h-10 md:w-12 md:h-12 rounded-full bg-slate-50 text-slate-900 flex items-center justify-center hover:bg-slate-100 transition-all font-black text-xs shrink-0"
                 >
                   ✕
                 </button>
               </div>
 
               {/* Calendar Workspace / Scrollable body */}
-              <div className="flex-1 overflow-y-auto p-6 md:p-10 space-y-8 bg-slate-50/50">
+              <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-10 space-y-6 sm:space-y-8 bg-slate-50/50">
                 {activeSectionSprint ? (
                   <div className="space-y-8">
                     {/* Sprint Active Selector & Details */}
@@ -2261,14 +2261,14 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
               </div>
 
               {/* Modal footer */}
-              <div className="p-6 md:px-10 border-t border-slate-100 flex items-center justify-between shrink-0 bg-white">
+              <div className="p-4 sm:p-6 md:px-10 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 shrink-0 bg-white">
                 <div className="text-[9px] font-bold text-slate-400 uppercase tracking-wider hidden sm:block">
                   Los cambios se guardan y sincronizan automáticamente
                 </div>
                 <button
                   type="button"
                   onClick={() => setIsPriorityManagerOpen(false)}
-                  className="px-8 py-3.5 bg-[#0F172A] hover:bg-slate-800 text-white text-[10px] uppercase tracking-widest font-black rounded-2xl transition-all shadow-md active:scale-95"
+                  className="w-full sm:w-auto px-6 sm:px-8 py-3.5 bg-[#0F172A] hover:bg-slate-800 text-white text-[10px] uppercase tracking-widest font-black rounded-2xl transition-all shadow-md active:scale-95 text-center"
                 >
                   Listo, Guardar Selección
                 </button>
@@ -2318,15 +2318,15 @@ const AccessCard: React.FC<{
   return (
     <button 
       onClick={onClick}
-      className={`w-full p-6 md:p-10 flex items-center justify-between group transition-all duration-500 rounded-[32px] md:rounded-[48px] border ${themes[theme]}`}
+      className={`w-full p-4 sm:p-6 md:p-10 flex items-center justify-between gap-3 group transition-all duration-500 rounded-3xl md:rounded-[48px] border ${themes[theme]}`}
     >
-      <div className="flex items-center gap-4 md:gap-8 min-w-0">
-        <div className={`w-12 h-12 md:w-20 md:h-20 rounded-[20px] md:rounded-[28px] border flex items-center justify-center transition-transform duration-500 group-hover:scale-110 group-hover:rotate-3 shrink-0 ${iconThemes[theme]}`}>
+      <div className="flex items-center gap-3 sm:gap-4 md:gap-8 min-w-0">
+        <div className={`w-12 h-12 md:w-20 md:h-20 rounded-[18px] md:rounded-[28px] border flex items-center justify-center transition-transform duration-500 group-hover:scale-110 group-hover:rotate-3 shrink-0 ${iconThemes[theme]}`}>
           {React.cloneElement(icon as React.ReactElement<{ size?: number; className?: string }>, { size: undefined, className: 'w-6 h-6 md:w-8 md:h-8' })}
         </div>
         <div className="text-left min-w-0">
-          <div className="flex items-center gap-3 mb-1">
-            <h3 className={`text-xl md:text-3xl font-black uppercase italic tracking-tighter transition-all duration-300 ${theme === 'dark' ? 'text-white' : 'text-[#0F172A]'} group-hover:translate-x-1 truncate`}>
+          <div className="flex items-center gap-2 sm:gap-3 mb-1">
+            <h3 className={`text-lg sm:text-xl md:text-3xl font-black uppercase italic tracking-tighter transition-all duration-300 ${theme === 'dark' ? 'text-white' : 'text-[#0F172A]'} group-hover:translate-x-1 truncate`}>
               {label}
             </h3>
             {count > 0 && (
@@ -2340,7 +2340,7 @@ const AccessCard: React.FC<{
           </p>
         </div>
       </div>
-      <div className={`p-3 md:p-4 rounded-xl md:rounded-2xl border transition-all duration-300 group-hover:scale-110 shrink-0 ${
+      <div className={`p-2.5 sm:p-3 md:p-4 rounded-xl md:rounded-2xl border transition-all duration-300 group-hover:scale-110 shrink-0 ${
         theme === 'dark' ? 'border-white/10 text-white/30 group-hover:text-white group-hover:bg-white/5' : 'border-slate-200 text-slate-300 group-hover:text-blue-600 group-hover:bg-white'
       }`}>
         <ArrowRight className="w-5 h-5 md:w-6 md:h-6 transition-transform group-hover:translate-x-1" />
@@ -2358,8 +2358,8 @@ const StatCard: React.FC<{ icon: React.ReactNode, label: string, value: string |
   };
 
   return (
-    <div className="p-6 md:p-8 rounded-[32px] md:rounded-[44px] bg-white border-2 border-slate-100 shadow-sm cursor-default">
-      <div className={`w-12 h-12 md:w-14 md:h-14 rounded-[16px] md:rounded-[20px] flex items-center justify-center mb-4 md:mb-6 ${colors[color] || colors.blue}`}>
+    <div className="p-4 sm:p-6 md:p-8 rounded-3xl md:rounded-[44px] bg-white border-2 border-slate-100 shadow-sm cursor-default">
+      <div className={`w-10 h-10 sm:w-12 sm:h-12 md:w-14 md:h-14 rounded-2xl md:rounded-[20px] flex items-center justify-center mb-3 sm:mb-4 md:mb-6 ${colors[color] || colors.blue}`}>
         {React.cloneElement(icon as React.ReactElement<{ size?: number }>, { size: 18 })}
       </div>
       <p className="text-[9px] md:text-[10px] font-black text-slate-400 uppercase tracking-[0.12em] md:tracking-[0.15em] leading-none mb-2 md:mb-3 truncate">{label}</p>

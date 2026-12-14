@@ -128,11 +128,54 @@
       "description": "Pricing catalog of agency services",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
-        "name": { "type": "string" },
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9._-]+$" },
+        "name": { "type": "string", "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 600 },
+        "isPublicActive": { "type": "boolean" },
+        "cost": { "type": "number" },
+        "price": { "type": "number" },
         "basePrice": { "type": "number" },
         "projections": { "type": "object" }
       }
+    },
+    "PublicService": {
+      "title": "Public Service",
+      "description": "Sanitized public service catalog exposed for on-demand orders (never contains internal cost)",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9._-]+$" },
+        "name": { "type": "string", "maxLength": 160 },
+        "price": { "type": "number" },
+        "description": { "type": "string", "maxLength": 600 },
+        "isPublicActive": { "type": "boolean" },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "name", "price"]
+    },
+    "SingleClientOrder": {
+      "title": "Single Client Order",
+      "description": "On-demand service orders for Clientes Únicos tracked by month and quarter",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9._-]+$" },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "clientName": { "type": "string", "maxLength": 160 },
+        "clientCompany": { "type": "string", "maxLength": 160 },
+        "clientPhone": { "type": "string", "maxLength": 64 },
+        "clientEmail": { "type": "string", "format": "email", "maxLength": 200 },
+        "month": {
+          "type": "string",
+          "enum": ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"]
+        },
+        "quarter": { "type": "string", "enum": ["Q1", "Q2", "Q3", "Q4"] },
+        "items": { "type": "array" },
+        "totalAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["Pendiente", "Pagado"] },
+        "source": { "type": "string", "enum": ["internal", "public_form"] },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["id", "clientId", "clientName", "month", "items", "totalAmount", "status"]
     },
     "ClientAgreement": {
       "title": "Client Agreement",
@@ -525,7 +568,15 @@
     },
     "/services/{serviceId}": {
       "schema": { "$ref": "#/entities/FinancialService" },
-      "description": "Pricing catalog"
+      "description": "Pricing catalog (internal, includes cost)"
+    },
+    "/public_services/{serviceId}": {
+      "schema": { "$ref": "#/entities/PublicService" },
+      "description": "Sanitized public service catalog for the on-demand order form (no internal cost)"
+    },
+    "/single_client_orders/{orderId}": {
+      "schema": { "$ref": "#/entities/SingleClientOrder" },
+      "description": "On-demand service orders submitted internally or from the public Clientes Únicos form"
     },
     "/agreements/{agreementId}": {
       "schema": { "$ref": "#/entities/ClientAgreement" },

@@ -131,29 +131,29 @@ export const WorkspaceModals: React.FC<WorkspaceModalsProps> = ({
               initial={{ scale: 0.9, y: 30 }}
               animate={{ scale: 1, y: 0 }}
               exit={{ scale: 0.9, y: 30 }}
-              className="bg-white rounded-[32px] shadow-2xl w-full max-w-lg overflow-hidden border border-[#E2E8F0]"
+              className="bg-white rounded-3xl sm:rounded-[32px] shadow-2xl w-full max-w-lg max-h-[92dvh] overflow-hidden border border-[#E2E8F0] flex flex-col"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="p-8 max-h-[90vh] flex flex-col">
-                <div className="flex items-center justify-between mb-6">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 bg-[#2563EB]/10 rounded-xl flex items-center justify-center">
+              <div className="p-4 sm:p-6 md:p-8 flex-1 overflow-hidden flex flex-col min-h-0">
+                <div className="flex items-center justify-between gap-3 mb-4 sm:mb-6">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 bg-[#2563EB]/10 rounded-xl flex items-center justify-center shrink-0">
                       <MessageSquare className="text-[#2563EB]" />
                     </div>
-                    <div>
-                      <h4 className="text-xl font-bold text-[#0F172A]">Historial de Feedback</h4>
-                      <p className="text-xs text-[#64748B]">{selectedContent.title}</p>
+                    <div className="min-w-0">
+                      <h4 className="text-lg sm:text-xl font-bold text-[#0F172A] truncate">Historial de Feedback</h4>
+                      <p className="text-xs text-[#64748B] truncate">{selectedContent.title}</p>
                     </div>
                   </div>
                   <button
                     onClick={onCloseFeedbackModal}
-                    className="text-[#94A3B8] hover:text-[#0F172A] p-2 hover:bg-[#F8FAFC] rounded-full transition-all"
+                    className="text-[#94A3B8] hover:text-[#0F172A] p-2 hover:bg-[#F8FAFC] rounded-full transition-all shrink-0"
                   >
                     <X size={24} />
                   </button>
                 </div>
 
-                <div className="flex-1 overflow-y-auto custom-scrollbar space-y-4 mb-6 pr-2 min-h-[300px]">
+                <div className="flex-1 overflow-y-auto custom-scrollbar space-y-4 mb-4 sm:mb-6 pr-1 sm:pr-2 min-h-[200px] sm:min-h-[260px]">
                   <div className="p-3 bg-blue-50 border border-blue-100 rounded-xl text-center mb-4">
                     <p className="text-[10px] font-bold text-blue-600 uppercase tracking-widest">
                       Tarjeta creada el: {selectedContent.createdAt || 'N/A'}
@@ -258,26 +258,26 @@ export const WorkspaceModals: React.FC<WorkspaceModalsProps> = ({
               initial={{ scale: 0.9, y: 30 }}
               animate={{ scale: 1, y: 0 }}
               exit={{ scale: 0.9, y: 30 }}
-              className="bg-white rounded-[32px] shadow-2xl w-full max-w-lg overflow-hidden border border-[#E2E8F0]"
+              className="bg-white rounded-3xl sm:rounded-[32px] shadow-2xl w-full max-w-lg max-h-[92dvh] overflow-y-auto border border-[#E2E8F0]"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="p-8">
-                <div className="flex items-center justify-between mb-6">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 bg-emerald-50 rounded-xl flex items-center justify-center text-emerald-600">
+              <div className="p-5 sm:p-8">
+                <div className="flex items-center justify-between gap-3 mb-6">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 bg-emerald-50 rounded-xl flex items-center justify-center text-emerald-600 shrink-0">
                       <Upload size={20} />
                     </div>
-                    <div>
-                      <h4 className="text-xl font-bold text-[#0F172A]">Importar Modelo</h4>
+                    <div className="min-w-0">
+                      <h4 className="text-lg sm:text-xl font-bold text-[#0F172A]">Importar Modelo</h4>
                       <p className="text-xs text-[#64748B]">Sube un archivo Excel/CSV o pega el texto.</p>
                     </div>
                   </div>
-                  <button onClick={onCloseImportModal} className="text-[#94A3B8] hover:text-[#0F172A]">
+                  <button onClick={onCloseImportModal} className="text-[#94A3B8] hover:text-[#0F172A] shrink-0">
                     <X size={24} />
                   </button>
                 </div>
 
-                <div className="mb-8 relative">
+                <div className="mb-6 sm:mb-8 relative">
                   <div className="flex justify-end mb-2">
                     <button
                       onClick={onDownloadTemplate}
@@ -286,7 +286,7 @@ export const WorkspaceModals: React.FC<WorkspaceModalsProps> = ({
                       Descargar Modelo XLSX
                     </button>
                   </div>
-                  <label className="block w-full border-2 border-dashed border-[#E2E8F0] rounded-2xl p-10 text-center hover:border-emerald-500 hover:bg-emerald-50 cursor-pointer transition-all">
+                  <label className="block w-full border-2 border-dashed border-[#E2E8F0] rounded-2xl p-6 sm:p-10 text-center hover:border-emerald-500 hover:bg-emerald-50 cursor-pointer transition-all">
                     <span className="text-sm font-bold text-[#64748B] flex flex-col items-center gap-4">
                       <Upload size={32} className="text-emerald-500" />
                       {isImporting ? 'Procesando archivo...' : 'Sube tu archivo .XLSX con la planificación'}
@@ -329,7 +329,7 @@ export const WorkspaceModals: React.FC<WorkspaceModalsProps> = ({
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
-              className="bg-white rounded-3xl shadow-2xl w-full max-w-sm overflow-hidden p-8 text-center"
+              className="bg-white rounded-3xl shadow-2xl w-full max-w-sm overflow-hidden p-5 sm:p-8 text-center"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="w-16 h-16 bg-red-50 rounded-full flex items-center justify-center mx-auto mb-6">
@@ -339,7 +339,7 @@ export const WorkspaceModals: React.FC<WorkspaceModalsProps> = ({
               <p className="text-sm text-[#64748B] mb-8">
                 Esta acción no se puede deshacer y borrará todos los datos asociados.
               </p>
-              <div className="flex gap-3">
+              <div className="flex flex-wrap gap-3">
                 <button
                   onClick={onCloseDeleteConfirmation}
                   className="flex-1 py-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-bold text-[#0F172A] hover:bg-[#F1F5F9] transition-all"
@@ -372,7 +372,7 @@ export const WorkspaceModals: React.FC<WorkspaceModalsProps> = ({
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
-              className="bg-white rounded-3xl shadow-2xl w-full max-w-sm overflow-hidden p-8"
+              className="bg-white rounded-3xl shadow-2xl w-full max-w-sm max-h-[92dvh] overflow-y-auto p-5 sm:p-8"
               onClick={(e) => e.stopPropagation()}
             >
               <h4 className="text-xl font-bold text-[#0F172A] mb-6">Agregar Nuevo Contenido</h4>
@@ -484,37 +484,37 @@ export const WorkspaceModals: React.FC<WorkspaceModalsProps> = ({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[100] flex items-center justify-center p-6 bg-[#0F172A]/80 backdrop-blur-xl"
+            className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-6 bg-[#0F172A]/80 backdrop-blur-xl"
             onClick={onCloseStorySprint}
           >
             <motion.div
               initial={{ scale: 0.9, y: 40 }}
               animate={{ scale: 1, y: 0 }}
               exit={{ scale: 0.9, y: 40 }}
-              className="bg-white rounded-[40px] shadow-2xl w-full max-w-2xl overflow-hidden border border-white/20 p-10"
+              className="bg-white rounded-3xl sm:rounded-[40px] shadow-2xl w-full max-w-2xl max-h-[92dvh] flex flex-col overflow-hidden border border-white/20 p-4 sm:p-8 md:p-10"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center justify-between mb-8">
-                <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 bg-pink-100 rounded-2xl flex items-center justify-center text-pink-600">
-                    <Sparkles size={28} />
+              <div className="flex items-center justify-between gap-3 mb-5 sm:mb-8">
+                <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+                  <div className="w-10 h-10 sm:w-12 sm:h-12 bg-pink-100 rounded-2xl flex items-center justify-center text-pink-600 shrink-0">
+                    <Sparkles size={24} />
                   </div>
-                  <div>
-                    <h3 className="text-2xl font-black text-[#0F172A] tracking-tighter uppercase italic">
+                  <div className="min-w-0">
+                    <h3 className="text-lg sm:text-2xl font-black text-[#0F172A] tracking-tighter uppercase italic truncate">
                       Propuesta de Historias
                     </h3>
-                    <p className="text-[#64748B] font-medium text-sm">Sprint • Revisa y aprueba la estrategia.</p>
+                    <p className="text-[#64748B] font-medium text-xs sm:text-sm">Sprint • Revisa y aprueba la estrategia.</p>
                   </div>
                 </div>
                 <button
                   onClick={onCloseStorySprint}
-                  className="bg-[#F1F5F9] text-[#64748B] p-3 rounded-2xl hover:text-[#0F172A] transition-all"
+                  className="bg-[#F1F5F9] text-[#64748B] p-2.5 sm:p-3 rounded-2xl hover:text-[#0F172A] transition-all shrink-0"
                 >
-                  <X size={24} />
+                  <X size={20} />
                 </button>
               </div>
 
-              <div className="max-h-[60vh] overflow-y-auto custom-scrollbar px-2">
+              <div className="flex-1 overflow-y-auto custom-scrollbar px-1 sm:px-2">
                 {(() => {
                   const sprint = sprints.find((s) => s.id === selectedStorySprint);
                   if (!sprint) return null;
@@ -535,10 +535,10 @@ export const WorkspaceModals: React.FC<WorkspaceModalsProps> = ({
                 })()}
               </div>
 
-              <div className="mt-8 pt-8 border-t border-slate-100 flex justify-end">
+              <div className="mt-5 sm:mt-8 pt-5 sm:pt-8 border-t border-slate-100 flex justify-end shrink-0">
                 <button
                   onClick={onCloseStorySprint}
-                  className="px-8 py-4 bg-slate-100 text-slate-600 rounded-2xl text-xs font-black uppercase tracking-widest hover:bg-slate-200 transition-all"
+                  className="w-full sm:w-auto px-8 py-3.5 sm:py-4 bg-slate-100 text-slate-600 rounded-2xl text-xs font-black uppercase tracking-widest hover:bg-slate-200 transition-all"
                 >
                   Cerrar Vista
                 </button>
@@ -554,19 +554,19 @@ export const WorkspaceModals: React.FC<WorkspaceModalsProps> = ({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[70] flex items-center justify-center p-6 bg-[#0F172A]/80 backdrop-blur-xl"
+            className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-6 bg-[#0F172A]/80 backdrop-blur-xl"
             onClick={onCloseClientPicker}
           >
             <motion.div
               initial={{ scale: 0.9, y: 40 }}
               animate={{ scale: 1, y: 0 }}
               exit={{ scale: 0.9, y: 40 }}
-              className="bg-white md:rounded-[40px] shadow-2xl w-full h-full md:h-auto max-w-4xl md:max-h-[85vh] flex flex-col overflow-hidden border border-white/20 p-6 md:p-10"
+              className="bg-white rounded-3xl md:rounded-[40px] shadow-2xl w-full max-h-[90dvh] md:h-auto max-w-4xl md:max-h-[85vh] flex flex-col overflow-hidden border border-white/20 p-4 sm:p-6 md:p-10"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center justify-between mb-8 flex-shrink-0">
-                <div>
-                  <h3 className="text-2xl md:text-3xl font-black text-[#0F172A] tracking-tighter uppercase italic">
+              <div className="flex items-center justify-between gap-3 mb-5 sm:mb-8 flex-shrink-0">
+                <div className="min-w-0">
+                  <h3 className="text-xl sm:text-2xl md:text-3xl font-black text-[#0F172A] tracking-tighter uppercase italic truncate">
                     Seleccionar Cuenta
                   </h3>
                   <p className="text-xs md:text-sm text-[#64748B] font-medium">
@@ -575,9 +575,9 @@ export const WorkspaceModals: React.FC<WorkspaceModalsProps> = ({
                 </div>
                 <button
                   onClick={onCloseClientPicker}
-                  className="bg-[#F1F5F9] text-[#64748B] p-3 rounded-2xl hover:text-[#0F172A] transition-all"
+                  className="bg-[#F1F5F9] text-[#64748B] p-2.5 sm:p-3 rounded-2xl hover:text-[#0F172A] transition-all shrink-0"
                 >
-                  <X size={24} />
+                  <X size={20} />
                 </button>
               </div>
 

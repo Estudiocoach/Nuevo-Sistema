@@ -107,24 +107,24 @@ export const StoriesPerformanceSection: React.FC<StoriesPerformanceSectionProps>
   }, [chartData]);
 
   return (
-    <div className="bg-white rounded-[40px] border border-slate-200 shadow-sm overflow-hidden flex flex-col h-full">
+    <div className="bg-white rounded-3xl sm:rounded-[40px] border border-slate-200 shadow-sm overflow-hidden flex flex-col h-full">
       {/* Header */}
-      <div className="p-8 border-b border-slate-100 bg-sky-50/30">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-8">
+      <div className="p-4 sm:p-8 border-b border-slate-100 bg-sky-50/30">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6 mb-6 sm:mb-8">
           <div>
             <div className="flex items-center gap-3 mb-2">
-              <div className="w-10 h-10 rounded-2xl bg-sky-100 flex items-center justify-center text-sky-600">
+              <div className="w-10 h-10 rounded-2xl bg-sky-100 flex items-center justify-center text-sky-600 shrink-0">
                 <Target size={20} />
               </div>
-              <h3 className="text-xl font-black text-slate-900 uppercase italic tracking-tighter">Performance Historias (Por Story)</h3>
+              <h3 className="text-lg sm:text-xl font-black text-slate-900 uppercase italic tracking-tighter">Performance Historias (Por Story)</h3>
             </div>
-            <p className="text-sm text-slate-500 font-medium">Métricas individuales por cada historia publicada.</p>
+            <p className="text-xs sm:text-sm text-slate-500 font-medium">Métricas individuales por cada historia publicada.</p>
           </div>
           
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 w-full sm:w-auto">
             <button 
               onClick={onOpenImport}
-              className="flex items-center gap-2 px-5 py-2.5 bg-sky-500 text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-sky-600 transition-all shadow-lg shadow-sky-200"
+              className="w-full sm:w-auto flex items-center justify-center gap-2 px-5 py-2.5 bg-sky-500 text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-sky-600 transition-all shadow-lg shadow-sky-200"
             >
               <Upload size={14} />
               Importar Historias
@@ -133,7 +133,7 @@ export const StoriesPerformanceSection: React.FC<StoriesPerformanceSectionProps>
         </div>
 
         {/* Metric Selectors */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-9 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-9 gap-2.5 sm:gap-3">
           {(Object.entries(METRICS) as [keyof typeof METRICS, typeof METRICS['views']][]).map(([key, config]) => {
             const isActive = activeMetric === key;
             const value = totals[key];
@@ -144,7 +144,7 @@ export const StoriesPerformanceSection: React.FC<StoriesPerformanceSectionProps>
                 onClick={() => setActiveMetric(key)}
                 className={`flex flex-col items-center justify-center p-3 rounded-2xl border transition-all group ${
                   isActive 
-                    ? 'border-sky-500 bg-white shadow-md scale-105 z-10' 
+                    ? 'border-sky-500 bg-white shadow-md sm:scale-105 z-10' 
                     : 'border-slate-100 hover:border-slate-200 bg-white/50'
                 }`}
               >
@@ -170,11 +170,11 @@ export const StoriesPerformanceSection: React.FC<StoriesPerformanceSectionProps>
       </div>
 
       {/* Chart Section */}
-      <div className="p-8 flex-1">
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-8 h-full">
+      <div className="p-4 sm:p-8 flex-1">
+        <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 sm:gap-8 h-full">
           {/* Main Chart */}
-          <div className="lg:col-span-3">
-            <div className="h-[400px] w-full">
+          <div className="lg:col-span-3 min-w-0">
+            <div className="h-[260px] sm:h-[400px] w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={chartData}>
                   <defs>

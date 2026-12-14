@@ -467,10 +467,10 @@ export default function PublicLandingView({ config }: PublicLandingViewProps) {
                 href={portalHref}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-4 bg-[#0F172A] text-white px-12 py-5 rounded-[24px] text-[11px] font-black uppercase tracking-widest hover:bg-blue-600 transition-all shadow-2xl shadow-slate-200 group"
+                className="inline-flex max-w-full items-center justify-center gap-3 sm:gap-4 bg-[#0F172A] text-white px-6 sm:px-12 py-4 sm:py-5 rounded-[24px] text-[11px] font-black uppercase tracking-wider sm:tracking-widest hover:bg-blue-600 transition-all shadow-2xl shadow-slate-200 group"
               >
                 Ver todas las propiedades en RE/MAX
-                <ArrowRight size={18} className="group-hover:translate-x-1 transition-transform" />
+                <ArrowRight size={18} className="group-hover:translate-x-1 transition-transform shrink-0" />
               </a>
             </div>
           )}
@@ -478,15 +478,15 @@ export default function PublicLandingView({ config }: PublicLandingViewProps) {
       </section>
 
       {/* CTA BAR */}
-      <section className="py-12 bg-blue-600 px-6">
-        <div className="max-w-6xl mx-auto flex flex-col md:flex-row items-center justify-between gap-8 text-center md:text-left">
-           <h3 className="text-2xl lg:text-3xl font-black text-white uppercase italic tracking-tighter">{config.ctaBar?.title || '¿Buscas vender tu propiedad con el mejor equipo?'}</h3>
+      <section className="py-12 bg-blue-600 px-4 sm:px-6">
+        <div className="max-w-6xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6 sm:gap-8 text-center md:text-left">
+           <h3 className="text-xl sm:text-2xl lg:text-3xl font-black text-white uppercase italic tracking-tighter">{config.ctaBar?.title || '¿Buscas vender tu propiedad con el mejor equipo?'}</h3>
            {ctaHref ? (
              <a 
               href={ctaHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="bg-[#0F172A] text-white px-10 py-5 rounded-2xl text-xs font-black uppercase tracking-widest hover:scale-105 transition-all shadow-2xl shrink-0"
+              className="w-full sm:w-auto text-center bg-[#0F172A] text-white px-6 sm:px-10 py-4 sm:py-5 rounded-2xl text-xs font-black uppercase tracking-widest hover:scale-105 transition-all shadow-2xl shrink-0"
              >
                {config.ctaBar?.buttonText || 'Explorar Portal'}
              </a>
@@ -494,7 +494,7 @@ export default function PublicLandingView({ config }: PublicLandingViewProps) {
              <button
                type="button"
                onClick={scrollToForm}
-               className="bg-[#0F172A] text-white px-10 py-5 rounded-2xl text-xs font-black uppercase tracking-widest hover:scale-105 transition-all shadow-2xl shrink-0 cursor-pointer"
+               className="w-full sm:w-auto bg-[#0F172A] text-white px-6 sm:px-10 py-4 sm:py-5 rounded-2xl text-xs font-black uppercase tracking-widest hover:scale-105 transition-all shadow-2xl shrink-0 cursor-pointer"
              >
                {config.ctaBar?.buttonText || 'Dejar Contacto'}
              </button>
@@ -671,10 +671,10 @@ export default function PublicLandingView({ config }: PublicLandingViewProps) {
       </section>
 
       {/* CTA BAR */}
-      <section className="py-20 bg-[#0F172A] relative overflow-hidden">
+      <section className="py-16 sm:py-20 bg-[#0F172A] relative overflow-hidden">
         <div className="absolute inset-0 bg-blue-600/10" />
-        <div className="max-w-6xl mx-auto px-6 relative z-10">
-          <div className="bg-white/5 backdrop-blur-3xl rounded-[40px] border border-white/10 p-12 md:p-16 flex flex-col md:flex-row items-center justify-between gap-10">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 relative z-10">
+          <div className="bg-white/5 backdrop-blur-3xl rounded-3xl sm:rounded-[40px] border border-white/10 p-6 sm:p-12 md:p-16 flex flex-col md:flex-row items-center justify-between gap-6 sm:gap-10">
             <div className="space-y-4 text-center md:text-left max-w-xl">
               <h2 className="text-2xl md:text-4xl font-black text-white uppercase italic tracking-tighter leading-tight">
                 {config.ctaBar?.title || '¿Listo para llevar tu propiedad al siguiente nivel?'}
@@ -685,7 +685,7 @@ export default function PublicLandingView({ config }: PublicLandingViewProps) {
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
               onClick={scrollToForm}
-              className="bg-white text-[#0F172A] px-10 py-5 rounded-[28px] text-xs font-black uppercase tracking-[0.15em] shadow-2xl hover:bg-blue-600 hover:text-white transition-all whitespace-nowrap"
+              className="w-full sm:w-auto bg-white text-[#0F172A] px-6 sm:px-10 py-4 sm:py-5 rounded-[28px] text-xs font-black uppercase tracking-[0.15em] shadow-2xl hover:bg-blue-600 hover:text-white transition-all whitespace-normal sm:whitespace-nowrap text-center"
             >
               {config.ctaBar?.buttonText || "Agendar Entrevista"}
             </motion.button>
@@ -694,12 +694,12 @@ export default function PublicLandingView({ config }: PublicLandingViewProps) {
       </section>
 
       {/* DEJA TU CONTACTO BUTTON (Now secondary since we have CTA Bar) */}
-      <section className="py-20 bg-white text-center">
+      <section className="py-16 sm:py-20 bg-white text-center px-4">
          <motion.button 
           whileHover={{ scale: 1.05 }}
           whileTap={{ scale: 0.95 }}
           onClick={scrollToForm}
-          className="bg-slate-50 text-slate-400 px-12 py-6 rounded-[32px] text-[10px] font-black uppercase tracking-[0.2em] border border-slate-100"
+          className="bg-slate-50 text-slate-400 px-6 sm:px-12 py-4 sm:py-6 rounded-[32px] text-[10px] font-black uppercase tracking-[0.2em] border border-slate-100 max-w-full"
          >
            {config.footer?.leadsButtonText || "Deja tu contacto"}
          </motion.button>

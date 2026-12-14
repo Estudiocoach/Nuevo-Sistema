@@ -296,6 +296,8 @@ export interface CalendarContent {
 export interface FinancialService {
   id: string;
   name: string;
+  description?: string;
+  isPublicActive?: boolean;
   cost?: number; // Costo para el equipo
   price?: number; // Precio cobrado al cliente
   basePrice?: number; // Legacy field
@@ -322,7 +324,13 @@ export interface ClientAgreement {
   clientId: string;
   serviceId: string;
   isSigned: boolean;
-  quarter: Quarter;
+  quarter?: Quarter;
+  year?: number;
+  startMonth?: string;
+  endMonth?: string;
+  activeMonths?: string[];
+  status?: 'Activo' | 'Pausado' | 'Finalizado';
+  baseMonthlyFee?: number;
   monthlyFees: {
     [month: string]: number; // e.g., "Enero": 1500
   };
@@ -346,7 +354,7 @@ export interface TeamOutput {
   contentId: string; // Ref to CalendarContent
   month?: string; // e.g., "Mayo"
   completionDate: string;
-  status: 'Pagado' | 'Hecho' | 'Listo' | 'Pendiente';
+  status: 'Pagado' | 'Hecho' | 'Aprobado' | 'Pendiente';
   notes?: string;
   finalTeamPayment?: number; // Added for individual piece payment tracking
 }
@@ -480,7 +488,7 @@ export interface CustomRole {
   createdAt?: string;
 }
 
-export type AppModule = 'admin' | 'calendar' | 'users' | 'editor' | 'diseno' | 'publicador' | 'cliente' | 'stats' | 'properties' | 'filmmaker' | 'help' | 'finance' | 'landing' | 'property_landings' | 'brand' | 'community_manager' | 'seguimiento_organico' | 'cercania' | 'anuncios' | 'estadisticas_organico' | 'notifications' | 'pixel_guide' | 'prioridades' | 'crm' | 'appointments' | 'profile';
+export type AppModule = 'admin' | 'calendar' | 'users' | 'editor' | 'diseno' | 'publicador' | 'cliente' | 'stats' | 'properties' | 'filmmaker' | 'help' | 'finance' | 'cobranzas' | 'liquidaciones_equipo' | 'dashboard_contable' | 'landing' | 'property_landings' | 'brand' | 'community_manager' | 'seguimiento_organico' | 'cercania' | 'anuncios' | 'estadisticas_organico' | 'notifications' | 'pixel_guide' | 'prioridades' | 'crm' | 'appointments' | 'profile' | 'auditoria_actividad' | 'clientes_unicos';
 
 export interface AppNotification {
   id: string;
@@ -1012,8 +1020,31 @@ export interface WeeklyReport {
   cpl?: number;
   notes?: string;
   creatives?: AdCreative[];
-  metrics?: AdMetrics;
+  metrics?: Partial<AdMetrics>;
   demographics?: DemographicsData;
   insights?: CampaignInsights;
   createdAt: string;
 }
+
+export interface SingleClientOrder {
+  id: string;
+  clientId: string;
+  clientName: string;
+  clientCompany?: string;
+  clientEmail?: string;
+  clientPhone?: string;
+  month: string;
+  quarter: Quarter;
+  items: {
+    serviceId: string;
+    serviceName: string;
+    unitPrice: number;
+    quantity: number;
+  }[];
+  totalAmount: number;
+  status: 'Pendiente' | 'Pagado';
+  source?: 'internal' | 'public_form';
+  notes?: string;
+  createdAt: string;
+}
+

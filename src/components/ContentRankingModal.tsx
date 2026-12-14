@@ -39,32 +39,32 @@ export const ContentRankingModal: React.FC<ContentRankingModalProps> = ({ isOpen
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-[130] flex items-center justify-center p-0 md:p-6 bg-[#0F172A]/90 backdrop-blur-xl" onClick={onClose}>
+        <div className="fixed inset-0 z-[130] flex items-center justify-center p-2.5 sm:p-6 bg-[#0F172A]/90 backdrop-blur-xl" onClick={onClose}>
           <motion.div
             initial={{ y: "100%", opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: "100%", opacity: 0 }}
             transition={{ type: "spring", damping: 25, stiffness: 200 }}
-            className="relative w-full h-full md:h-auto md:max-h-[90vh] md:max-w-6xl bg-white md:rounded-[40px] shadow-2xl overflow-hidden flex flex-col"
+            className="relative w-full max-h-[92dvh] md:max-h-[90vh] md:max-w-6xl bg-white rounded-3xl md:rounded-[40px] shadow-2xl overflow-hidden flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
-            <div className="p-6 md:p-14 border-b border-[#F1F5F9] bg-white sticky top-0 z-10">
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-8">
-                <div className="flex items-center gap-6">
-                  <div className="w-16 h-16 rounded-[24px] bg-purple-600 flex items-center justify-center text-white shadow-xl shadow-purple-200 shrink-0">
-                    <TrendingUp size={32} />
+            <div className="p-4 sm:p-6 md:p-10 border-b border-[#F1F5F9] bg-white sticky top-0 z-10">
+              <div className="flex items-start justify-between gap-3 sm:gap-6 mb-5 sm:mb-8">
+                <div className="flex items-center gap-3 sm:gap-6 min-w-0">
+                  <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl sm:rounded-[24px] bg-purple-600 flex items-center justify-center text-white shadow-xl shadow-purple-200 shrink-0">
+                    <TrendingUp className="w-6 h-6 sm:w-8 sm:h-8" />
                   </div>
-                  <div>
-                    <h3 className="text-2xl md:text-3xl font-black text-[#0F172A] uppercase italic tracking-tighter">Ranking de Impacto</h3>
-                    <p className="text-xs font-bold text-[#64748B] uppercase tracking-widest mt-1">Análisis de Rendimiento de Gestión Digital ({sortedContents.length} piezas)</p>
+                  <div className="min-w-0">
+                    <h3 className="text-xl sm:text-2xl md:text-3xl font-black text-[#0F172A] uppercase italic tracking-tighter leading-tight">Ranking de Impacto</h3>
+                    <p className="text-[11px] sm:text-xs font-bold text-[#64748B] uppercase tracking-wider sm:tracking-widest mt-1">Análisis de Rendimiento de Gestión Digital ({sortedContents.length} piezas)</p>
                   </div>
                 </div>
                 <button 
                   onClick={onClose}
-                  className="absolute top-6 right-6 md:static p-4 bg-slate-100 text-[#0F172A] hover:bg-slate-200 rounded-full transition-all shrink-0"
+                  className="p-2.5 sm:p-4 bg-slate-100 text-[#0F172A] hover:bg-slate-200 rounded-full transition-all shrink-0"
                 >
-                  <X size={24} />
+                  <X className="w-5 h-5 sm:w-6 sm:h-6" />
                 </button>
               </div>
 
@@ -116,7 +116,7 @@ export const ContentRankingModal: React.FC<ContentRankingModalProps> = ({ isOpen
             </div>
 
             {/* Content Area */}
-            <div className="flex-1 overflow-y-auto overscroll-contain p-6 md:p-14 bg-[#F8FAFC] custom-scrollbar">
+            <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 md:p-10 bg-[#F8FAFC] custom-scrollbar">
               {/* Table (Desktop) */}
               <div className="hidden md:block border-[4px] border-white rounded-[40px] overflow-hidden shadow-2xl shadow-slate-200 bg-white">
                 <table className="w-full border-collapse">
@@ -182,7 +182,7 @@ export const ContentRankingModal: React.FC<ContentRankingModalProps> = ({ isOpen
               </div>
 
               {/* Card List (Mobile) */}
-              <div className="md:hidden space-y-6">
+              <div className="md:hidden space-y-4">
                 {sortedContents.map((content, index) => (
                    <motion.div
                     key={content.id}
@@ -193,31 +193,31 @@ export const ContentRankingModal: React.FC<ContentRankingModalProps> = ({ isOpen
                       onSelectContent(content);
                       onClose();
                     }}
-                    className="bg-white p-8 rounded-[32px] shadow-xl shadow-slate-100 border-2 border-transparent active:border-blue-600 transition-all relative overflow-hidden group"
+                    className="bg-white p-5 rounded-3xl shadow-xl shadow-slate-100 border-2 border-transparent active:border-blue-600 transition-all relative overflow-hidden group"
                    >
                      {/* Rank Badge */}
-                     <div className={`absolute top-0 right-0 w-16 h-16 flex items-center justify-center font-black italic text-2xl opacity-10 -mr-2 -mt-2 group-active:opacity-100 group-active:text-blue-600 transition-all ${
+                     <div className={`absolute top-0 right-0 w-14 h-14 flex items-center justify-center font-black italic text-xl opacity-10 -mr-1 -mt-1 group-active:opacity-100 group-active:text-blue-600 transition-all ${
                         index === 0 ? 'text-amber-500' : 'text-slate-900'
                      }`}>
                        #{index + 1}
                      </div>
 
                      <div className="relative z-10">
-                        <div className="flex items-center gap-6 mb-6">
-                          <div className={`w-14 h-14 rounded-[22px] flex items-center justify-center text-white font-black text-lg shadow-xl ${
+                        <div className="flex items-center gap-4 mb-5">
+                          <div className={`w-12 h-12 rounded-2xl flex items-center justify-center text-white font-black text-base shadow-xl shrink-0 ${
                              content.format === 'Reel' ? 'bg-purple-600' :
                              content.format === 'Carrusel' ? 'bg-blue-600' : 'bg-[#0F172A]'
                           }`}>
                             {content.format[0]}
                           </div>
-                          <div>
+                          <div className="min-w-0">
                             <span className="text-[10px] font-black text-blue-600 uppercase tracking-widest italic">{content.format}</span>
-                            <h4 className="text-lg font-black text-[#0F172A] uppercase italic tracking-tighter leading-tight mt-1">{content.title}</h4>
+                            <h4 className="text-base font-black text-[#0F172A] uppercase italic tracking-tighter leading-tight mt-0.5 break-words">{content.title}</h4>
                             <p className="text-[10px] font-bold text-slate-400 uppercase mt-1 tracking-widest">{content.publishDate?.split('T')[0] || 'Sin fecha'}</p>
                           </div>
                         </div>
 
-                        <div className="grid grid-cols-4 gap-4 border-t border-slate-100 pt-6">
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 border-t border-slate-100 pt-4">
                           <div className="text-center">
                             <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Alcance</p>
                             <p className="text-sm font-black text-[#0F172A] italic">{(content.metrics?.views || 0).toLocaleString()}</p>
@@ -244,7 +244,7 @@ export const ContentRankingModal: React.FC<ContentRankingModalProps> = ({ isOpen
             </div>
 
             {/* Summary Bar */}
-            <div className="p-8 bg-[#0F172A] flex items-center justify-center gap-12 text-white/50 overflow-x-auto no-scrollbar whitespace-nowrap shrink-0">
+            <div className="p-4 sm:p-6 bg-[#0F172A] flex flex-wrap items-center justify-center gap-4 sm:gap-12 text-white/50 shrink-0">
               <div className="flex items-center gap-3">
                 <div className="w-2 h-2 rounded-full bg-purple-500 animate-pulse" />
                 <span className="text-[10px] font-black uppercase tracking-[0.2em]">Auditoría: {contents.length} Piezas</span>

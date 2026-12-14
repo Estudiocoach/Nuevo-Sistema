@@ -115,61 +115,61 @@ export const StoriesReportModal: React.FC<StoriesReportModalProps> = ({
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-[140] flex items-center justify-center p-0 md:p-6 bg-sky-950/20 backdrop-blur-2xl" onClick={onClose}>
+        <div className="fixed inset-0 z-[140] flex items-center justify-center p-2.5 sm:p-4 md:p-6 bg-sky-950/20 backdrop-blur-2xl" onClick={onClose}>
           <motion.div
             initial={{ scale: 0.9, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             exit={{ scale: 0.9, opacity: 0 }}
-            className="relative w-full h-full md:h-auto md:max-h-[90vh] md:max-w-5xl bg-white md:rounded-[48px] shadow-[0_50px_100px_-20px_rgba(0,0,0,0.5)] overflow-hidden flex flex-col"
+            className="relative w-full h-auto max-h-[92dvh] md:max-h-[90vh] md:max-w-5xl bg-white rounded-3xl md:rounded-[48px] shadow-[0_50px_100px_-20px_rgba(0,0,0,0.5)] overflow-hidden flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
-            <div className="p-10 border-b border-sky-50 flex items-center justify-between bg-white shrink-0">
-              <div className="flex items-center gap-8">
-                <div className="w-20 h-20 rounded-[32px] bg-sky-600 flex items-center justify-center text-white shadow-2xl shadow-sky-200 shrink-0">
-                  <FileText size={40} />
+            <div className="p-4 sm:p-6 md:p-10 border-b border-sky-50 flex items-center justify-between gap-3 bg-white shrink-0">
+              <div className="flex items-center gap-3 sm:gap-8 min-w-0">
+                <div className="w-12 h-12 sm:w-20 sm:h-20 rounded-2xl sm:rounded-[32px] bg-sky-600 flex items-center justify-center text-white shadow-2xl shadow-sky-200 shrink-0">
+                  <FileText size={24} className="sm:w-10 sm:h-10" />
                 </div>
-                <div>
-                  <h3 className="text-3xl font-black text-[#0F172A] uppercase italic tracking-tighter leading-none">Reporte de Historias</h3>
-                  <p className="text-[10px] font-black text-sky-400 uppercase tracking-[0.3em] mt-3 italic">Consolidado Q2 - {client?.name}</p>
+                <div className="min-w-0">
+                  <h3 className="text-xl sm:text-3xl font-black text-[#0F172A] uppercase italic tracking-tighter leading-none">Reporte de Historias</h3>
+                  <p className="text-[10px] font-black text-sky-400 uppercase tracking-[0.2em] sm:tracking-[0.3em] mt-2 sm:mt-3 italic truncate">Consolidado Q2 - {client?.name}</p>
                 </div>
               </div>
-              <button onClick={onClose} className="p-4 bg-slate-50 text-slate-400 hover:text-red-500 rounded-[20px] transition-all">
-                <X size={24} />
+              <button onClick={onClose} className="p-3 sm:p-4 bg-slate-50 text-slate-400 hover:text-red-500 rounded-2xl sm:rounded-[20px] transition-all shrink-0">
+                <X size={20} className="sm:w-6 sm:h-6" />
               </button>
             </div>
 
             {/* Scrollable Content */}
-            <div className="flex-1 overflow-y-auto overscroll-contain p-10 custom-scrollbar space-y-12">
+            <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 md:p-10 custom-scrollbar space-y-8 sm:space-y-12">
               
               {/* Executive Summary Cards */}
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-                 <div className="p-8 rounded-[32px] bg-slate-50 border border-slate-100 flex flex-col items-center text-center">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6">
+                 <div className="p-5 sm:p-8 rounded-3xl sm:rounded-[32px] bg-slate-50 border border-slate-100 flex flex-col items-center text-center">
                     <div className="w-12 h-12 bg-white rounded-2xl flex items-center justify-center text-sky-600 shadow-sm mb-4">
                        <Calendar size={20} />
                     </div>
-                    <h4 className="text-4xl font-black text-slate-900 italic tracking-tighter mb-1">{allStories.length}</h4>
+                    <h4 className="text-3xl sm:text-4xl font-black text-slate-900 italic tracking-tighter mb-1">{allStories.length}</h4>
                     <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Stories Totales</p>
                  </div>
-                 <div className="p-8 rounded-[32px] bg-sky-50/50 border border-sky-100 flex flex-col items-center text-center">
+                 <div className="p-5 sm:p-8 rounded-3xl sm:rounded-[32px] bg-sky-50/50 border border-sky-100 flex flex-col items-center text-center">
                     <div className="w-12 h-12 bg-white rounded-2xl flex items-center justify-center text-sky-600 shadow-sm mb-4">
                        <Eye size={20} />
                     </div>
-                    <h4 className="text-4xl font-black text-slate-900 italic tracking-tighter mb-1">{totalViews.toLocaleString()}</h4>
+                    <h4 className="text-3xl sm:text-4xl font-black text-slate-900 italic tracking-tighter mb-1">{totalViews.toLocaleString()}</h4>
                     <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Visualizaciones</p>
                  </div>
-                 <div className="p-8 rounded-[32px] bg-blue-50/50 border border-blue-100 flex flex-col items-center text-center">
+                 <div className="p-5 sm:p-8 rounded-3xl sm:rounded-[32px] bg-blue-50/50 border border-blue-100 flex flex-col items-center text-center">
                     <div className="w-12 h-12 bg-white rounded-2xl flex items-center justify-center text-blue-600 shadow-sm mb-4">
                        <Activity size={20} />
                     </div>
-                    <h4 className="text-4xl font-black text-slate-900 italic tracking-tighter mb-1">{totalReach.toLocaleString()}</h4>
+                    <h4 className="text-3xl sm:text-4xl font-black text-slate-900 italic tracking-tighter mb-1">{totalReach.toLocaleString()}</h4>
                     <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Alcance Único</p>
                  </div>
-                 <div className="p-8 rounded-[32px] bg-emerald-50/50 border border-emerald-100 flex flex-col items-center text-center">
+                 <div className="p-5 sm:p-8 rounded-3xl sm:rounded-[32px] bg-emerald-50/50 border border-emerald-100 flex flex-col items-center text-center">
                     <div className="w-12 h-12 bg-white rounded-2xl flex items-center justify-center text-emerald-600 shadow-sm mb-4">
                        <TrendingUp size={20} />
                     </div>
-                    <h4 className="text-4xl font-black text-slate-900 italic tracking-tighter mb-1">{avgEngagement}%</h4>
+                    <h4 className="text-3xl sm:text-4xl font-black text-slate-900 italic tracking-tighter mb-1">{avgEngagement}%</h4>
                     <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Engagement Promedio</p>
                  </div>
               </div>
@@ -189,8 +189,8 @@ export const StoriesReportModal: React.FC<StoriesReportModalProps> = ({
                     <h5 className="text-xl font-black text-[#0F172A] uppercase italic tracking-tighter">Desglose por Historia</h5>
                  </div>
                  
-                 <div className="overflow-hidden rounded-[40px] border border-slate-200">
-                    <table className="w-full text-left">
+                 <div className="overflow-x-auto rounded-3xl sm:rounded-[40px] border border-slate-200">
+                    <table className="w-full text-left min-w-[540px]">
                        <thead className="bg-[#0F172A] text-white">
                           <tr>
                              <th className="px-6 py-5 text-[9px] font-black uppercase tracking-widest">Narrativa / Título</th>
@@ -223,15 +223,15 @@ export const StoriesReportModal: React.FC<StoriesReportModalProps> = ({
               </div>
 
                {/* Advanced Metrics Grid */}
-               <div className="bg-[#0F172A] p-12 rounded-[56px] text-white">
-                  <h5 className="text-xs font-black text-white/40 uppercase tracking-[0.4em] mb-10">Métricas Secundarias Acumuladas</h5>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-12">
+               <div className="bg-[#0F172A] p-5 sm:p-8 md:p-12 rounded-3xl sm:rounded-[56px] text-white">
+                  <h5 className="text-xs font-black text-white/40 uppercase tracking-[0.25em] sm:tracking-[0.4em] mb-6 sm:mb-10">Métricas Secundarias Acumuladas</h5>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-6 md:gap-12">
                      <div className="group">
                         <div className="flex items-center gap-3 mb-3 text-sky-500 group-hover:translate-x-1 transition-transform">
                            <MousePointerClick size={16} />
                            <p className="text-[10px] font-black uppercase tracking-widest">Toques Stickers</p>
                         </div>
-                        <p className="text-4xl font-black italic tracking-tighter">
+                        <p className="text-2xl sm:text-4xl font-black italic tracking-tighter">
                           {allStories.reduce((acc, s) => acc + (s.metrics?.stickerTaps || 0), 0).toLocaleString()}
                         </p>
                      </div>
@@ -240,7 +240,7 @@ export const StoriesReportModal: React.FC<StoriesReportModalProps> = ({
                            <TrendingUp size={16} />
                            <p className="text-[10px] font-black uppercase tracking-widest">Seguimientos</p>
                         </div>
-                        <p className="text-4xl font-black italic tracking-tighter">
+                        <p className="text-2xl sm:text-4xl font-black italic tracking-tighter">
                           {allStories.reduce((acc, s) => acc + (s.metrics?.follows || 0), 0).toLocaleString()}
                         </p>
                      </div>
@@ -249,7 +249,7 @@ export const StoriesReportModal: React.FC<StoriesReportModalProps> = ({
                            <User size={16} />
                            <p className="text-[10px] font-black uppercase tracking-widest">Visitas Perfil</p>
                         </div>
-                        <p className="text-4xl font-black italic tracking-tighter">
+                        <p className="text-2xl sm:text-4xl font-black italic tracking-tighter">
                           {allStories.reduce((acc, s) => acc + (s.metrics?.profileVisits || 0), 0).toLocaleString()}
                         </p>
                      </div>
@@ -258,7 +258,7 @@ export const StoriesReportModal: React.FC<StoriesReportModalProps> = ({
                            <MessageSquare size={16} />
                            <p className="text-[10px] font-black uppercase tracking-widest">Suma Respuestas</p>
                         </div>
-                        <p className="text-4xl font-black italic tracking-tighter">
+                        <p className="text-2xl sm:text-4xl font-black italic tracking-tighter">
                           {totalReplies.toLocaleString()}
                         </p>
                      </div>
@@ -268,16 +268,16 @@ export const StoriesReportModal: React.FC<StoriesReportModalProps> = ({
             </div>
 
             {/* Bottom Actions */}
-            <div className="p-10 bg-slate-50 border-t border-slate-100 flex items-center justify-between">
-               <div className="flex items-center gap-4 italic font-black text-[10px] text-slate-400 uppercase tracking-widest">
-                  <AlertCircle size={16} />
-                  Reporte Narrativo Generado por Estudio Coach
+            <div className="p-4 sm:p-6 md:p-10 bg-slate-50 border-t border-slate-100 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 sm:gap-4 shrink-0">
+               <div className="flex items-center gap-3 italic font-black text-[10px] text-slate-400 uppercase tracking-widest">
+                  <AlertCircle size={16} className="shrink-0" />
+                  <span>Reporte Narrativo Generado por Estudio Coach</span>
                </div>
                <button 
                   onClick={handleExportPDF}
-                  className="px-12 py-6 bg-sky-600 text-white rounded-[28px] font-black uppercase italic tracking-widest text-[10px] hover:bg-sky-700 active:scale-95 transition-all shadow-2xl shadow-sky-200 flex items-center gap-3"
+                  className="w-full sm:w-auto justify-center px-6 sm:px-12 py-4 sm:py-6 bg-sky-600 text-white rounded-2xl sm:rounded-[28px] font-black uppercase italic tracking-widest text-[10px] hover:bg-sky-700 active:scale-95 transition-all shadow-2xl shadow-sky-200 flex items-center gap-3"
                >
-                  <Download size={20} />
+                  <Download size={18} />
                   Download Report PDF
                </button>
             </div>

@@ -301,28 +301,28 @@ export const PerformanceImportModal: React.FC<PerformanceImportModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[150] flex items-center justify-center p-4 md:p-6 bg-[#0F172A]/90 backdrop-blur-xl animate-in fade-in">
-      <div className="bg-white rounded-[36px] p-6 md:p-8 w-full max-w-5xl max-h-[92vh] overflow-y-auto custom-scrollbar shadow-2xl flex flex-col justify-between">
+    <div className="fixed inset-0 z-[150] flex items-center justify-center p-2.5 sm:p-4 md:p-6 bg-[#0F172A]/90 backdrop-blur-xl animate-in fade-in">
+      <div className="bg-white rounded-3xl sm:rounded-[36px] p-4 sm:p-6 md:p-8 w-full max-w-5xl max-h-[92dvh] overflow-y-auto custom-scrollbar shadow-2xl flex flex-col justify-between">
         
         {/* Header */}
         <div>
-          <div className="flex justify-between items-center mb-6 pb-4 border-b border-slate-100">
-            <div className="flex items-center gap-3">
-              <div className="p-3 bg-blue-50 text-blue-600 rounded-2xl">
-                <FileSpreadsheet size={24} />
+          <div className="flex justify-between items-start sm:items-center gap-3 mb-5 sm:mb-6 pb-4 border-b border-slate-100">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="p-2.5 sm:p-3 bg-blue-50 text-blue-600 rounded-2xl shrink-0">
+                <FileSpreadsheet size={22} />
               </div>
-              <div>
-                <h2 className="text-xl md:text-2xl font-black italic uppercase tracking-tighter text-slate-900">
+              <div className="min-w-0">
+                <h2 className="text-lg sm:text-xl md:text-2xl font-black italic uppercase tracking-tighter text-slate-900 leading-tight">
                   Importar Métricas Meta (Feed & Reels)
                 </h2>
-                <p className="text-xs text-slate-400 font-bold uppercase tracking-wider">
+                <p className="text-[11px] sm:text-xs text-slate-400 font-bold uppercase tracking-wider">
                   Soporta formato americano (MM/DD/AAAA) de Meta Business Suite
                 </p>
               </div>
             </div>
             <button 
               onClick={onClose}
-              className="p-2 hover:bg-slate-100 rounded-xl text-slate-400 hover:text-slate-700 transition-colors"
+              className="p-2 hover:bg-slate-100 rounded-xl text-slate-400 hover:text-slate-700 transition-colors shrink-0"
             >
               <X size={20} />
             </button>
@@ -330,11 +330,11 @@ export const PerformanceImportModal: React.FC<PerformanceImportModalProps> = ({
           
           {/* Method Tabs */}
           {parsedMetrics.length === 0 && (
-            <div className="mb-6 flex gap-2 p-1 bg-slate-100 rounded-2xl w-fit">
+            <div className="mb-6 flex flex-wrap gap-2 p-1 bg-slate-100 rounded-2xl w-full sm:w-fit">
               <button
                 type="button"
                 onClick={() => setActiveTab('upload')}
-                className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all ${
+                className={`flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all ${
                   activeTab === 'upload' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
@@ -343,7 +343,7 @@ export const PerformanceImportModal: React.FC<PerformanceImportModalProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveTab('paste')}
-                className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all ${
+                className={`flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all ${
                   activeTab === 'paste' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
@@ -356,7 +356,7 @@ export const PerformanceImportModal: React.FC<PerformanceImportModalProps> = ({
           {parsedMetrics.length === 0 && (
             <div className="grid gap-6">
               {activeTab === 'upload' ? (
-                <label className="border-3 border-dashed border-slate-200 hover:border-blue-500 bg-slate-50/50 hover:bg-blue-50/30 rounded-[28px] p-10 flex flex-col items-center justify-center cursor-pointer transition-all group">
+                <label className="border-3 border-dashed border-slate-200 hover:border-blue-500 bg-slate-50/50 hover:bg-blue-50/30 rounded-[28px] p-6 sm:p-10 flex flex-col items-center justify-center text-center cursor-pointer transition-all group">
                   <div className="p-4 bg-white shadow-md group-hover:scale-110 rounded-2xl text-blue-600 mb-3 transition-transform">
                     <Upload size={36} />
                   </div>
@@ -493,22 +493,22 @@ export const PerformanceImportModal: React.FC<PerformanceImportModalProps> = ({
 
         {/* Footer Actions */}
         {parsedMetrics.length > 0 && (
-          <div className="pt-6 border-t border-slate-100 flex flex-col md:flex-row justify-between items-center gap-3 mt-6">
+          <div className="pt-5 sm:pt-6 border-t border-slate-100 flex flex-col md:flex-row justify-between items-stretch md:items-center gap-3 mt-6">
             <span className="text-xs text-slate-400 font-medium">
               Se actualizarán los alcances, visualizaciones, likes, comentarios, compartidas y guardados en los contenidos asociados.
             </span>
-            <div className="flex gap-3 w-full md:w-auto">
+            <div className="flex flex-col-reverse sm:flex-row gap-3 w-full md:w-auto">
               <button
                 type="button"
                 onClick={onClose}
-                className="px-5 py-3 text-xs font-bold text-slate-500 hover:text-slate-800 transition-colors"
+                className="w-full sm:w-auto px-5 py-3 text-xs font-bold text-slate-500 hover:text-slate-800 transition-colors"
               >
                 Cancelar
               </button>
               <button 
                 type="button"
                 onClick={handleImport}
-                className="px-8 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl text-xs font-black uppercase tracking-wider transition-all shadow-lg shadow-blue-200 flex items-center justify-center gap-2"
+                className="w-full sm:w-auto px-6 sm:px-8 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl text-xs font-black uppercase tracking-wider transition-all shadow-lg shadow-blue-200 flex items-center justify-center gap-2"
               >
                 <Check size={16} />
                 Guardar y Sincronizar ({Object.values(associations).filter(Boolean).length})

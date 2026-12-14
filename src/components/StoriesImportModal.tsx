@@ -241,41 +241,41 @@ export const StoriesImportModal: React.FC<StoriesImportModalProps> = ({ isOpen, 
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[150] flex items-center justify-center p-6 bg-[#0F172A]/90 backdrop-blur-xl" onClick={onClose}>
+    <div className="fixed inset-0 z-[150] flex items-center justify-center p-2.5 sm:p-6 bg-[#0F172A]/90 backdrop-blur-xl" onClick={onClose}>
       <motion.div 
         initial={{ scale: 0.9, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         exit={{ scale: 0.9, opacity: 0 }}
-        className="bg-white rounded-[40px] p-10 w-full max-w-4xl max-h-[90vh] overflow-y-auto custom-scrollbar shadow-2xl"
+        className="bg-white rounded-3xl sm:rounded-[40px] p-4 sm:p-8 md:p-10 w-full max-w-4xl max-h-[92dvh] overflow-y-auto custom-scrollbar shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex justify-between items-center mb-8">
-          <div>
-            <h2 className="text-2xl font-black italic uppercase tracking-tighter">Importar Métricas Historias</h2>
+        <div className="flex justify-between items-start sm:items-center gap-3 mb-6 sm:mb-8">
+          <div className="min-w-0">
+            <h2 className="text-xl sm:text-2xl font-black italic uppercase tracking-tighter">Importar Métricas Historias</h2>
             <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mt-1">Sincroniza el rendimiento de tus stories</p>
           </div>
-          <button onClick={onClose} className="p-3 bg-slate-100 rounded-full hover:bg-red-50 hover:text-red-500 transition-all"><X size={20} /></button>
+          <button onClick={onClose} className="p-2.5 sm:p-3 bg-slate-100 rounded-full hover:bg-red-50 hover:text-red-500 transition-all shrink-0"><X size={20} /></button>
         </div>
         
         <div className="grid gap-6">
-          <label className="border-4 border-dashed border-slate-200 rounded-[32px] p-12 flex flex-col items-center justify-center cursor-pointer hover:border-sky-400 hover:bg-sky-50/10 transition-all group">
-            <Upload size={48} className="text-slate-400 mb-4 group-hover:scale-110 transition-all" />
-            <p className="text-lg font-bold text-slate-600">Subir Export de Historias (CSV)</p>
+          <label className="border-4 border-dashed border-slate-200 rounded-3xl sm:rounded-[32px] p-6 sm:p-12 flex flex-col items-center justify-center text-center cursor-pointer hover:border-sky-400 hover:bg-sky-50/10 transition-all group">
+            <Upload size={40} className="text-slate-400 mb-3 sm:mb-4 group-hover:scale-110 transition-all" />
+            <p className="text-base sm:text-lg font-bold text-slate-600">Subir Export de Historias (CSV)</p>
             <input type="file" accept=".csv" onChange={handleFileUpload} className="hidden" />
           </label>
             
           {error && <div className="p-4 bg-red-50 text-red-600 rounded-2xl flex items-center gap-2 font-bold text-xs uppercase italic tracking-widest"><AlertCircle size={16} /> {error}</div>}
           
           {parsedMetrics.length > 0 && (
-            <div className="mt-6 space-y-8">
-              <div className="flex items-center justify-between">
-                <h3 className="font-black italic uppercase tracking-tighter text-slate-900 border-b-2 border-sky-500 pb-2">Asignación de Historias (Q2)</h3>
+            <div className="mt-4 sm:mt-6 space-y-6 sm:space-y-8">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-black italic uppercase tracking-tighter text-slate-900 border-b-2 border-sky-500 pb-2">Asignación de Historias ({activeQuarter})</h3>
                 <span className="text-[10px] font-black py-1 px-3 bg-sky-100 text-sky-600 rounded-full uppercase tracking-widest">{parsedMetrics.length} Días Detectados</span>
               </div>
               
-              <div className="space-y-6 max-h-[500px] overflow-y-auto px-2 custom-scrollbar">
+              <div className="space-y-4 sm:space-y-6 max-h-[500px] overflow-y-auto px-1 sm:px-2 custom-scrollbar">
                 {parsedMetrics.map((m, i) => (
-                  <div key={i} className="bg-slate-50 rounded-[24px] p-6 border border-slate-100 group hover:shadow-xl hover:bg-white transition-all">
+                  <div key={i} className="bg-slate-50 rounded-[24px] p-4 sm:p-6 border border-slate-100 group hover:shadow-xl hover:bg-white transition-all">
                     <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
                       <div className="flex gap-4 items-center">
                         <div className="w-10 h-10 rounded-xl bg-[#0F172A] text-white flex items-center justify-center text-[10px] font-black italic">

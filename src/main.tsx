@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
 import { initGoogleAnalytics } from './lib/analytics';
+import { isDynamicImportError } from './lib/modulePreloaders';
 
 initGoogleAnalytics();
 
@@ -29,6 +30,7 @@ if (typeof window !== 'undefined') {
   } catch {}
 }
 
+
 interface ErrorBoundaryState {
   hasError: boolean;
   errorMessage: string;
@@ -47,6 +49,16 @@ class AppErrorBoundary extends React.Component<{ children: React.ReactNode }, Er
 
   componentDidCatch(error: unknown, info: React.ErrorInfo) {
     console.error('Uncaught application error:', error, info);
+    if (isDynamicImportError(error)) {
+      try {
+        const lastReload = Number(sessionStorage.getItem('coach_os_chunk_reload_at') || '0');
+        const now = Date.now();
+        if (!lastReload || now - lastReload > 15000) {
+          sessionStorage.setItem('coach_os_chunk_reload_at', String(now));
+          void this.handleHardReload();
+        }
+      } catch {}
+    }
   }
 
   private handleHardReload = async () => {

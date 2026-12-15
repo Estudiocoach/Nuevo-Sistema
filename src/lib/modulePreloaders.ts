@@ -81,6 +81,7 @@ export const moduleLoaders = {
   WorkspaceModals: () => retryDynamicImport(() => import('../components/WorkspaceModals').then((m) => ({ default: m.WorkspaceModals }))),
   AuditoriaActividadModule: () => retryDynamicImport(() => import('../components/AuditoriaActividadModule').then((m) => ({ default: m.AuditoriaActividadModule }))),
   ClientesUnicosModule: () => retryDynamicImport(() => import('../components/ClientesUnicosModule').then((m) => ({ default: m.ClientesUnicosModule }))),
+  DataMigrationModule: () => retryDynamicImport(() => import('../components/DataMigrationModule').then((m) => ({ default: m.DataMigrationModule }))),
 };
 
 const preloadedKeys = new Set<string>();
@@ -184,6 +185,9 @@ export function preloadModuleChunk(module: AppModule): void {
       break;
     case 'clientes_unicos':
       runPreload('ClientesUnicosModule', moduleLoaders.ClientesUnicosModule);
+      break;
+    case 'migracion_trimestres':
+      runPreload('DataMigrationModule', moduleLoaders.DataMigrationModule);
       break;
     default:
       break;

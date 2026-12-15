@@ -20,6 +20,8 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { db } from '../services/firebase';
+import { invalidateFsCache } from '../services/firestoreCache';
+import { cleanObject } from '../lib/firestoreErrors';
 import { setDoc, doc, collection, getDocs, query, where } from 'firebase/firestore';
 import { logCalendarActivity } from '../lib/activityLogger';
 import { Property, Campaign, Client, Quarter, CalendarSprint, CalendarContent, CalendarWeek } from '../types';
@@ -32,6 +34,7 @@ interface DataMigrationModuleProps {
   activeQuarter: Quarter;
   isAdmin: boolean;
   currentUser: { id: string; name: string };
+  onMigrationComplete?: () => void;
 }
 
 export const DataMigrationModule: React.FC<DataMigrationModuleProps> = ({
@@ -40,7 +43,8 @@ export const DataMigrationModule: React.FC<DataMigrationModuleProps> = ({
   allProperties,
   activeQuarter,
   isAdmin,
-  currentUser
+  currentUser,
+  onMigrationComplete
 }) => {
   // States
   const [sourceQuarter, setSourceQuarter] = useState<Quarter>('Q2');
@@ -61,6 +65,7 @@ export const DataMigrationModule: React.FC<DataMigrationModuleProps> = ({
   const [migrationLogs, setMigrationLogs] = useState<string[]>([]);
   const [extraCampaigns, setExtraCampaigns] = useState<Campaign[]>([]);
   const [extraProperties, setExtraProperties] = useState<Property[]>([]);
+  const [confirmMessage, setConfirmMessage] = useState<string | null>(null);
 
   // Fetch source/target quarters on demand when not already present in parent props
   useEffect(() => {
@@ -251,7 +256,7 @@ export const DataMigrationModule: React.FC<DataMigrationModuleProps> = ({
   };
 
   // Perform migration action
-  const handleRunMigration = async () => {
+  const handleRequestMigration = () => {
     if (!isAdmin) {
       toast.error('Solo los administradores tienen permisos para migrar datos.');
       return;
@@ -267,12 +272,15 @@ export const DataMigrationModule: React.FC<DataMigrationModuleProps> = ({
       return;
     }
 
-    const confirmMessage = activeTab === 'calendar'
+    const msg = activeTab === 'calendar'
       ? `¿Estás seguro de que deseas MOVER ${selectedContentIds.size} piezas de contenido de ${sourceQuarter} a ${targetQuarter}? Se eliminarán de su sprint de origen y se agregarán al sprint "Importados ${sourceQuarter}" de ${targetQuarter}.`
       : `¿Estás seguro de que deseas COPIAR ${selectedPropertyIds.size} propiedades de la cartera de ${sourceQuarter} a ${targetQuarter}? Se mantendrá el original en ${sourceQuarter} y se creará una versión actualizada en ${targetQuarter}.`;
 
-    if (!window.confirm(confirmMessage)) return;
+    setConfirmMessage(msg);
+  };
 
+  const handleRunMigration = async () => {
+    setConfirmMessage(null);
     setIsMigrating(true);
     setMigrationLogs(['Iniciando proceso de migración de datos...']);
 
@@ -388,11 +396,10 @@ export const DataMigrationModule: React.FC<DataMigrationModuleProps> = ({
           // Write both campaigns back to Firestore
           setMigrationLogs(prev => [...prev, `💾 Guardando cambios de ${clientName} en Base de Datos...`]);
           
-          const cleanSource = JSON.parse(JSON.stringify(updatedSourceCamp));
-          const cleanTarget = JSON.parse(JSON.stringify(targetCamp));
+          const cleanSource = cleanObject(JSON.parse(JSON.stringify(updatedSourceCamp)));
+          const cleanTarget = cleanObject(JSON.parse(JSON.stringify(targetCamp)));
 
           await setDoc(doc(db, 'campaigns', updatedSourceCamp.id), cleanSource);
-      toast.success("Datos guardados correctamente");
           await setDoc(doc(db, 'campaigns', targetCamp.id), cleanTarget);
 
           // Log activities in Firestore
@@ -412,6 +419,8 @@ export const DataMigrationModule: React.FC<DataMigrationModuleProps> = ({
           }
         }
 
+        invalidateFsCache(['campaigns', 'activity_logs_recent']);
+        onMigrationComplete?.();
         setMigrationLogs(prev => [...prev, '✅ ¡Migración de contenidos completada con éxito!']);
         toast.success(`Se movieron ${selectedContentIds.size} contenidos al trimestre ${targetQuarter} satisfactoriamente.`);
         setSelectedContentIds(new Set());
@@ -434,9 +443,8 @@ export const DataMigrationModule: React.FC<DataMigrationModuleProps> = ({
           };
 
           // Save as a NEW document in Firestore
-          const cleanProp = JSON.parse(JSON.stringify(updatedProperty));
+          const cleanProp = cleanObject(JSON.parse(JSON.stringify(updatedProperty)));
           await setDoc(doc(db, 'properties', newId), cleanProp);
-      toast.success("Datos guardados correctamente");
 
           // Log activity for the NEW property
           await logCalendarActivity(
@@ -453,6 +461,8 @@ export const DataMigrationModule: React.FC<DataMigrationModuleProps> = ({
           );
         }
 
+        invalidateFsCache(['properties', 'activity_logs_recent']);
+        onMigrationComplete?.();
         setMigrationLogs(prev => [...prev, '✅ ¡Copia de cartera activa completada con éxito!']);
         toast.success(`Se copiaron ${selectedPropertyIds.size} propiedades al trimestre ${targetQuarter} satisfactoriamente.`);
         setSelectedPropertyIds(new Set());
@@ -629,12 +639,14 @@ export const DataMigrationModule: React.FC<DataMigrationModuleProps> = ({
             )}
 
             <button
+              type="button"
               onClick={handleSelectAll}
-              className="px-4 py-2 bg-slate-100 hover:bg-slate-200 rounded-xl text-[10px] font-black uppercase text-slate-600 tracking-wider transition-colors flex items-center gap-2"
+              disabled={activeTab === 'calendar' ? eligibleContents.length === 0 : eligibleProperties.length === 0}
+              className="px-4 py-2 bg-slate-100 hover:bg-slate-200 rounded-xl text-[10px] font-black uppercase text-slate-600 tracking-wider transition-colors flex items-center gap-2 disabled:opacity-40 cursor-pointer"
             >
               {activeTab === 'calendar' 
-                ? (selectedContentIds.size === eligibleContents.length ? 'Desmarcar Todos' : 'Seleccionar Todos')
-                : (selectedPropertyIds.size === eligibleProperties.length ? 'Desmarcar Todos' : 'Seleccionar Todos')
+                ? (eligibleContents.length > 0 && selectedContentIds.size === eligibleContents.length ? 'Desmarcar Todos' : 'Seleccionar Todos')
+                : (eligibleProperties.length > 0 && selectedPropertyIds.size === eligibleProperties.length ? 'Desmarcar Todos' : 'Seleccionar Todos')
               }
             </button>
           </div>
@@ -803,11 +815,11 @@ export const DataMigrationModule: React.FC<DataMigrationModuleProps> = ({
         <button
           type="button"
           disabled={isMigrating || (activeTab === 'calendar' ? selectedContentIds.size === 0 : selectedPropertyIds.size === 0)}
-          onClick={handleRunMigration}
+          onClick={handleRequestMigration}
           className={`px-8 py-4 rounded-[20px] font-black text-xs uppercase tracking-widest transition-all duration-300 flex items-center justify-center gap-3 w-full md:w-auto shadow-lg ${
             isMigrating || (activeTab === 'calendar' ? selectedContentIds.size === 0 : selectedPropertyIds.size === 0)
               ? 'bg-slate-800 text-slate-600 cursor-not-allowed shadow-none'
-              : 'bg-blue-600 hover:bg-blue-500 text-white hover:scale-105 active:scale-95 shadow-blue-500/20'
+              : 'bg-blue-600 hover:bg-blue-500 text-white hover:scale-105 active:scale-95 shadow-blue-500/20 cursor-pointer'
           }`}
         >
           {isMigrating ? (
@@ -823,6 +835,31 @@ export const DataMigrationModule: React.FC<DataMigrationModuleProps> = ({
           )}
         </button>
       </div>
+
+      {confirmMessage && (
+        <div className="bg-amber-50 border-2 border-amber-200 rounded-3xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <AlertTriangle size={20} className="text-amber-600 shrink-0 mt-0.5" />
+            <p className="text-xs font-bold text-amber-950 leading-relaxed">{confirmMessage}</p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0 justify-end">
+            <button
+              type="button"
+              onClick={() => setConfirmMessage(null)}
+              className="px-4 py-2 rounded-xl bg-white border border-amber-200 text-amber-900 text-[10px] font-black uppercase tracking-wider cursor-pointer"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={handleRunMigration}
+              className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-black uppercase tracking-wider cursor-pointer shadow-sm"
+            >
+              Confirmar Migración
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Migration logs console output */}
       <AnimatePresence>

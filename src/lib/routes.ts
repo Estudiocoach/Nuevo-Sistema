@@ -32,6 +32,7 @@ export const MODULE_PATHS: Record<AppModule, string> = {
   help: '/Guia-Usuario',
   auditoria_actividad: '/Auditoria-Actividad',
   clientes_unicos: '/Clientes-Unicos',
+  migracion_trimestres: '/Migracion-Trimestres',
 };
 
 const normalizeSlug = (raw: string): string =>
@@ -118,6 +119,11 @@ const ROUTE_LOOKUP: Record<string, AppModule> = (() => {
     auditoria: 'auditoria_actividad',
     'clientes-unicos': 'clientes_unicos',
     'clientes-unicos-demanda': 'clientes_unicos',
+    migracion: 'migracion_trimestres',
+    'migracion-datos': 'migracion_trimestres',
+    'migracion-de-datos': 'migracion_trimestres',
+    'migracion-trimestres': 'migracion_trimestres',
+    'migracion-de-trimestres': 'migracion_trimestres',
   };
 
   Object.entries(aliases).forEach(([slug, mod]) => {

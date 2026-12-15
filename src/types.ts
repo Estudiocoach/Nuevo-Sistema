@@ -488,7 +488,7 @@ export interface CustomRole {
   createdAt?: string;
 }
 
-export type AppModule = 'admin' | 'calendar' | 'users' | 'editor' | 'diseno' | 'publicador' | 'cliente' | 'stats' | 'properties' | 'filmmaker' | 'help' | 'finance' | 'cobranzas' | 'liquidaciones_equipo' | 'dashboard_contable' | 'landing' | 'property_landings' | 'brand' | 'community_manager' | 'seguimiento_organico' | 'cercania' | 'anuncios' | 'estadisticas_organico' | 'notifications' | 'pixel_guide' | 'prioridades' | 'crm' | 'appointments' | 'profile' | 'auditoria_actividad' | 'clientes_unicos';
+export type AppModule = 'admin' | 'calendar' | 'users' | 'editor' | 'diseno' | 'publicador' | 'cliente' | 'stats' | 'properties' | 'filmmaker' | 'help' | 'finance' | 'cobranzas' | 'liquidaciones_equipo' | 'dashboard_contable' | 'landing' | 'property_landings' | 'brand' | 'community_manager' | 'seguimiento_organico' | 'cercania' | 'anuncios' | 'estadisticas_organico' | 'notifications' | 'pixel_guide' | 'prioridades' | 'crm' | 'appointments' | 'profile' | 'auditoria_actividad' | 'clientes_unicos' | 'migracion_trimestres';
 
 export interface AppNotification {
   id: string;
@@ -505,6 +505,10 @@ export interface AppNotification {
   isProperty?: boolean;
   isStatistic?: boolean;
   isResolved?: boolean;
+  quarter?: string;
+  propertyId?: string;
+  authorId?: string;
+  includeSelf?: boolean;
 }
 
 export interface User {
@@ -731,6 +735,21 @@ export interface LandingLead {
   sourceLandingId: string;
   status: 'nuevo' | 'contactado' | 'descartado';
   additionalData?: Record<string, string>; // For custom form fields
+  alertResolved?: boolean;
+}
+
+export interface AgencyContact {
+  id: string;
+  fullName: string;
+  businessActivity?: string;
+  city?: string;
+  instagram?: string;
+  whatsapp?: string;
+  email?: string;
+  sourcePage?: string;
+  status?: string;
+  createdAt?: string;
+  alertResolved?: boolean;
 }
 
 export interface FeaturedLink {

@@ -63,7 +63,7 @@ export const ActivityLogsReport: React.FC<ActivityLogsReportProps> = ({
         orderBy('timestamp', 'desc'),
         limit(1000)
       );
-      const rawDocs = await getDocsSmart<ActivityLog>(q, `activity_logs_${activeQuarter}_${activeClientId || 'all'}`, {
+      const rawDocs = await getDocsSmart<ActivityLog>(q, 'activity_logs_recent', {
         ttlMs: FS_TTL_OPERATIONAL,
         forceRefresh,
       });
@@ -82,12 +82,13 @@ export const ActivityLogsReport: React.FC<ActivityLogsReportProps> = ({
 
         // Client filter
         if (activeClientId && activeClientId !== 'all') {
-          if (log.clientId && log.clientId !== activeClientId) {
+          if (!log.clientId) return false;
+          if (log.clientId !== activeClientId) {
             const clientObj = clients.find(c => c.id === activeClientId);
             if (clientObj) {
-              const matchesName = 
-                (log.clientId && log.clientId.toLowerCase() === clientObj.name?.toLowerCase()) ||
-                (log.clientId && log.clientId.toLowerCase() === clientObj.fantasyName?.toLowerCase());
+              const matchesName =
+                log.clientId.toLowerCase() === (clientObj.name || '').toLowerCase() ||
+                log.clientId.toLowerCase() === (clientObj.fantasyName || '').toLowerCase();
               if (!matchesName) return false;
             } else {
               return false;
@@ -113,7 +114,7 @@ export const ActivityLogsReport: React.FC<ActivityLogsReportProps> = ({
     const contentLogs = new Map<string, ActivityLog[]>();
     
     logs.forEach(log => {
-      if (log.entityType === 'content') {
+      if (log.entityType === 'content' && log.targetId) {
         const cLogs = contentLogs.get(log.targetId) || [];
         cLogs.push(log);
         contentLogs.set(log.targetId, cLogs);
@@ -136,7 +137,7 @@ export const ActivityLogsReport: React.FC<ActivityLogsReportProps> = ({
     let countModificando = 0;
     let countRevisar = 0;
 
-    const now = new Date().getTime();
+    const now = Date.now();
 
     contentLogs.forEach(cLogs => {
       let createdTime: number | null = null;
@@ -153,7 +154,9 @@ export const ActivityLogsReport: React.FC<ActivityLogsReportProps> = ({
 
       cLogs.forEach(log => {
         const logTime = new Date(log.timestamp).getTime();
-        
+        if (isNaN(logTime)) return;
+        const details = log.details || {};
+
         if (log.action === 'CREATE') {
           createdTime = logTime;
           lastTime = logTime;
@@ -161,15 +164,15 @@ export const ActivityLogsReport: React.FC<ActivityLogsReportProps> = ({
         } else if (log.action === 'STATUS_CHANGE') {
           if (!lastTime) {
             lastTime = logTime;
-            currentState = log.details.oldValue || 'Pendiente';
+            currentState = details.oldValue || 'Pendiente';
           }
 
-          const duration = logTime - lastTime;
+          const duration = Math.max(0, logTime - lastTime);
           if (timeInState[currentState] !== undefined) {
              timeInState[currentState] += duration;
           }
 
-          currentState = log.details.newValue;
+          currentState = details.newValue || currentState;
           lastTime = logTime;
 
           if (currentState === 'En Edición') countEdicion++;
@@ -343,25 +346,38 @@ export const ActivityLogsReport: React.FC<ActivityLogsReportProps> = ({
                    <p className="text-xs font-bold uppercase">No hay movimientos registrados para {selectedClientName} en {activeQuarter || 'Q1'}.</p>
                  </div>
                ) : (
-                 displayLogs.map(log => (
-                  <div key={log.id} className="p-4 bg-white border border-slate-100 rounded-xl flex flex-col md:flex-row md:items-center justify-between text-xs gap-3">
-                    <div className="flex flex-col">
-                       <span className="font-bold text-[#0F172A] uppercase tracking-wide mb-1">
-                          {log.action === 'STATUS_CHANGE' ? `Cambio Estado: ${log.details.oldValue || '---'} ➔ ${log.details.newValue}` : 
-                           log.action === 'CREATE' ? 'Pieza de contenido creada' : log.action}
-                       </span>
-                       <span className="text-slate-500 font-medium">Contenido: <span className="font-bold text-slate-700">{log.targetName || log.targetId}</span></span>
+                 displayLogs.map(log => {
+                  const parsedDate = log.timestamp ? new Date(log.timestamp) : null;
+                  const formattedTime = parsedDate && !isNaN(parsedDate.getTime()) ? parsedDate.toLocaleString() : 'Fecha desconocida';
+                  const details = log.details || {};
+                  const statusLabel =
+                    log.action === 'STATUS_CHANGE'
+                      ? details.newValue
+                        ? `Cambio Estado: ${details.oldValue || '---'} ➔ ${details.newValue}`
+                        : details.note || 'Cambio de estado / Migración'
+                      : log.action === 'CREATE'
+                        ? 'Pieza de contenido creada'
+                        : log.action || 'Movimiento';
+
+                  return (
+                    <div key={log.id} className="p-4 bg-white border border-slate-100 rounded-xl flex flex-col md:flex-row md:items-center justify-between text-xs gap-3">
+                      <div className="flex flex-col">
+                         <span className="font-bold text-[#0F172A] uppercase tracking-wide mb-1">
+                            {statusLabel}
+                         </span>
+                         <span className="text-slate-500 font-medium">Contenido: <span className="font-bold text-slate-700">{log.targetName || log.targetId || '---'}</span></span>
+                      </div>
+                      <div className="flex flex-col items-start md:items-end gap-1">
+                        <span className="text-[10px] font-bold text-blue-600 uppercase tracking-wider">
+                          {log.userName || 'Sistema'}
+                        </span>
+                        <span className="text-[10px] font-bold text-slate-400 bg-slate-50 px-2 py-1 rounded">
+                          {formattedTime}
+                        </span>
+                      </div>
                     </div>
-                    <div className="flex flex-col items-start md:items-end gap-1">
-                      <span className="text-[10px] font-bold text-blue-600 uppercase tracking-wider">
-                        {log.userName}
-                      </span>
-                      <span className="text-[10px] font-bold text-slate-400 bg-slate-50 px-2 py-1 rounded">
-                        {new Date(log.timestamp).toLocaleString()}
-                      </span>
-                    </div>
-                  </div>
-                ))
+                  );
+                })
                )}
             </div>
           )}

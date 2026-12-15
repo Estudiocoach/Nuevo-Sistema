@@ -9,12 +9,6 @@ initGoogleAnalytics();
 
 if (typeof window !== 'undefined') {
   try {
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker
-        .getRegistrations()
-        .then((regs) => Promise.all(regs.map((r) => r.unregister().catch(() => false))))
-        .catch(() => {});
-    }
     if ('caches' in window) {
       caches
         .keys()
@@ -25,6 +19,22 @@ if (typeof window !== 'undefined') {
               .map((k) => caches.delete(k).catch(() => false))
           )
         )
+        .catch(() => {});
+    }
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker
+        .getRegistrations()
+        .then((regs) =>
+          Promise.all(
+            regs
+              .filter((r) => {
+                const scriptUrl = r.active?.scriptURL || r.installing?.scriptURL || r.waiting?.scriptURL || '';
+                return scriptUrl && !scriptUrl.endsWith('/sw.js');
+              })
+              .map((r) => r.unregister().catch(() => false))
+          )
+        )
+        .then(() => navigator.serviceWorker.register('/sw.js', { scope: '/' }))
         .catch(() => {});
     }
   } catch {}

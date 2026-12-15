@@ -64,6 +64,7 @@ interface WorkspaceModalsProps {
   clients: Client[];
   activeClientId: string | null;
   onSelectClient: (clientId: string) => void;
+  allowSelectAll?: boolean;
 
   isSelectingQuickAccess: boolean;
   onCloseQuickAccess: () => void;
@@ -103,6 +104,7 @@ export const WorkspaceModals: React.FC<WorkspaceModalsProps> = ({
   clients,
   activeClientId,
   onSelectClient,
+  allowSelectAll = true,
   isSelectingQuickAccess,
   onCloseQuickAccess,
   availableQuickAccessModules,
@@ -573,12 +575,32 @@ export const WorkspaceModals: React.FC<WorkspaceModalsProps> = ({
                     Elige la marca que deseas supervisar en el portal.
                   </p>
                 </div>
-                <button
-                  onClick={onCloseClientPicker}
-                  className="bg-[#F1F5F9] text-[#64748B] p-2.5 sm:p-3 rounded-2xl hover:text-[#0F172A] transition-all shrink-0"
-                >
-                  <X size={20} />
-                </button>
+                <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+                  {allowSelectAll && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSelectClient('all');
+                        onCloseClientPicker();
+                      }}
+                      className={`inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-[11px] font-black uppercase tracking-wider whitespace-nowrap shrink-0 transition-all cursor-pointer border ${
+                        activeClientId === 'all' || !activeClientId
+                          ? 'bg-[#0F172A] text-white border-[#0F172A] shadow-sm'
+                          : 'bg-[#F8FAFC] text-[#0F172A] border-[#E2E8F0] hover:border-[#2563EB] hover:text-[#2563EB] hover:bg-blue-50/50'
+                      }`}
+                    >
+                      <Users size={15} />
+                      <span>Ver todas las cuentas</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={onCloseClientPicker}
+                    className="bg-[#F1F5F9] text-[#64748B] p-2.5 sm:p-3 rounded-2xl hover:text-[#0F172A] transition-all shrink-0 cursor-pointer"
+                  >
+                    <X size={20} />
+                  </button>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 overflow-y-auto custom-scrollbar p-1 pb-10">

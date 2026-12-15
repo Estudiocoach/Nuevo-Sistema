@@ -40,16 +40,31 @@ const getQuarterMonthIndices = (quarter?: string) => {
   }
 };
 
-const getSuperviseRoleLabel = (role?: string) => {
+const ALLOWED_AUDIT_ROLES = new Set([
+  'editor',
+  'designer',
+  'diseñador',
+  'disenador',
+  'cm',
+  'community',
+  'community manager',
+  'community_manager',
+  'director',
+  'director creativo',
+]);
+
+const isAllowedAuditRole = (role?: string): boolean => {
+  const normalized = (role || '').trim().toLowerCase();
+  return ALLOWED_AUDIT_ROLES.has(normalized);
+};
+
+const getSuperviseRoleLabel = (role?: string): string => {
   const normalized = (role || '').trim().toLowerCase();
   if (normalized === 'editor') return 'Editor';
   if (normalized === 'designer' || normalized === 'diseñador' || normalized === 'disenador') return 'Diseñador';
-  if (normalized === 'cm' || normalized === 'community manager') return 'CM';
+  if (normalized === 'cm' || normalized === 'community' || normalized === 'community manager' || normalized === 'community_manager') return 'Community Manager';
   if (normalized === 'director' || normalized === 'director creativo') return 'Director Creativo';
-  if (normalized === 'admin') return 'Administrador';
-  if (normalized === 'filmmaker') return 'Filmmaker';
-  if (normalized === 'client') return 'Cliente';
-  return role || 'Miembro';
+  return role || '';
 };
 
 export const AuditoriaActividadModule: React.FC<AuditoriaActividadModuleProps> = ({
@@ -188,7 +203,9 @@ export const AuditoriaActividadModule: React.FC<AuditoriaActividadModuleProps> =
 
       cLogs.forEach(log => {
         const logTime = new Date(log.timestamp).getTime();
-        
+        if (isNaN(logTime)) return;
+        const details = log.details || {};
+
         if (log.action === 'CREATE') {
           createdTime = logTime;
           lastTime = logTime;
@@ -196,15 +213,15 @@ export const AuditoriaActividadModule: React.FC<AuditoriaActividadModuleProps> =
         } else if (log.action === 'STATUS_CHANGE') {
           if (!lastTime) {
             lastTime = logTime;
-            currentState = log.details.oldValue || 'Pendiente';
+            currentState = details.oldValue || 'Pendiente';
           }
 
-          const duration = logTime - lastTime;
+          const duration = Math.max(0, logTime - lastTime);
           if (timeInState[currentState] !== undefined) {
              timeInState[currentState] += duration;
           }
 
-          currentState = log.details.newValue;
+          currentState = details.newValue || currentState;
           lastTime = logTime;
 
           if (currentState === 'En Edición') countEdicion++;
@@ -258,8 +275,12 @@ export const AuditoriaActividadModule: React.FC<AuditoriaActividadModuleProps> =
   const assignedTeamData = useMemo(() => {
     if (!hasLoaded) return [];
 
-    // Find assigned user IDs from selectedClient.assignedUsers or users matching campaigns in this Q/client
-    const clientAssignedUserIds = new Set(selectedClient?.assignedUsers || []);
+    // Find assigned user IDs from selectedClient.assignedUsers (or all clients when viewing 'all')
+    const clientAssignedUserIds = new Set(
+      activeClientId === 'all'
+        ? clients.flatMap(cl => cl.assignedUsers || [])
+        : (selectedClient?.assignedUsers || [])
+    );
 
     // Also gather user IDs from contents in campaigns for this client & quarter
     const activeCamps = pool.filter(camp => {
@@ -281,47 +302,53 @@ export const AuditoriaActividadModule: React.FC<AuditoriaActividadModuleProps> =
       });
     });
 
-    // Combine both sets
+    // Combine both sets and keep only active users with allowed creative/social roles
     const allRelevantUserIds = Array.from(new Set([...clientAssignedUserIds, ...contentUserIds]));
 
-    const memberStats = allRelevantUserIds.map(userId => {
-      const userObj = users.find(u => u.id === userId);
-      const userName = userObj?.name || userObj?.email || 'Miembro';
-      const userRole = getSuperviseRoleLabel(userObj?.role);
-      const userAvatar = userObj?.avatar;
+    const memberStats = allRelevantUserIds
+      .map(userId => {
+        const userObj = users.find(u => u.id === userId);
+        if (!userObj || !isAllowedAuditRole(userObj.role)) {
+          return null;
+        }
+        const userName = userObj.name || userObj.email || '';
+        if (!userName) return null;
+        const userRole = getSuperviseRoleLabel(userObj.role);
+        const userAvatar = userObj.avatar;
 
-      // Count assigned contents in this Q and client
-      let assignedCount = 0;
-      let publishedCount = 0;
+        // Count assigned contents in this Q and client
+        let assignedCount = 0;
+        let publishedCount = 0;
 
-      activeCamps.forEach(camp => {
-        (camp.sprints || []).forEach(s => {
-          (s.weeks || []).forEach(w => {
-            (w.contents || []).forEach(c => {
-              if (c.memberId === userId) {
-                assignedCount++;
-                if (c.status === 'Publicado' || c.status === 'Aprobado') {
-                  publishedCount++;
+        activeCamps.forEach(camp => {
+          (camp.sprints || []).forEach(s => {
+            (s.weeks || []).forEach(w => {
+              (w.contents || []).forEach(c => {
+                if (c.memberId === userId) {
+                  assignedCount++;
+                  if (c.status === 'Publicado' || c.status === 'Aprobado') {
+                    publishedCount++;
+                  }
                 }
-              }
+              });
             });
           });
         });
-      });
 
-      // Count activity logs made by this user in this dataset
-      const userLogsCount = logs.filter(l => l.userId === userId || l.userName === userName).length;
+        // Count activity logs made by this user in this dataset
+        const userLogsCount = logs.filter(l => l.userId === userId || l.userName === userName).length;
 
-      return {
-        userId,
-        userName,
-        userRole,
-        userAvatar,
-        assignedCount,
-        publishedCount,
-        userLogsCount
-      };
-    });
+        return {
+          userId,
+          userName,
+          userRole,
+          userAvatar,
+          assignedCount,
+          publishedCount,
+          userLogsCount
+        };
+      })
+      .filter((m): m is NonNullable<typeof m> => m !== null);
 
     return memberStats.sort((a, b) => b.assignedCount - a.assignedCount);
   }, [hasLoaded, selectedClient, pool, activeQuarter, activeClientId, clients, users, logs]);
@@ -544,25 +571,38 @@ export const AuditoriaActividadModule: React.FC<AuditoriaActividadModuleProps> =
                     <p className="text-xs font-bold uppercase">No hay movimientos de auditoría registrados para {selectedClientName} en {activeQuarter || 'Q1'}.</p>
                   </div>
                 ) : (
-                  displayLogs.map(log => (
-                    <div key={log.id} className="p-4 bg-slate-50/80 hover:bg-slate-50 border border-slate-200/60 rounded-2xl flex flex-col md:flex-row md:items-center justify-between text-xs gap-3">
-                      <div className="flex flex-col">
-                         <span className="font-bold text-[#0F172A] uppercase tracking-wide mb-1">
-                            {log.action === 'STATUS_CHANGE' ? `Cambio Estado: ${log.details.oldValue || '---'} ➔ ${log.details.newValue}` : 
-                             log.action === 'CREATE' ? 'Pieza de contenido creada' : log.action}
-                         </span>
-                         <span className="text-slate-500 font-medium">Contenido: <span className="font-bold text-slate-700">{log.targetName || log.targetId}</span></span>
+                  displayLogs.map(log => {
+                    const details = log.details || {};
+                    const parsedDate = log.timestamp ? new Date(log.timestamp) : null;
+                    const formattedTime = parsedDate && !isNaN(parsedDate.getTime()) ? parsedDate.toLocaleString() : 'Fecha desconocida';
+                    const statusLabel =
+                      log.action === 'STATUS_CHANGE'
+                        ? details.newValue
+                          ? `Cambio Estado: ${details.oldValue || '---'} ➔ ${details.newValue}`
+                          : details.note || 'Cambio de estado / Migración'
+                        : log.action === 'CREATE'
+                          ? 'Pieza de contenido creada'
+                          : log.action || 'Movimiento';
+
+                    return (
+                      <div key={log.id} className="p-4 bg-slate-50/80 hover:bg-slate-50 border border-slate-200/60 rounded-2xl flex flex-col md:flex-row md:items-center justify-between text-xs gap-3">
+                        <div className="flex flex-col">
+                           <span className="font-bold text-[#0F172A] uppercase tracking-wide mb-1">
+                              {statusLabel}
+                           </span>
+                           <span className="text-slate-500 font-medium">Contenido: <span className="font-bold text-slate-700">{log.targetName || log.targetId || '---'}</span></span>
+                        </div>
+                        <div className="flex flex-col items-start md:items-end gap-1">
+                          <span className="text-[10px] font-black text-blue-600 uppercase tracking-wider bg-blue-50 px-2 py-0.5 rounded-md">
+                            {log.userName || 'Sistema'}
+                          </span>
+                          <span className="text-[10px] font-bold text-slate-400 bg-white px-2 py-0.5 rounded border border-slate-200">
+                            {formattedTime}
+                          </span>
+                        </div>
                       </div>
-                      <div className="flex flex-col items-start md:items-end gap-1">
-                        <span className="text-[10px] font-black text-blue-600 uppercase tracking-wider bg-blue-50 px-2 py-0.5 rounded-md">
-                          {log.userName}
-                        </span>
-                        <span className="text-[10px] font-bold text-slate-400 bg-white px-2 py-0.5 rounded border border-slate-200">
-                          {new Date(log.timestamp).toLocaleString()}
-                        </span>
-                      </div>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
            </div>

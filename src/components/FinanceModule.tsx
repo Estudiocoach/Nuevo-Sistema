@@ -178,6 +178,8 @@ const FinanceModule: React.FC<FinanceModuleProps> = ({
   const [editingElementId, setEditingElementId] = useState<string | null>(null);
   const [editingElementData, setEditingElementData] = useState<ElementValue | null>(null);
   const [isAddingElement, setIsAddingElement] = useState(false);
+  const [singleOrderToDelete, setSingleOrderToDelete] = useState<SingleClientOrder | null>(null);
+  const [isDeletingSingleOrder, setIsDeletingSingleOrder] = useState(false);
   const [editingValue, setEditingValue] = useState<string>('');
   const [newElement, setNewElement] = useState<Partial<ElementValue>>({ name: '', value: 0, category: 'General' });
   const [newServiceData, setNewServiceData] = useState<Partial<FinancialService>>({
@@ -2759,10 +2761,7 @@ const FinanceModule: React.FC<FinanceModuleProps> = ({
                                 type="button"
                                 onClick={() => {
                                   if (!onDeleteSingleClientOrder) return;
-                                  if (window.confirm(`¿Eliminar el pedido de ${order.clientName}?`)) {
-                                    onDeleteSingleClientOrder(order.id);
-                                    toast.success('Pedido eliminado de Cobranzas');
-                                  }
+                                  setSingleOrderToDelete(order);
                                 }}
                                 className="p-2.5 bg-white border border-slate-100 rounded-xl text-slate-400 hover:text-rose-600 hover:border-rose-200 transition-all cursor-pointer"
                                 title="Eliminar pedido"
@@ -4491,6 +4490,76 @@ const FinanceModule: React.FC<FinanceModuleProps> = ({
             </motion.div>
           );
         })()}
+      </AnimatePresence>
+
+      {/* Modal: Confirmación de Eliminación de Pedido Cliente Único */}
+      <AnimatePresence>
+        {singleOrderToDelete && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0F172A]/80 backdrop-blur-sm"
+            onClick={() => {
+              if (!isDeletingSingleOrder) setSingleOrderToDelete(null);
+            }}
+          >
+            <motion.div
+              initial={{ scale: 0.95, y: 12 }}
+              animate={{ scale: 1, y: 0 }}
+              exit={{ scale: 0.95, y: 12 }}
+              className="bg-white w-full max-w-md rounded-3xl p-6 sm:p-7 shadow-2xl border border-slate-100 space-y-5"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start gap-4">
+                <div className="w-12 h-12 rounded-2xl bg-rose-50 border border-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                  <AlertCircle size={22} />
+                </div>
+                <div className="space-y-1">
+                  <h3 className="text-lg font-black text-[#0F172A] tracking-tight">
+                    Confirmar eliminación
+                  </h3>
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    ¿Seguro que deseas eliminar el pedido de{' '}
+                    <span className="font-bold text-[#0F172A]">{singleOrderToDelete.clientName}</span>{' '}
+                    (${Number(singleOrderToDelete.totalAmount || 0).toLocaleString()})?
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-col-reverse sm:flex-row justify-end gap-2.5">
+                <button
+                  type="button"
+                  disabled={isDeletingSingleOrder}
+                  onClick={() => setSingleOrderToDelete(null)}
+                  className="px-5 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer disabled:opacity-50"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={isDeletingSingleOrder}
+                  onClick={async () => {
+                    if (!onDeleteSingleClientOrder || !singleOrderToDelete || isDeletingSingleOrder) return;
+                    setIsDeletingSingleOrder(true);
+                    try {
+                      await onDeleteSingleClientOrder(singleOrderToDelete.id);
+                      toast.success('Pedido eliminado de Cobranzas');
+                      setSingleOrderToDelete(null);
+                    } catch {
+                      toast.error('No se pudo eliminar el pedido');
+                    } finally {
+                      setIsDeletingSingleOrder(false);
+                    }
+                  }}
+                  className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  <Trash2 size={14} />
+                  Confirmar Eliminación
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
       </AnimatePresence>
     </div>
   );

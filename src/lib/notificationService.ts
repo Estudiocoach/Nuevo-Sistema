@@ -1,6 +1,7 @@
-import { addDoc, collection } from "firebase/firestore";
+import { addDoc, collection, doc, getDoc, setDoc } from "firebase/firestore";
 import { db } from "../services/firebase";
-import { CalendarContent, Client, Property } from "../types";
+import { AgencyContact, CalendarContent, Client, LandingLead, Property } from "../types";
+import { broadcastPushNotification } from "./pushService";
 
 export interface CreateAndNotifyInput {
   title: string;
@@ -27,6 +28,7 @@ export async function createAndNotify(input: CreateAndNotifyInput): Promise<stri
     body: input.body,
     type: input.type || "sistema",
     read: false,
+    isResolved: false,
     createdAt: nowIso,
   };
 
@@ -43,10 +45,70 @@ export async function createAndNotify(input: CreateAndNotifyInput): Promise<stri
 
   try {
     const docRef = await addDoc(collection(db, "notifications"), payloadDoc);
+    void broadcastPushNotification({
+      title: input.title,
+      body: input.body,
+      url: "/Notificaciones",
+      tag: `notif-${docRef.id}`,
+      roles: input.roles,
+      clientId: input.clientId,
+      includeSelf: input.includeSelf,
+      targetUserIds: input.targetUserIds,
+    });
     return docRef.id;
   } catch (err) {
     console.warn("Could not save notification doc:", err);
     return null;
+  }
+}
+
+export async function createNotificationOnce(
+  deterministicId: string,
+  input: CreateAndNotifyInput
+): Promise<{ created: boolean; docData?: Record<string, any> }> {
+  const cleanId = deterministicId.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 120);
+  const nowIso = new Date().toISOString();
+  const payloadDoc: Record<string, any> = {
+    title: input.title,
+    body: input.body,
+    type: input.type || "sistema",
+    read: false,
+    isResolved: false,
+    createdAt: nowIso,
+  };
+
+  if (input.roles && input.roles.length > 0) payloadDoc.roles = input.roles;
+  if (input.clientId) payloadDoc.clientId = input.clientId;
+  if (input.target) payloadDoc.target = input.target;
+  if (input.propertyId) payloadDoc.propertyId = input.propertyId;
+  if (input.isProperty !== undefined) payloadDoc.isProperty = input.isProperty;
+  if (input.isStatistic !== undefined) payloadDoc.isStatistic = input.isStatistic;
+  if (input.isContent !== undefined) payloadDoc.isContent = input.isContent;
+  if (input.quarter) payloadDoc.quarter = input.quarter;
+  if (input.userId) payloadDoc.userId = input.userId;
+  if (input.authorId) payloadDoc.authorId = input.authorId;
+
+  try {
+    const ref = doc(db, "notifications", cleanId);
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      return { created: false };
+    }
+    await setDoc(ref, payloadDoc);
+    void broadcastPushNotification({
+      title: input.title,
+      body: input.body,
+      url: "/Notificaciones",
+      tag: `notif-${cleanId}`,
+      roles: input.roles,
+      clientId: input.clientId,
+      includeSelf: input.includeSelf,
+      targetUserIds: input.targetUserIds,
+    });
+    return { created: true, docData: { id: cleanId, ...payloadDoc } };
+  } catch (err) {
+    console.warn("Could not save deterministic notification doc:", err);
+    return { created: false };
   }
 }
 
@@ -221,6 +283,81 @@ export const buildPropertySystemAlerts = (
   return alerts;
 };
 
+export interface LandingLeadSystemAlert {
+  id: string;
+  leadId: string;
+  leadSource: 'agent_landing' | 'agency_landing';
+  isLandingLeadAlert: true;
+  clientId?: string;
+  clientName: string;
+  quarter?: string;
+  title: string;
+  body: string;
+  type: 'sistema';
+  read: boolean;
+  isResolved: boolean;
+  createdAt: string;
+  author: string;
+}
+
+export const buildLandingLeadSystemAlerts = (
+  leads: LandingLead[] = [],
+  agencyContacts: AgencyContact[] = [],
+  clients: Client[] = []
+): LandingLeadSystemAlert[] => {
+  const alerts: LandingLeadSystemAlert[] = [];
+
+  leads.forEach((lead) => {
+    if (!lead?.id) return;
+    const clientObj = clients.find((c) => c.id === lead.clientId);
+    const clientName = clientObj?.fantasyName || clientObj?.name || 'Landing Agente';
+    const isResolved = Boolean(lead.alertResolved) || Boolean(lead.status && lead.status !== 'nuevo');
+    const contactBits = [lead.phone, lead.email].filter(Boolean).join(' · ');
+
+    alerts.push({
+      id: `lead-agent-${lead.id}`,
+      leadId: lead.id,
+      leadSource: 'agent_landing',
+      isLandingLeadAlert: true,
+      clientId: lead.clientId,
+      clientName,
+      quarter: lead.quarter,
+      title: `${clientName} • Nuevo Lead desde Landing Page`,
+      body: `${lead.name || 'Nuevo contacto'} completó el formulario de la landing${contactBits ? ` (${contactBits})` : ''}.`,
+      type: 'sistema',
+      read: isResolved,
+      isResolved,
+      createdAt: lead.date || new Date().toISOString(),
+      author: 'Landing Page',
+    });
+  });
+
+  agencyContacts.forEach((contact) => {
+    if (!contact?.id) return;
+    const isResolved = Boolean(contact.alertResolved) || Boolean(contact.status && contact.status !== 'nuevo');
+    const infoParts = [contact.businessActivity, contact.city, contact.whatsapp || contact.email]
+      .filter(Boolean)
+      .join(' · ');
+
+    alerts.push({
+      id: `lead-agency-${contact.id}`,
+      leadId: contact.id,
+      leadSource: 'agency_landing',
+      isLandingLeadAlert: true,
+      clientName: 'Web Agencia',
+      title: 'Landing Web Agencia • Nuevo Formulario Completado',
+      body: `${contact.fullName || 'Nuevo usuario'} completó el formulario web${infoParts ? ` (${infoParts})` : ''}.`,
+      type: 'sistema',
+      read: isResolved,
+      isResolved,
+      createdAt: contact.createdAt || new Date().toISOString(),
+      author: 'Landing Web',
+    });
+  });
+
+  return alerts;
+};
+
 export const getNotificationForStatusChange = (
   content: CalendarContent,
   oldStatus: string,
@@ -276,6 +413,31 @@ export const getPropertyCreatedNotification = (propertyName: string): { title: s
     title: 'Nueva Propiedad Creada',
     body: `Se ha creado una nueva propiedad: "${propertyName}"`,
     roles: ['editor', 'designer', 'admin', 'director'] // Excepto CM
+  };
+};
+
+export const getAudienceLoadedNotification = (clientName?: string): { title: string; body: string; roles: string[] } => {
+  return {
+    title: clientName ? `${clientName} • Datos en Sobre la Audiencia` : 'Datos Cargados en Sobre la Audiencia',
+    body: clientName
+      ? `Se cargaron datos por primera vez en "Sobre la audiencia" para ${clientName}.`
+      : 'Se cargaron datos por primera vez en la sección "Sobre la audiencia".',
+    roles: ['admin', 'director', 'client'],
+  };
+};
+
+export const getWeeklyFollowCompletedNotification = (
+  month: string,
+  week: number,
+  count: number,
+  clientName?: string
+): { title: string; body: string; roles: string[] } => {
+  return {
+    title: clientName
+      ? `${clientName} • Seguimiento Semanal Completado (W${week})`
+      : `Seguimiento Semanal Completado (W${week})`,
+    body: `La Community finalizó el seguimiento semanal de la Semana ${week} (${month}) con ${count} perfiles registrados.`,
+    roles: ['admin', 'director', 'client'],
   };
 };
 

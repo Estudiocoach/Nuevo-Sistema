@@ -15,6 +15,8 @@ import {
   getDoc,
   getDocs,
   limit,
+  onSnapshot,
+  orderBy,
   query,
   setDoc,
   updateDoc,
@@ -22,6 +24,7 @@ import {
 } from 'firebase/firestore';
 import {
   Activity,
+  ArrowRightLeft,
   BarChart3,
   Bell,
   BookOpen,
@@ -30,6 +33,7 @@ import {
   Calendar,
   ChevronDown,
   ClipboardCheck,
+  Clock,
   Compass,
   CreditCard,
   Film,
@@ -71,6 +75,7 @@ import {
 } from './services/firestoreCache';
 import { googleCalendarService } from './services/googleCalendarService';
 import {
+  AgencyContact,
   AgentLandingPage,
   AppModule,
   AppNotification,
@@ -115,7 +120,22 @@ import {
 } from './lib/campaignUtils';
 import { handleFirestoreError, OperationType } from './lib/firestoreErrors';
 import { moduleLoaders, preloadGlobalModals, preloadModuleChunk, retryDynamicImport } from './lib/modulePreloaders';
-import { createAndNotify } from './lib/notificationService';
+import {
+  buildLandingLeadSystemAlerts,
+  buildPropertySystemAlerts,
+  createAndNotify,
+  createNotificationOnce,
+  getAudienceLoadedNotification,
+  getPropertyCreatedNotification,
+  getWeeklyFollowCompletedNotification,
+  isSystemAlertComment,
+  parseTimestamp,
+} from './lib/notificationService';
+import {
+  broadcastPushNotification,
+  showDeviceNotification,
+  syncExistingPushSubscription,
+} from './lib/pushService';
 import { findPublicNeighborhoodPillar, findPublicPropertyLanding } from './lib/propertyLandingsService';
 import { getPathForModule, resolveModuleFromPath } from './lib/routes';
 import {
@@ -168,6 +188,7 @@ const ProductionQueueView = lazy(moduleLoaders.ProductionQueueView);
 const WorkspaceModals = lazy(moduleLoaders.WorkspaceModals);
 const AuditoriaActividadModule = lazy(moduleLoaders.AuditoriaActividadModule);
 const ClientesUnicosModule = lazy(moduleLoaders.ClientesUnicosModule);
+const DataMigrationModule = lazy(moduleLoaders.DataMigrationModule);
 const ContactFormModal = lazy(moduleLoaders.ContactFormModal);
 const CalendarTemplateModal = lazy(() =>
   retryDynamicImport(() => import('./components/CalendarTemplateModal').then((m) => ({ default: m.CalendarTemplateModal })))
@@ -210,6 +231,7 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, AppModule[]> = {
     'dashboard_contable',
     'finance',
     'admin',
+    'migracion_trimestres',
     'auditoria_actividad',
     'users',
     'profile',
@@ -226,6 +248,7 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, AppModule[]> = {
     'dashboard_contable',
     'finance',
     'admin',
+    'migracion_trimestres',
     'auditoria_actividad',
     'users',
     'profile',
@@ -259,6 +282,18 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, AppModule[]> = {
     'dashboard_contable',
     'finance',
     'auditoria_actividad',
+    'profile',
+    'help',
+  ],
+  asistente: [
+    'prioridades',
+    'notifications',
+    'calendar',
+    'properties',
+    'crm',
+    'appointments',
+    'clientes_unicos',
+    'brand',
     'profile',
     'help',
   ],
@@ -459,6 +494,9 @@ export function App() {
   const [allOrganicFollows, setAllOrganicFollows] = useState<OrganicFollow[]>([]);
   const [allNotifications, setAllNotifications] = useState<AppNotification[]>([]);
   const [allLeads, setAllLeads] = useState<LandingLead[]>([]);
+  const [allAgencyContacts, setAllAgencyContacts] = useState<AgencyContact[]>([]);
+  const audienceNotifiedClientsRef = useRef<Set<string>>(new Set());
+  const weeklyFollowNotifiedRef = useRef<Set<string>>(new Set());
 
   // Finance & Clientes Únicos collections
   const [allServices, setAllServices] = useState<FinancialService[]>([]);
@@ -502,6 +540,15 @@ export function App() {
   const [focusedContactId, setFocusedContactId] = useState<string | null>(null);
 
   const syncedPublicServicesSessionRef = useRef(false);
+  const seenNotifIdsRef = useRef<Set<string>>(new Set());
+  const seenCommentKeysRef = useRef<Set<string>>(new Set());
+  const seenLeadIdsRef = useRef<Set<string>>(new Set());
+  const seenAgencyContactIdsRef = useRef<Set<string>>(new Set());
+  const notifiedEventsSessionRef = useRef<Set<string>>(new Set());
+  const allClientsRef = useRef<Client[]>([]);
+  allClientsRef.current = allClients;
+  const authUserRef = useRef<User | null>(null);
+  authUserRef.current = authUser;
 
   // Listen to browser navigation events
   useEffect(() => {
@@ -946,6 +993,7 @@ export function App() {
           followersData,
           organicData,
           leadsData,
+          agencyContactsData,
           elementValuesData,
           outputsData,
         ] = await Promise.all([
@@ -962,6 +1010,7 @@ export function App() {
           isInternalStaff ? safeGet<Follower>('followers', 'followers', FS_TTL_LISTS) : Promise.resolve([]),
           isInternalStaff ? safeGet<OrganicFollow>('organic_follows', 'organic_follows', FS_TTL_LISTS) : Promise.resolve([]),
           isInternalStaff ? safeGet<LandingLead>('leads', 'leads', FS_TTL_OPERATIONAL) : Promise.resolve([]),
+          isAdmin ? safeGet<AgencyContact>('agency_contacts', 'agency_contacts', FS_TTL_OPERATIONAL) : Promise.resolve([]),
           isInternalStaff ? safeGet<ElementValue>('element_values', 'element_values', FS_TTL_STATIC) : Promise.resolve([]),
           isInternalStaff ? safeGet<TeamOutput>('team_output', 'team_output', FS_TTL_OPERATIONAL) : Promise.resolve([]),
         ]);
@@ -975,7 +1024,23 @@ export function App() {
           const mergedPerms: Record<string, AppModule[]> = { ...DEFAULT_ROLE_PERMISSIONS };
           Object.entries(rolePermDoc).forEach(([k, v]) => {
             if (k !== 'id' && Array.isArray(v)) {
-              mergedPerms[k] = v as AppModule[];
+              if (k === 'admin') {
+                mergedPerms[k] = DEFAULT_ROLE_PERMISSIONS.admin;
+              } else {
+                const list = [...(v as AppModule[])];
+                if (
+                  list.includes('finance') &&
+                  !list.includes('cobranzas') &&
+                  !list.includes('liquidaciones_equipo') &&
+                  !list.includes('dashboard_contable')
+                ) {
+                  list.push('cobranzas', 'liquidaciones_equipo', 'dashboard_contable');
+                }
+                if (list.length > 0 && !list.includes('profile')) {
+                  list.push('profile');
+                }
+                mergedPerms[k] = Array.from(new Set(list));
+              }
             }
           });
           setRolePermissions(mergedPerms);
@@ -998,6 +1063,7 @@ export function App() {
         setAllFollowers(followersData);
         setAllOrganicFollows(organicData);
         setAllLeads(leadsData);
+        setAllAgencyContacts(agencyContactsData);
         setAllElementValues(elementValuesData);
         setAllTeamOutputs(outputsData);
 
@@ -1047,7 +1113,7 @@ export function App() {
         setRefreshingData(false);
       }
     },
-    [authUser, canAccessClientesUnicos, canAccessFinance, isFinanceStaff, isInternalStaff, syncPublicServiceToFirestore]
+    [authUser, canAccessClientesUnicos, canAccessFinance, isAdmin, isFinanceStaff, isInternalStaff, syncPublicServiceToFirestore]
   );
 
   useEffect(() => {
@@ -1055,6 +1121,343 @@ export function App() {
       loadWorkspaceData(false);
     }
   }, [authUser, loadWorkspaceData, publicRoute.kind]);
+
+  const playNotificationChime = useCallback(() => {
+    try {
+      if (localStorage.getItem('ec_notif_sound_muted') === '1') return;
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(740, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(988, ctx.currentTime + 0.08);
+      gain.gain.setValueAtTime(0.06, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.24);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.25);
+    } catch {
+      // Ignore browser autoplay restrictions before interaction
+    }
+  }, []);
+
+  const notifySignedInUser = useCallback(
+    (opts: { key: string; title: string; body: string; kind: 'comment' | 'alert' }) => {
+      if (!opts.key || notifiedEventsSessionRef.current.has(opts.key)) return;
+      notifiedEventsSessionRef.current.add(opts.key);
+      playNotificationChime();
+
+      const openNotifications = () => {
+        setActiveTab('notifications');
+        setIsSidebarOpen(false);
+        preloadModuleChunk('notifications');
+        if (typeof window !== 'undefined') {
+          const targetPath = getPathForModule('notifications');
+          if (window.location.pathname !== targetPath) {
+            window.history.pushState({}, '', targetPath);
+            setPathname(targetPath);
+          }
+        }
+      };
+
+      toast(opts.title, {
+        description: opts.body,
+        duration: 7000,
+        action: {
+          label: 'Ver',
+          onClick: openNotifications,
+        },
+      });
+
+      void showDeviceNotification({
+        title: opts.title,
+        body: opts.body,
+        tag: opts.key,
+        url: '/Notificaciones',
+        onClick: openNotifications,
+      });
+    },
+    [playNotificationChime]
+  );
+
+  // Sync existing Web Push subscription for logged-in user and handle SW notification clicks
+  useEffect(() => {
+    const uid = authUser?.id;
+    const isStandalonePublic =
+      publicRoute.kind === 'service_order' ||
+      publicRoute.kind === 'property' ||
+      publicRoute.kind === 'pillar' ||
+      publicRoute.kind === 'agent_landing';
+    if (!uid || isStandalonePublic) return;
+
+    void syncExistingPushSubscription();
+  }, [authUser?.id, publicRoute.kind]);
+
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    const handleSwMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'OPEN_NOTIFICATIONS') {
+        setActiveTab('notifications');
+        setIsSidebarOpen(false);
+        preloadModuleChunk('notifications');
+        if (typeof window !== 'undefined') {
+          const targetPath = getPathForModule('notifications');
+          if (window.location.pathname !== targetPath) {
+            window.history.pushState({}, '', targetPath);
+            setPathname(targetPath);
+          }
+        }
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', handleSwMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', handleSwMessage);
+  }, []);
+
+  // Real-time listeners for new notifications, card comments/alerts, and landing page leads
+  useEffect(() => {
+    const uid = authUser?.id;
+    const isStandalonePublic =
+      publicRoute.kind === 'service_order' ||
+      publicRoute.kind === 'property' ||
+      publicRoute.kind === 'pillar' ||
+      publicRoute.kind === 'agent_landing';
+    if (!uid || isStandalonePublic) return;
+
+    seenNotifIdsRef.current = new Set();
+    seenCommentKeysRef.current = new Set();
+    seenLeadIdsRef.current = new Set();
+    seenAgencyContactIdsRef.current = new Set();
+
+    let notifInitial = true;
+    let campaignsInitial = true;
+    let leadsInitial = true;
+    let agencyInitial = true;
+
+    const getScopedClientIds = (): Set<string> | null => {
+      const user = authUserRef.current;
+      if (!user) return new Set();
+      if (isAdmin || user.role === 'director') return null;
+      const ids = new Set<string>(user.assignedClientIds || []);
+      allClientsRef.current.forEach((c) => {
+        if ((c.assignedUsers || []).includes(user.id)) ids.add(c.id);
+      });
+      if (ids.size === 0 && user.role !== 'client') return null;
+      return ids;
+    };
+
+    const isNotifForCurrentUser = (n: AppNotification): boolean => {
+      const user = authUserRef.current;
+      if (!user) return false;
+      if (n.read || n.isResolved) return false;
+      if (n.authorId && n.authorId === user.id && !n.includeSelf) return false;
+      if (Array.isArray(n.roles) && n.roles.length > 0 && !isAdmin && !n.roles.includes(user.role)) {
+        return false;
+      }
+      if (n.clientId) {
+        const scoped = getScopedClientIds();
+        if (scoped && !scoped.has(n.clientId)) {
+          const matchedClient = allClientsRef.current.find(
+            (c) =>
+              c.id === n.clientId ||
+              (c.name && c.name.toLowerCase() === n.clientId?.toLowerCase()) ||
+              (c.fantasyName && c.fantasyName.toLowerCase() === n.clientId?.toLowerCase())
+          );
+          if (!matchedClient || !scoped.has(matchedClient.id)) return false;
+        }
+      }
+      return true;
+    };
+
+    const unsubNotifs = onSnapshot(
+      query(collection(db, 'notifications'), orderBy('createdAt', 'desc'), limit(80)),
+      (snap) => {
+        const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() } as AppNotification));
+        if (notifInitial) {
+          notifInitial = false;
+          docs.forEach((n) => seenNotifIdsRef.current.add(n.id));
+        } else {
+          docs.forEach((n) => {
+            if (!seenNotifIdsRef.current.has(n.id)) {
+              seenNotifIdsRef.current.add(n.id);
+              if (n.type !== 'comentario' && (n as any).type !== 'comment' && isNotifForCurrentUser(n)) {
+                notifySignedInUser({
+                  key: `notif:${n.id}`,
+                  title: n.title || 'Nueva alerta del sistema',
+                  body: n.body || '',
+                  kind: 'alert',
+                });
+              }
+            }
+          });
+        }
+        setAllNotifications(docs);
+        invalidateFsCache('notifications');
+      },
+      () => {
+        // Fallback already handled by loadWorkspaceData
+      }
+    );
+
+    const CUTOFF_MS = new Date('2026-10-15T00:00:00Z').getTime();
+    const collectCommentEntries = (rawCamps: Campaign[]) => {
+      const entries: Array<{
+        key: string;
+        author: string;
+        text: string;
+        title: string;
+        clientId: string;
+        isSystem: boolean;
+        isResolved: boolean;
+      }> = [];
+      rawCamps.forEach((camp) => {
+        (camp.sprints || []).forEach((sp) => {
+          (sp.weeks || []).forEach((wk) => {
+            (wk.contents || []).forEach((ct) => {
+              const pushComm = (comm: ContentComment, fallbackKey: string) => {
+                const key = comm.id || fallbackKey;
+                const ts = parseTimestamp(comm.timestamp);
+                const resolved = comm.isResolved === true || (ts > 0 && ts < CUTOFF_MS);
+                entries.push({
+                  key,
+                  author: comm.author || 'Usuario',
+                  text: comm.text || '',
+                  title: ct.title || 'Pieza de Contenido',
+                  clientId: camp.clientId,
+                  isSystem: isSystemAlertComment(comm),
+                  isResolved: resolved,
+                });
+              };
+              (ct.comments || []).forEach((c, idx) => pushComm(c, `${ct.id}-c-${idx}-${c.timestamp}`));
+              (ct.feedbackHistory || []).forEach((c, idx) => pushComm(c, `${ct.id}-fb-${idx}-${c.timestamp}`));
+              if (ct.feedbackNotes && ct.feedbackNotes.trim()) {
+                const noteTs = parseTimestamp(ct.createdAt);
+                entries.push({
+                  key: `${ct.id}-note-${ct.feedbackNotes.slice(0, 40)}`,
+                  author: 'Observación en Tarjeta',
+                  text: ct.feedbackNotes,
+                  title: ct.title || 'Pieza de Contenido',
+                  clientId: camp.clientId,
+                  isSystem: false,
+                  isResolved: ct.feedbackResolved === true || (noteTs > 0 && noteTs < CUTOFF_MS),
+                });
+              }
+            });
+          });
+        });
+      });
+      return entries;
+    };
+
+    const unsubCampaigns = onSnapshot(
+      query(collection(db, 'campaigns'), limit(80)),
+      (snap) => {
+        const rawCamps = snap.docs.map((d) => ({ id: d.id, ...d.data() } as Campaign));
+        const entries = collectCommentEntries(rawCamps);
+        if (campaignsInitial) {
+          campaignsInitial = false;
+          entries.forEach((e) => seenCommentKeysRef.current.add(e.key));
+        } else {
+          const currentName = (authUserRef.current?.name || '').trim().toLowerCase();
+          const scopedClients = getScopedClientIds();
+          entries.forEach((e) => {
+            if (!seenCommentKeysRef.current.has(e.key)) {
+              seenCommentKeysRef.current.add(e.key);
+              if (e.isResolved) return;
+              if (scopedClients && !scopedClients.has(e.clientId)) return;
+              if (e.author.trim().toLowerCase() === currentName) return;
+              const clientObj = allClientsRef.current.find((c) => c.id === e.clientId);
+              const clientLabel = clientObj?.fantasyName || clientObj?.name || 'Cuenta';
+              notifySignedInUser({
+                key: `comment:${e.key}`,
+                title: e.isSystem
+                  ? `${clientLabel} • Alerta en Tarjeta`
+                  : `${clientLabel} • Nuevo comentario de ${e.author}`,
+                body: `${e.title}: ${e.text}`,
+                kind: e.isSystem ? 'alert' : 'comment',
+              });
+            }
+          });
+        }
+        setAllCampaigns(mergeDuplicateCampaigns(rawCamps, allClientsRef.current));
+        invalidateFsCache('campaigns');
+      },
+      () => {
+        // Fallback already handled by loadWorkspaceData
+      }
+    );
+
+    const unsubLeads = isInternalStaff
+      ? onSnapshot(
+          query(collection(db, 'leads'), limit(50)),
+          (snap) => {
+            const leadsDocs = snap.docs.map((d) => ({ id: d.id, ...d.data() } as LandingLead));
+            if (leadsInitial) {
+              leadsInitial = false;
+              leadsDocs.forEach((l) => seenLeadIdsRef.current.add(l.id));
+            } else {
+              const scopedClients = getScopedClientIds();
+              leadsDocs.forEach((l) => {
+                if (!seenLeadIdsRef.current.has(l.id)) {
+                  seenLeadIdsRef.current.add(l.id);
+                  if (l.alertResolved || (l.status && l.status !== 'nuevo')) return;
+                  if (scopedClients && l.clientId && !scopedClients.has(l.clientId)) return;
+                  const clientObj = allClientsRef.current.find((c) => c.id === l.clientId);
+                  const clientLabel = clientObj?.fantasyName || clientObj?.name || 'Landing Agente';
+                  notifySignedInUser({
+                    key: `lead:${l.id}`,
+                    title: `${clientLabel} • Nuevo Lead desde Landing Page`,
+                    body: `${l.name || 'Nuevo contacto'} completó el formulario de la landing.`,
+                    kind: 'alert',
+                  });
+                }
+              });
+            }
+            setAllLeads(leadsDocs);
+            invalidateFsCache('leads');
+          },
+          () => {}
+        )
+      : undefined;
+
+    const unsubAgency = isAdmin
+      ? onSnapshot(
+          query(collection(db, 'agency_contacts'), limit(50)),
+          (snap) => {
+            const contactDocs = snap.docs.map((d) => ({ id: d.id, ...d.data() } as AgencyContact));
+            if (agencyInitial) {
+              agencyInitial = false;
+              contactDocs.forEach((c) => seenAgencyContactIdsRef.current.add(c.id));
+            } else {
+              contactDocs.forEach((c) => {
+                if (!seenAgencyContactIdsRef.current.has(c.id)) {
+                  seenAgencyContactIdsRef.current.add(c.id);
+                  if (c.alertResolved || (c.status && c.status !== 'nuevo')) return;
+                  notifySignedInUser({
+                    key: `agency:${c.id}`,
+                    title: 'Landing Web Agencia • Nuevo Formulario Completado',
+                    body: `${c.fullName || 'Nuevo usuario'} completó el formulario web.`,
+                    kind: 'alert',
+                  });
+                }
+              });
+            }
+            setAllAgencyContacts(contactDocs);
+            invalidateFsCache('agency_contacts');
+          },
+          () => {}
+        )
+      : undefined;
+
+    return () => {
+      unsubNotifs();
+      unsubCampaigns();
+      unsubLeads?.();
+      unsubAgency?.();
+    };
+  }, [authUser?.id, isAdmin, isInternalStaff, publicRoute.kind, notifySignedInUser]);
 
   // Scoped clients visible to current user
   const visibleClients = useMemo(() => {
@@ -1383,8 +1786,31 @@ export function App() {
           targetCamp.clientId
         );
       }
+
+      // Broadcast Web Push when feedbackHistory gets a new entry (e.g. card move or filmmaker feedback)
+      if (
+        !Array.isArray(updates.comments) &&
+        Array.isArray(updates.feedbackHistory) &&
+        updates.feedbackHistory.length > (targetContent.feedbackHistory || []).length
+      ) {
+        const latest = updates.feedbackHistory[updates.feedbackHistory.length - 1];
+        if (latest && latest.text) {
+          const clientObj = allClients.find((c) => c.id === targetCamp!.clientId);
+          const clientLabel = clientObj?.fantasyName || clientObj?.name || 'Cuenta';
+          const isSys = isSystemAlertComment(latest);
+          void broadcastPushNotification({
+            title: isSys
+              ? `${clientLabel} • Alerta en Tarjeta`
+              : `${clientLabel} • Nuevo comentario de ${latest.author || 'Usuario'}`,
+            body: `${updatedContent.title || 'Pieza'}: ${latest.text}`,
+            url: '/Notificaciones',
+            tag: `fb-${latest.id || updatedContent.id}`,
+            clientId: targetCamp.clientId,
+          });
+        }
+      }
     },
-    [allCampaigns, allTeamOutputs, allElementValues, authUser, persistCampaignSprints]
+    [allCampaigns, allClients, allTeamOutputs, allElementValues, authUser, persistCampaignSprints]
   );
 
   const handleCreateContentFromModule = useCallback(
@@ -1659,8 +2085,28 @@ export function App() {
           ? { ...prev, comments: [...(prev.comments || []), newComment] }
           : prev
       );
+
+      let pieceTitle = 'Pieza de Contenido';
+      for (const sp of nextSprints) {
+        for (const wk of sp.weeks || []) {
+          const found = (wk.contents || []).find((ct) => ct.id === contentId);
+          if (found?.title) {
+            pieceTitle = found.title;
+            break;
+          }
+        }
+      }
+      const clientObj = allClients.find((c) => c.id === targetCamp.clientId);
+      const clientLabel = clientObj?.fantasyName || clientObj?.name || 'Cuenta';
+      void broadcastPushNotification({
+        title: `${clientLabel} • Nuevo comentario de ${newComment.author}`,
+        body: `${pieceTitle}: ${text}`,
+        url: '/Notificaciones',
+        tag: `comment-${newComment.id}`,
+        clientId: targetCamp.clientId,
+      });
     },
-    [allCampaigns, clientFilteredCampaigns, authUser, persistCampaignSprints]
+    [allCampaigns, allClients, clientFilteredCampaigns, authUser, persistCampaignSprints]
   );
 
   const handleToggleResolveComment = useCallback(
@@ -1784,6 +2230,7 @@ export function App() {
           body: `${newOrder.month} · $${newOrder.totalAmount.toLocaleString()}`,
           type: 'sistema',
           roles: ['admin', 'administrativo', 'director'],
+          authorId: authUser?.id,
         });
       }
     } catch (err) {
@@ -1804,11 +2251,13 @@ export function App() {
   };
 
   const handleDeleteSingleClientOrder = async (orderId: string) => {
+    const prevOrders = allSingleClientOrders;
     setAllSingleClientOrders((prev) => prev.filter((o) => o.id !== orderId));
     try {
       await deleteDoc(doc(db, 'single_client_orders', orderId));
       invalidateFsCache('single_client_orders');
     } catch (err) {
+      setAllSingleClientOrders(prevOrders);
       handleFirestoreError(err, OperationType.DELETE, `single_client_orders/${orderId}`);
       throw err;
     }
@@ -1904,6 +2353,43 @@ export function App() {
     await setDoc(doc(db, 'properties', prop.id), cleanFirestoreData(prop));
     invalidateFsCache('properties');
     toast.success('Propiedad guardada');
+
+    const clientObj = allClients.find((c) => c.id === prop.clientId);
+    const clientLabel = clientObj?.fantasyName || clientObj?.name;
+    const baseNotif = getPropertyCreatedNotification(prop.name);
+    const notifInput = {
+      ...baseNotif,
+      title: clientLabel ? `${clientLabel} • ${baseNotif.title}` : baseNotif.title,
+      clientId: prop.clientId,
+      propertyId: prop.id,
+      isProperty: true,
+      quarter: prop.quarter,
+      target: prop.id,
+      authorId: authUser?.id,
+    };
+    void createAndNotify(notifInput).then((notifId) => {
+      if (notifId) {
+        setAllNotifications((prev) => [
+          {
+            id: notifId,
+            title: notifInput.title,
+            body: notifInput.body,
+            type: 'sistema',
+            read: false,
+            isResolved: false,
+            createdAt: new Date().toISOString(),
+            roles: notifInput.roles,
+            clientId: notifInput.clientId,
+            propertyId: notifInput.propertyId,
+            isProperty: true,
+            quarter: notifInput.quarter,
+            target: notifInput.target,
+          },
+          ...prev,
+        ]);
+        invalidateFsCache('notifications');
+      }
+    });
   };
 
   const handleUpdateProperty = async (prop: Property) => {
@@ -1980,7 +2466,11 @@ export function App() {
     invalidateFsCache('shootings');
   };
 
-  const handleAddFollowerInteraction = async (username: string, type: InteractionType) => {
+  const handleAddFollowerInteraction = async (
+    username: string,
+    type: InteractionType,
+    source?: 'audience' | 'organic'
+  ) => {
     const cleanUsername = username.trim().replace(/^@/, '');
     if (!cleanUsername) return;
     const cId = activeClientId && activeClientId !== 'all' ? activeClientId : visibleClients[0]?.id || 'global';
@@ -2031,6 +2521,32 @@ export function App() {
       await setDoc(doc(db, 'followers', newId), cleanFirestoreData(created));
     }
     invalidateFsCache('followers');
+
+    // One-time notification when data is loaded in "Sobre la audiencia"
+    if (source === 'audience' && !audienceNotifiedClientsRef.current.has(cId)) {
+      const notifId = `notif_audience_loaded_${cId}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+      audienceNotifiedClientsRef.current.add(cId);
+      if (!allNotifications.some((n) => n.id === notifId)) {
+        const clientObj = allClients.find((c) => c.id === cId);
+        const clientLabel = clientObj?.fantasyName || clientObj?.name;
+        const baseNotif = getAudienceLoadedNotification(clientLabel);
+        void createNotificationOnce(notifId, {
+          ...baseNotif,
+          type: 'sistema',
+          isStatistic: true,
+          clientId: cId,
+          quarter: activeQuarter,
+          authorId: authUser?.id,
+        }).then((res) => {
+          if (res.created && res.docData) {
+            setAllNotifications((prev) =>
+              prev.some((n) => n.id === res.docData!.id) ? prev : [res.docData as AppNotification, ...prev]
+            );
+            invalidateFsCache('notifications');
+          }
+        });
+      }
+    }
   };
 
   const handleDeleteFollower = async (id: string) => {
@@ -2039,6 +2555,35 @@ export function App() {
     invalidateFsCache('followers');
   };
 
+  const notifyWeeklyOrganicFollowCompleted = useCallback(
+    async (cId: string, month: string, week: number, count: number) => {
+      const notifId = `notif_org_week_${cId}_${month}_W${week}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+      if (weeklyFollowNotifiedRef.current.has(notifId) || allNotifications.some((n) => n.id === notifId)) {
+        return;
+      }
+      weeklyFollowNotifiedRef.current.add(notifId);
+      const clientObj = allClients.find((c) => c.id === cId);
+      const clientLabel = clientObj?.fantasyName || clientObj?.name;
+      const baseNotif = getWeeklyFollowCompletedNotification(month, week, count, clientLabel);
+      const res = await createNotificationOnce(notifId, {
+        ...baseNotif,
+        type: 'sistema',
+        isStatistic: true,
+        clientId: cId,
+        quarter: activeQuarter,
+        target: `${month}__W${week}`,
+        authorId: authUser?.id,
+      });
+      if (res.created && res.docData) {
+        setAllNotifications((prev) =>
+          prev.some((n) => n.id === res.docData!.id) ? prev : [res.docData as AppNotification, ...prev]
+        );
+        invalidateFsCache('notifications');
+      }
+    },
+    [allClients, allNotifications, activeQuarter, authUser?.id]
+  );
+
   const handleAddOrganicFollows = async (items: Omit<OrganicFollow, 'id' | 'clientId'>[]) => {
     const cId = activeClientId && activeClientId !== 'all' ? activeClientId : visibleClients[0]?.id || 'global';
     const created: OrganicFollow[] = items.map((item) => ({
@@ -2046,9 +2591,26 @@ export function App() {
       id: `org-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       clientId: cId,
     }));
-    setAllOrganicFollows((prev) => [...created, ...prev]);
+    const nextOrganicList = [...created, ...allOrganicFollows];
+    setAllOrganicFollows(nextOrganicList);
     await Promise.all(created.map((o) => setDoc(doc(db, 'organic_follows', o.id), cleanFirestoreData(o))));
     invalidateFsCache('organic_follows');
+
+    // Auto-detect weekly organic follow completion (25 non-trash follows per week)
+    const touchedWeeks = new Map<string, { month: string; week: number }>();
+    created.forEach((o) => {
+      if (!o.isTrash && o.month && o.week) {
+        touchedWeeks.set(`${o.month}__W${o.week}`, { month: o.month, week: o.week });
+      }
+    });
+    touchedWeeks.forEach(({ month, week }) => {
+      const weekCount = nextOrganicList.filter(
+        (o) => o.clientId === cId && o.month === month && o.week === week && !o.isTrash
+      ).length;
+      if (weekCount >= 25) {
+        void notifyWeeklyOrganicFollowCompleted(cId, month, week, weekCount);
+      }
+    });
   };
 
   const handleDeleteOrganicFollow = async (id: string) => {
@@ -2104,7 +2666,8 @@ export function App() {
     dashboard_contable: { label: 'Dashboard Contable', icon: <TrendingUp size={16} /> },
     finance: { label: 'Cobranzas', icon: <CreditCard size={16} /> },
     admin: { label: 'Administración', icon: <Shield size={16} /> },
-    auditoria_actividad: { label: 'Auditoría Actividad', icon: <Activity size={16} /> },
+    migracion_trimestres: { label: 'Migración Trimestres', icon: <ArrowRightLeft size={16} /> },
+    auditoria_actividad: { label: 'Auditoría de Actividad', icon: <Clock size={16} /> },
     users: { label: 'Equipo y Roles', icon: <Users size={16} /> },
     profile: { label: 'Mi Cuenta', icon: <UserIcon size={16} /> },
     help: { label: 'Guía Usuario', icon: <HelpCircle size={16} /> },
@@ -2112,22 +2675,139 @@ export function App() {
 
   const navGroups: { title: string; items: AppModule[] }[] = [
     {
-      title: 'Operación',
-      items: ['prioridades', 'notifications', 'calendar', 'filmmaker', 'editor', 'diseno', 'publicador', 'stats'],
+      title: 'Gestión Diaria',
+      items: ['prioridades', 'notifications'],
+    },
+    {
+      title: 'Gestión Contenido',
+      items: ['calendar', 'filmmaker', 'editor', 'diseno', 'publicador', 'stats'],
     },
     {
       title: 'Orgánico & Growth',
-      items: ['community_manager', 'seguimiento_organico', 'cercania', 'estadisticas_organico', 'anuncios', 'crm', 'appointments'],
+      items: ['community_manager', 'seguimiento_organico', 'cercania', 'estadisticas_organico'],
     },
     {
-      title: 'Comercial & Activos',
-      items: ['clientes_unicos', 'properties', 'cliente', 'brand', 'landing', 'property_landings', 'pixel_guide'],
+      title: 'Activos',
+      items: ['properties', 'cliente', 'brand'],
     },
     {
-      title: 'Dirección & Finanzas',
-      items: ['cobranzas', 'liquidaciones_equipo', 'dashboard_contable', 'admin', 'auditoria_actividad', 'users', 'profile', 'help'],
+      title: 'Inbound Marketing',
+      items: ['anuncios', 'landing', 'property_landings', 'pixel_guide'],
+    },
+    {
+      title: 'Finanzas',
+      items: ['clientes_unicos', 'cobranzas', 'liquidaciones_equipo', 'dashboard_contable'],
+    },
+    {
+      title: 'Dirección',
+      items: ['admin', 'migracion_trimestres', 'auditoria_actividad'],
+    },
+    {
+      title: 'RRHH',
+      items: ['crm', 'appointments', 'users', 'profile', 'help'],
     },
   ];
+
+  const unreadNotifications = useMemo(() => {
+    const scopedNotifications = allNotifications.filter((n) => {
+      if (n.type === 'comentario' || (n as any).type === 'comment') return false;
+      if (Array.isArray(n.roles) && n.roles.length > 0 && authUser && !isAdmin && !n.roles.includes(authUser.role)) {
+        return false;
+      }
+      if (selectedClientObj) {
+        const matchClient =
+          n.clientId === selectedClientObj.id ||
+          (selectedClientObj.name && n.clientId?.toLowerCase() === selectedClientObj.name.toLowerCase()) ||
+          (selectedClientObj.fantasyName && n.clientId?.toLowerCase() === selectedClientObj.fantasyName.toLowerCase());
+        if (!matchClient) return false;
+      }
+      if (activeQuarter && (n as any).quarter && (n as any).quarter !== activeQuarter) return false;
+      return !n.read && !n.isResolved;
+    }).length;
+
+    const scopedPropAlerts = buildPropertySystemAlerts(
+      selectedClientObj ? allProperties.filter((p) => p.clientId === selectedClientObj.id) : allProperties,
+      visibleClients
+    ).filter((a) => !a.isResolved).length;
+
+    const scopedLeadAlerts = buildLandingLeadSystemAlerts(
+      selectedClientObj ? allLeads.filter((l) => l.clientId === selectedClientObj.id) : allLeads,
+      selectedClientObj ? [] : allAgencyContacts,
+      visibleClients
+    ).filter((a) => !a.isResolved).length;
+
+    const CUTOFF_MS = new Date('2026-10-15T00:00:00Z').getTime();
+    let pendingCardCommentsAndAlerts = 0;
+    const scopedCamps = (selectedClientObj ? clientFilteredCampaigns : allCampaigns).filter(
+      (camp) => !activeQuarter || matchesCampaignQuarter(camp, activeQuarter)
+    );
+    scopedCamps.forEach((camp) => {
+      if (!selectedClientObj && !isAdmin && !isDirector) {
+        const belongsToVisible = visibleClients.some((vc) => matchesCampaignClient(camp, vc.id, visibleClients, vc));
+        if (!belongsToVisible) return;
+      }
+      (camp.sprints || []).forEach((sp) => {
+        (sp.weeks || []).forEach((wk) => {
+          (wk.contents || []).forEach((ct) => {
+            const seenInCard = new Set<string>();
+            (ct.comments || []).forEach((comm, idx) => {
+              const id = comm.id || `${ct.id}-c-${idx}-${comm.timestamp}`;
+              const ts = parseTimestamp(comm.timestamp);
+              const resolved = comm.isResolved === true || (ts > 0 && ts < CUTOFF_MS);
+              if (!resolved && !seenInCard.has(id)) {
+                seenInCard.add(id);
+                pendingCardCommentsAndAlerts += 1;
+              }
+            });
+            (ct.feedbackHistory || []).forEach((comm, idx) => {
+              const id = comm.id || `${ct.id}-fb-${idx}-${comm.timestamp}`;
+              const ts = parseTimestamp(comm.timestamp);
+              const resolved = comm.isResolved === true || (ts > 0 && ts < CUTOFF_MS);
+              if (!resolved && !seenInCard.has(id)) {
+                seenInCard.add(id);
+                pendingCardCommentsAndAlerts += 1;
+              }
+            });
+            if (ct.feedbackNotes && ct.feedbackNotes.trim() !== '') {
+              const noteTs = parseTimestamp(ct.createdAt);
+              const resolved = ct.feedbackResolved === true || (noteTs > 0 && noteTs < CUTOFF_MS);
+              if (!resolved) {
+                pendingCardCommentsAndAlerts += 1;
+              }
+            }
+          });
+        });
+      });
+    });
+
+    return scopedNotifications + scopedPropAlerts + scopedLeadAlerts + pendingCardCommentsAndAlerts;
+  }, [
+    allNotifications,
+    allProperties,
+    allLeads,
+    allAgencyContacts,
+    allCampaigns,
+    clientFilteredCampaigns,
+    visibleClients,
+    selectedClientObj,
+    activeQuarter,
+    authUser,
+    isAdmin,
+    isDirector,
+  ]);
+
+  useEffect(() => {
+    const isStandalonePublic =
+      publicRoute.kind === 'service_order' ||
+      publicRoute.kind === 'property' ||
+      publicRoute.kind === 'pillar' ||
+      publicRoute.kind === 'agent_landing';
+    if (!authUser || isStandalonePublic) return;
+    document.title =
+      unreadNotifications > 0
+        ? `(${unreadNotifications}) Estudio Coach — Sistema Operativo`
+        : 'Estudio Coach — Sistema Operativo';
+  }, [unreadNotifications, authUser, publicRoute.kind]);
 
   // --- Render standalone public routes BEFORE workspace gate ---
   if (resolvingPublicRoute) {
@@ -2243,8 +2923,6 @@ export function App() {
       </>
     );
   }
-
-  const unreadNotifications = allNotifications.filter((n) => !n.read && !n.isResolved).length;
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A] flex overflow-x-clip max-w-full">
@@ -2502,6 +3180,28 @@ export function App() {
                 </button>
               )}
 
+              {allowedModules.includes('notifications') && (
+                <button
+                  type="button"
+                  onMouseEnter={() => preloadModuleChunk('notifications')}
+                  onClick={() => handleTabSelect('notifications')}
+                  className={`relative p-2 rounded-xl border transition-colors shrink-0 cursor-pointer ${
+                    activeTab === 'notifications'
+                      ? 'border-blue-300 bg-blue-50 text-blue-600'
+                      : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-600'
+                  }`}
+                  title="Centro de Notificaciones y Comentarios"
+                  aria-label="Centro de Notificaciones y Comentarios"
+                >
+                  <Bell size={15} className={unreadNotifications > 0 ? 'text-blue-600' : ''} />
+                  {unreadNotifications > 0 && (
+                    <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[9px] font-black flex items-center justify-center ring-2 ring-white tabular-nums">
+                      {unreadNotifications > 99 ? '99+' : unreadNotifications}
+                    </span>
+                  )}
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => loadWorkspaceData(true)}
@@ -2551,12 +3251,65 @@ export function App() {
                 campaigns={allCampaigns}
                 tasks={allTasks}
                 properties={allProperties}
+                leads={allLeads}
+                agencyContacts={allAgencyContacts}
                 currentUser={authUser}
                 activeQuarter={activeQuarter}
                 client={selectedClientObj || undefined}
                 onUpdateNotification={async (id, upd) => {
                   setAllNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, ...upd } : n)));
                   await updateDoc(doc(db, 'notifications', id), cleanFirestoreData(upd));
+                  invalidateFsCache('notifications');
+                }}
+                onResolvePropertyAlert={async (propertyId, alertKind, resolutionKey, resolved) => {
+                  const field =
+                    alertKind === 'exclusivity_15d'
+                      ? 'exclusivity15DaysAlertResolvedEnd'
+                      : 'market15DaysAlertResolvedStart';
+                  const value = resolved ? resolutionKey : '';
+                  setAllProperties((prev) =>
+                    prev.map((p) => (p.id === propertyId ? { ...p, [field]: value } : p))
+                  );
+                  await updateDoc(doc(db, 'properties', propertyId), { [field]: value });
+                  invalidateFsCache('properties');
+                }}
+                onResolveLandingAlert={async (leadSource, leadId, resolved) => {
+                  if (leadSource === 'agent_landing') {
+                    setAllLeads((prev) =>
+                      prev.map((l) => (l.id === leadId ? { ...l, alertResolved: resolved } : l))
+                    );
+                    await updateDoc(doc(db, 'leads', leadId), { alertResolved: resolved });
+                    invalidateFsCache('leads');
+                  } else {
+                    setAllAgencyContacts((prev) =>
+                      prev.map((c) => (c.id === leadId ? { ...c, alertResolved: resolved } : c))
+                    );
+                    await updateDoc(doc(db, 'agency_contacts', leadId), { alertResolved: resolved });
+                    invalidateFsCache('agency_contacts');
+                  }
+                }}
+                onSelectLandingLead={(leadSource, leadClientId) => {
+                  if (leadSource === 'agent_landing') {
+                    if (leadClientId) setActiveClientId(leadClientId);
+                    handleTabSelect('landing');
+                  }
+                }}
+                onResolveAllNotifications={async () => {
+                  const pendingIds = allNotifications
+                    .filter((n) => n.type !== 'comentario' && (n as any).type !== 'comment' && (!n.read || !n.isResolved))
+                    .map((n) => n.id);
+                  setAllNotifications((prev) =>
+                    prev.map((n) =>
+                      n.type !== 'comentario' && (n as any).type !== 'comment'
+                        ? { ...n, read: true, isResolved: true }
+                        : n
+                    )
+                  );
+                  await Promise.allSettled(
+                    pendingIds.map((id) =>
+                      updateDoc(doc(db, 'notifications', id), { read: true, isResolved: true })
+                    )
+                  );
                   invalidateFsCache('notifications');
                 }}
                 onNavigateToContent={(contentId) => {
@@ -2736,7 +3489,7 @@ export function App() {
             {activeTab === 'community_manager' && (
               <CommunityManagerModule
                 followers={filteredFollowers}
-                onAddInteraction={handleAddFollowerInteraction}
+                onAddInteraction={(username, type) => handleAddFollowerInteraction(username, type, 'audience')}
                 onDeleteFollower={handleDeleteFollower}
                 isAdmin={isAdmin}
                 activeQuarter={activeQuarter}
@@ -2752,7 +3505,18 @@ export function App() {
                 onDeleteOrganicFollow={handleDeleteOrganicFollow}
                 onUpdateOrganicFollowStatus={handleUpdateOrganicFollowStatus}
                 onUpdateOrganicFollowTrash={handleUpdateOrganicFollowTrash}
-                onAddInteraction={handleAddFollowerInteraction}
+                onAddInteraction={(username, type) => handleAddFollowerInteraction(username, type, 'organic')}
+                completedWeeks={allNotifications
+                  .filter((n) => n.id.startsWith('notif_org_week_') && typeof n.target === 'string')
+                  .map((n) => n.target as string)}
+                onCompleteWeek={async (month, week, count) => {
+                  const cId =
+                    activeClientId && activeClientId !== 'all'
+                      ? activeClientId
+                      : visibleClients[0]?.id || 'global';
+                  await notifyWeeklyOrganicFollowCompleted(cId, month, week, count);
+                  toast.success(`Semana W${week} (${month}) marcada como terminada y notificada.`);
+                }}
                 isAdmin={isAdmin}
                 activeQuarter={activeQuarter}
               />
@@ -2990,28 +3754,42 @@ export function App() {
             {activeTab === 'admin' && (
               <AdminDashboardView
                 isAdmin={isAdmin}
-                currentUser={authUser}
                 clients={visibleClients}
                 allClients={allClients}
                 allCampaigns={allCampaigns}
-                allProperties={allProperties}
-                properties={filteredProperties}
                 activeClientId={activeClientId}
-                setActiveClientId={setActiveClientId}
                 activeQuarter={activeQuarter}
                 setActiveQuarter={setActiveQuarter}
                 quarterSettings={quarterSettings}
                 setQuarterSettings={async (qs) => {
+                  const prevQs = quarterSettings;
                   setQuarterSettings(qs);
-                  await setDoc(doc(db, 'settings', 'quarters'), cleanFirestoreData(qs));
-                  invalidateFsCache('settings');
+                  try {
+                    await setDoc(doc(db, 'settings', 'quarters'), cleanFirestoreData(qs));
+                    invalidateFsCache('settings');
+                  } catch (err) {
+                    setQuarterSettings(prevQs);
+                    handleFirestoreError(err, OperationType.WRITE, 'settings/quarters');
+                    throw err;
+                  }
                 }}
                 onResetAllTeamsLocal={() => loadWorkspaceData(true)}
-                onSelectProperty={(p) => {
-                  setFocusedPropertyId(p.id);
-                  handleTabSelect('properties');
+                onCampaignsReloaded={(raw) => {
+                  invalidateFsCache('campaigns');
+                  setAllCampaigns(mergeDuplicateCampaigns(raw, allClients));
                 }}
-                onCampaignsReloaded={(raw) => setAllCampaigns(mergeDuplicateCampaigns(raw, allClients))}
+              />
+            )}
+
+            {activeTab === 'migracion_trimestres' && (
+              <DataMigrationModule
+                clients={allClients}
+                allCampaigns={allCampaigns}
+                allProperties={allProperties}
+                activeQuarter={activeQuarter}
+                isAdmin={isAdmin}
+                currentUser={authUser}
+                onMigrationComplete={() => loadWorkspaceData(true)}
               />
             )}
 
@@ -3033,35 +3811,78 @@ export function App() {
                 clients={allClients}
                 calendarContents={allClientContents}
                 rolePermissions={rolePermissions}
-                quarterSettings={quarterSettings}
-                onUpdateQuarterSettings={async (qs) => {
-                  setQuarterSettings(qs);
-                  await setDoc(doc(db, 'settings', 'quarters'), cleanFirestoreData(qs));
-                  invalidateFsCache('settings');
+                onResetDefaultRolePermissions={async () => {
+                  const prevPerms = rolePermissions;
+                  const nextPerms: Record<string, AppModule[]> = { ...DEFAULT_ROLE_PERMISSIONS };
+                  setRolePermissions(nextPerms);
+                  try {
+                    await setDoc(doc(db, 'settings', 'role_permissions'), cleanFirestoreData(nextPerms));
+                    invalidateFsCache('settings');
+                    toast.success('Permisos predeterminados restaurados para todos los roles');
+                  } catch (err) {
+                    setRolePermissions(prevPerms);
+                    handleFirestoreError(err, OperationType.WRITE, 'settings/role_permissions');
+                    throw err;
+                  }
                 }}
                 customRoles={customRoles}
                 onAddUser={async (userData) => {
                   const id = userData.id || `usr-${Date.now()}`;
                   const userObj: User = { ...userData, id };
+                  const prevUsers = allUsers;
                   setAllUsers((prev) => [...prev, userObj]);
-                  await setDoc(doc(db, 'users', id), cleanFirestoreData(userObj));
-                  invalidateFsCache('users');
+                  try {
+                    await setDoc(doc(db, 'users', id), cleanFirestoreData(userObj));
+                    invalidateFsCache('users');
+                    toast.success(`Usuario ${userObj.name} creado`);
+                  } catch (err) {
+                    setAllUsers(prevUsers);
+                    handleFirestoreError(err, OperationType.WRITE, `users/${id}`);
+                    throw err;
+                  }
                 }}
                 onUpdateUser={async (userObj) => {
+                  const prevUsers = allUsers;
                   setAllUsers((prev) => prev.map((u) => (u.id === userObj.id ? userObj : u)));
-                  await setDoc(doc(db, 'users', userObj.id), cleanFirestoreData(userObj));
-                  invalidateFsCache('users');
+                  try {
+                    await setDoc(doc(db, 'users', userObj.id), cleanFirestoreData(userObj));
+                    if (authUser?.id === userObj.id) {
+                      setAuthUser(userObj);
+                    }
+                    invalidateFsCache(['users', `user_profile_${userObj.id}`]);
+                    toast.success(`Perfil de ${userObj.name} actualizado`);
+                  } catch (err) {
+                    setAllUsers(prevUsers);
+                    handleFirestoreError(err, OperationType.WRITE, `users/${userObj.id}`);
+                    throw err;
+                  }
                 }}
                 onDeleteUser={async (userId) => {
+                  const prevUsers = allUsers;
                   setAllUsers((prev) => prev.filter((u) => u.id !== userId));
-                  await deleteDoc(doc(db, 'users', userId));
-                  invalidateFsCache('users');
+                  try {
+                    await deleteDoc(doc(db, 'users', userId));
+                    invalidateFsCache(['users', `user_profile_${userId}`]);
+                    toast.success('Miembro eliminado');
+                  } catch (err) {
+                    setAllUsers(prevUsers);
+                    handleFirestoreError(err, OperationType.DELETE, `users/${userId}`);
+                    throw err;
+                  }
                 }}
                 onUpdateRolePermissions={async (role, modules) => {
+                  const prevPerms = rolePermissions;
                   const updated = { ...rolePermissions, [role]: modules };
                   setRolePermissions(updated);
-                  await setDoc(doc(db, 'settings', 'role_permissions'), cleanFirestoreData(updated));
-                  invalidateFsCache('settings');
+                  try {
+                    await setDoc(doc(db, 'settings', 'role_permissions'), cleanFirestoreData(updated));
+                    invalidateFsCache('settings');
+                    toast.success('Permisos del rol actualizados');
+                  } catch (err) {
+                    setRolePermissions(prevPerms);
+                    handleFirestoreError(err, OperationType.WRITE, 'settings/role_permissions');
+                    throw err;
+                  }
                 }}
                 onAddCustomRole={async (role) => {
                   const id = role.id || `role-${Date.now()}`;
@@ -3070,28 +3891,60 @@ export function App() {
                     id,
                     createdAt: role.createdAt || new Date().toISOString(),
                   };
+                  const prevRoles = customRoles;
                   setCustomRoles((prev) => [...prev, nextRole]);
-                  await setDoc(doc(db, 'roles', id), cleanFirestoreData(nextRole));
-                  invalidateFsCache('roles');
+                  try {
+                    await setDoc(doc(db, 'roles', id), cleanFirestoreData(nextRole));
+                    invalidateFsCache('roles');
+                    toast.success(`Rol "${nextRole.name}" creado`);
+                  } catch (err) {
+                    setCustomRoles(prevRoles);
+                    handleFirestoreError(err, OperationType.WRITE, `roles/${id}`);
+                    throw err;
+                  }
                 }}
                 onDeleteCustomRole={async (roleId) => {
+                  const prevRoles = customRoles;
                   setCustomRoles((prev) => prev.filter((r) => r.id !== roleId));
-                  await deleteDoc(doc(db, 'roles', roleId));
-                  invalidateFsCache('roles');
+                  try {
+                    await deleteDoc(doc(db, 'roles', roleId));
+                    invalidateFsCache('roles');
+                    toast.success('Rol personalizado eliminado');
+                  } catch (err) {
+                    setCustomRoles(prevRoles);
+                    handleFirestoreError(err, OperationType.DELETE, `roles/${roleId}`);
+                    throw err;
+                  }
                 }}
                 onAddClient={async (client) => {
                   const clientObj: Client = {
                     ...client,
                     id: client.id || `cli-${Date.now()}`,
                   };
+                  const prevClients = allClients;
                   setAllClients((prev) => [...prev, clientObj]);
-                  await setDoc(doc(db, 'clients', clientObj.id), cleanFirestoreData(clientObj));
-                  invalidateFsCache('clients');
+                  try {
+                    await setDoc(doc(db, 'clients', clientObj.id), cleanFirestoreData(clientObj));
+                    invalidateFsCache('clients');
+                    toast.success(`Marca ${clientObj.name} creada`);
+                  } catch (err) {
+                    setAllClients(prevClients);
+                    handleFirestoreError(err, OperationType.WRITE, `clients/${clientObj.id}`);
+                    throw err;
+                  }
                 }}
                 onUpdateClient={async (client) => {
+                  const prevClients = allClients;
                   setAllClients((prev) => prev.map((c) => (c.id === client.id ? client : c)));
-                  await setDoc(doc(db, 'clients', client.id), cleanFirestoreData(client));
-                  invalidateFsCache('clients');
+                  try {
+                    await setDoc(doc(db, 'clients', client.id), cleanFirestoreData(client));
+                    invalidateFsCache('clients');
+                    toast.success(`Marca ${client.name} actualizada`);
+                  } catch (err) {
+                    setAllClients(prevClients);
+                    handleFirestoreError(err, OperationType.WRITE, `clients/${client.id}`);
+                    throw err;
+                  }
                 }}
               />
             )}
@@ -3272,6 +4125,7 @@ export function App() {
           onCloseClientPicker={() => setIsClientPickerOpen(false)}
           clients={visibleClients}
           activeClientId={activeClientId}
+          allowSelectAll={!isClient}
           onSelectClient={(id) => {
             setActiveClientId(id);
             localStorage.setItem('ec_active_client_id', id);

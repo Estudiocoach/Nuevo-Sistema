@@ -27,6 +27,7 @@ import { db } from '../services/firebase';
 import { collection, addDoc } from 'firebase/firestore';
 import { fetchSimilarPropertiesInNeighborhood } from '../lib/propertyLandingsService';
 import { buildNeighborhoodPillarSlug, parseLocationParts } from '../lib/seoUtils';
+import { broadcastPublicLeadPush } from '../lib/pushService';
 
 interface PropertyShowcaseProps {
   property: ShowcaseProperty;
@@ -169,6 +170,11 @@ const PropertyShowcase: React.FC<PropertyShowcaseProps> = ({ property, onClose, 
       };
 
       await addDoc(collection(db, 'leads'), leadData);
+      void broadcastPublicLeadPush({
+        leadName: extractedName,
+        propertyName: property.name,
+        clientId,
+      });
       setSubmittedSuccess(true);
       toast.success('Solicitud enviada correctamente. Un asesor lo contactará pronto.');
       setFormValues({});

@@ -24,16 +24,32 @@ import {
   CheckCheck,
   Sparkles,
   Loader2,
-  Home
+  Home,
+  UserPlus,
+  BellRing,
+  BellOff,
+  Volume2,
+  VolumeX,
+  Smartphone,
+  X
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { AppNotification, Client, Campaign, Task, CalendarContent, ContentComment, User, Property } from '../types';
+import { AgencyContact, AppNotification, Client, Campaign, Task, CalendarContent, ContentComment, LandingLead, User, Property } from '../types';
 import {
+  buildLandingLeadSystemAlerts,
   buildPropertySystemAlerts,
   parseSafeDate,
   parseTimestamp,
   isSystemAlertComment
 } from '../lib/notificationService';
+import {
+  getPushSubscriptionState,
+  isIOSBrowserNotInstalled,
+  PushStatusState,
+  sendTestPushNotification,
+  subscribeToWebPush,
+  unsubscribeFromWebPush
+} from '../lib/pushService';
 import { matchesCampaignClient, matchesCampaignQuarter } from '../lib/campaignUtils';
 export { parseSafeDate, parseTimestamp, isSystemAlertComment };
 
@@ -60,6 +76,8 @@ interface NotificationsModuleProps {
   campaigns: Campaign[];
   tasks: Task[];
   properties?: Property[];
+  leads?: LandingLead[];
+  agencyContacts?: AgencyContact[];
   currentUser: User | any;
   activeQuarter?: string;
   client?: Client | undefined;
@@ -67,10 +85,16 @@ interface NotificationsModuleProps {
   onNavigateToContent: (contentId: string) => void;
   onSelectTask?: (task: Task) => void;
   onSelectProperty?: (property: Property) => void;
+  onSelectLandingLead?: (leadSource: 'agent_landing' | 'agency_landing', clientId?: string) => void;
   onResolvePropertyAlert?: (
     propertyId: string,
     alertKind: 'exclusivity_15d' | 'market_15d',
     resolutionKey: string,
+    resolved: boolean
+  ) => Promise<void> | void;
+  onResolveLandingAlert?: (
+    leadSource: 'agent_landing' | 'agency_landing',
+    leadId: string,
     resolved: boolean
   ) => Promise<void> | void;
   onToggleResolveComment?: (campaignId: string, contentId: string, commentId: string, isResolved: boolean) => Promise<void> | void;
@@ -111,6 +135,8 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
   campaigns = [],
   tasks = [],
   properties = [],
+  leads = [],
+  agencyContacts = [],
   currentUser,
   activeQuarter,
   client,
@@ -118,7 +144,9 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
   onNavigateToContent,
   onSelectTask,
   onSelectProperty,
+  onSelectLandingLead,
   onResolvePropertyAlert,
+  onResolveLandingAlert,
   onToggleResolveComment,
   onAddCommentToContent,
   onResolveAllComments,
@@ -158,6 +186,104 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
   const [activeReplyId, setActiveReplyId] = useState<string | null>(null);
   const [replyText, setReplyText] = useState('');
   const [isSubmittingReply, setIsSubmittingReply] = useState(false);
+
+  // Web Push (mobile bar / Chrome) & Sound notification preferences
+  const [pushState, setPushState] = useState<PushStatusState>(() => {
+    const supported =
+      typeof window !== 'undefined' &&
+      'Notification' in window &&
+      'serviceWorker' in navigator &&
+      'PushManager' in window;
+    const perm =
+      typeof window !== 'undefined' && 'Notification' in window
+        ? window.Notification.permission
+        : 'unsupported';
+    return {
+      supported,
+      permission: perm,
+      subscribed: false,
+      pausedByUser: false,
+    };
+  });
+  const [isPushBusy, setIsPushBusy] = useState(false);
+  const [showDisablePushConfirm, setShowDisablePushConfirm] = useState(false);
+  const [iosInstallNeeded] = useState<boolean>(() => isIOSBrowserNotInstalled());
+  const [soundMuted, setSoundMuted] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('ec_notif_sound_muted') === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const refreshPushState = async () => {
+    const next = await getPushSubscriptionState();
+    setPushState(next);
+  };
+
+  useEffect(() => {
+    void refreshPushState();
+  }, []);
+
+  const handleEnablePush = async () => {
+    if (pushState.permission === 'denied') {
+      toast.error(
+        'El navegador tiene bloqueadas las notificaciones para este sitio. Habilítalas desde el ícono de candado/configuración de la barra de direcciones.'
+      );
+      return;
+    }
+    setIsPushBusy(true);
+    try {
+      const result = await subscribeToWebPush();
+      await refreshPushState();
+      if (result.ok) {
+        toast.success('Alertas activadas en este dispositivo');
+      } else {
+        toast.error(result.reason || 'No se pudieron activar las notificaciones push');
+      }
+    } finally {
+      setIsPushBusy(false);
+    }
+  };
+
+  const handleConfirmDisablePush = async () => {
+    setIsPushBusy(true);
+    try {
+      await unsubscribeFromWebPush();
+      await refreshPushState();
+      setShowDisablePushConfirm(false);
+      toast.success('Notificaciones push bloqueadas en este dispositivo');
+    } finally {
+      setIsPushBusy(false);
+    }
+  };
+
+  const handleSendTestPush = async () => {
+    setIsPushBusy(true);
+    try {
+      const res = await sendTestPushNotification();
+      if (res.ok && res.sent > 0) {
+        toast.success('Notificación de prueba enviada a tu dispositivo');
+      } else if (res.ok) {
+        toast.info('Suscripción verificada. Si no ves la notificación, prueba minimizar Chrome o recargar la app.');
+      } else {
+        toast.error('No se pudo enviar la notificación de prueba');
+      }
+    } finally {
+      setIsPushBusy(false);
+    }
+  };
+
+  const handleToggleSound = () => {
+    setSoundMuted((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('ec_notif_sound_muted', next ? '1' : '0');
+      } catch {}
+      toast.success(next ? 'Sonido de notificaciones silenciado' : 'Sonido de notificaciones activado');
+      return next;
+    });
+  };
 
   // Filter campaigns strictly by selected Client and selected Quarter (Q)
   const filteredCampaigns = useMemo(() => {
@@ -374,6 +500,11 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
     return buildPropertySystemAlerts(properties, clients);
   }, [properties, clients]);
 
+  // Build landing page lead alerts (Agent Landing Pages & Agency Landing Web)
+  const landingLeadSystemAlerts = useMemo(() => {
+    return buildLandingLeadSystemAlerts(leads, agencyContacts, clients);
+  }, [leads, agencyContacts, clients]);
+
   const isNotifResolved = (notif: any): boolean => {
     if (localNotifOverrides.has(notif.id)) {
       return localNotifOverrides.get(notif.id)!;
@@ -381,7 +512,7 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
     return Boolean(notif.read || (notif as any).isResolved);
   };
 
-  // Combine general system notifications (strictly excluding comment-type notifications) + card system alerts + property alerts
+  // Combine general system notifications (strictly excluding comment-type notifications) + card system alerts + property alerts + landing lead alerts
   const allSystemAlerts = useMemo(() => {
     // 1. General notifications, filtering out any comment types (as comments belong in 'Comentarios en Tarjetas')
     const nonCommentNotifs = (notifications || [])
@@ -389,10 +520,11 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
       .map(n => ({
         ...n,
         isCardSystemAlert: false,
-        isPropertyAlert: false
+        isPropertyAlert: false,
+        isLandingLeadAlert: false,
       }));
 
-    // 2. Merge with cardSystemAlerts and propertySystemAlerts
+    // 2. Merge with cardSystemAlerts, propertySystemAlerts, and landingLeadSystemAlerts
     const combined: any[] = [...nonCommentNotifs];
     cardSystemAlerts.forEach(cAlert => {
       const exists = combined.some(existing => existing.id === cAlert.id || (existing.target === cAlert.target && existing.body === cAlert.body));
@@ -406,9 +538,15 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
         combined.push(pAlert);
       }
     });
+    landingLeadSystemAlerts.forEach(lAlert => {
+      const exists = combined.some(existing => existing.id === lAlert.id);
+      if (!exists) {
+        combined.push(lAlert);
+      }
+    });
 
     return combined.sort((a, b) => parseTimestamp(b.createdAt) - parseTimestamp(a.createdAt));
-  }, [notifications, cardSystemAlerts, propertySystemAlerts]);
+  }, [notifications, cardSystemAlerts, propertySystemAlerts, landingLeadSystemAlerts]);
 
   // Filtered system notifications: Defaults to 'unread' (only pending alerts shown first)
   const filteredNotifications = useMemo(() => {
@@ -496,7 +634,15 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
       return next;
     });
 
-    if (notif.isPropertyAlert) {
+    if (notif.isLandingLeadAlert) {
+      if (onResolveLandingAlert && notif.leadId && notif.leadSource) {
+        try {
+          await onResolveLandingAlert(notif.leadSource, notif.leadId, nextResolved);
+        } catch (err) {
+          console.warn("Could not toggle landing lead alert resolution:", err);
+        }
+      }
+    } else if (notif.isPropertyAlert) {
       if (onResolvePropertyAlert && notif.propertyId && notif.alertKind && notif.propertyResolutionKey) {
         try {
           await onResolvePropertyAlert(
@@ -578,6 +724,18 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
             Promise.resolve(
               onResolvePropertyAlert(p.propertyId, p.alertKind, p.propertyResolutionKey, true)
             ).catch(e => console.warn("Could not resolve property alert:", p.id, e))
+          )
+        );
+      }
+
+      // 4. Resolve landing lead alerts
+      if (onResolveLandingAlert) {
+        const pendingLeadAlerts = landingLeadSystemAlerts.filter(l => !isNotifResolved(l));
+        await Promise.allSettled(
+          pendingLeadAlerts.map(l =>
+            Promise.resolve(
+              onResolveLandingAlert(l.leadSource, l.leadId, true)
+            ).catch(e => console.warn("Could not resolve landing alert:", l.id, e))
           )
         );
       }
@@ -684,6 +842,18 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
         });
       }
 
+      if (onResolveLandingAlert) {
+        landingLeadSystemAlerts.forEach(l => {
+          if (!isNotifResolved(l)) {
+            promises.push(
+              Promise.resolve(
+                onResolveLandingAlert(l.leadSource, l.leadId, true)
+              ).catch(e => console.warn("Could not resolve landing alert:", l.id, e))
+            );
+          }
+        });
+      }
+
       await Promise.allSettled(promises);
       toast.success("¡Todas las notificaciones y comentarios han sido marcados como resueltos!");
     } catch (err) {
@@ -784,6 +954,68 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
             </button>
           </div>
 
+          {/* Web Push (mobile / Chrome) & Sound toggles */}
+          <div className="flex flex-wrap items-center gap-2">
+            {pushState.permission !== 'unsupported' && !pushState.subscribed && (
+              <button
+                type="button"
+                onClick={handleEnablePush}
+                disabled={isPushBusy}
+                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-2xl border text-xs font-black uppercase tracking-wider transition-all cursor-pointer disabled:opacity-60 ${
+                  pushState.permission === 'denied'
+                    ? 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200'
+                    : 'bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-200'
+                }`}
+                title="Recibir notificaciones push en tu celular o Google Chrome incluso con la app cerrada"
+              >
+                {isPushBusy ? (
+                  <Loader2 size={14} className="animate-spin shrink-0" />
+                ) : pushState.permission === 'denied' ? (
+                  <BellOff size={14} className="shrink-0" />
+                ) : (
+                  <BellRing size={14} className="shrink-0" />
+                )}
+                <span>
+                  {pushState.permission === 'denied'
+                    ? 'Alertas bloqueadas'
+                    : 'Activar notificaciones push'}
+                </span>
+              </button>
+            )}
+            {pushState.subscribed && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowDisablePushConfirm(true)}
+                  disabled={isPushBusy}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-black uppercase tracking-wider transition-all cursor-pointer disabled:opacity-60"
+                  title="Alertas activadas. Haz clic para desactivar o bloquear en este dispositivo"
+                >
+                  <BellRing size={14} className="shrink-0" />
+                  <span>Alertas activadas</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSendTestPush}
+                  disabled={isPushBusy}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer disabled:opacity-60"
+                  title="Enviar una notificación push de prueba a este dispositivo"
+                >
+                  <Send size={12} className="shrink-0" />
+                  <span>Probar</span>
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={handleToggleSound}
+              className="p-2.5 rounded-2xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 transition-colors cursor-pointer"
+              title={soundMuted ? 'Activar sonido de notificaciones' : 'Silenciar sonido de notificaciones'}
+            >
+              {soundMuted ? <VolumeX size={15} /> : <Volume2 size={15} />}
+            </button>
+          </div>
+
           {/* Master Bulk Action Button: Marcar todas como resueltas */}
           <button
             type="button"
@@ -801,6 +1033,16 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
           </button>
         </div>
       </div>
+
+      {/* iOS Safari Home Screen installation notice for Web Push */}
+      {iosInstallNeeded && !pushState.subscribed && (
+        <div className="flex items-start gap-3 px-4 py-3 rounded-2xl bg-blue-50/80 border border-blue-200 text-blue-900 text-xs font-semibold">
+          <Smartphone size={18} className="text-blue-600 shrink-0 mt-0.5" />
+          <p>
+            En iPhone o iPad, para recibir notificaciones push en la barra de notificaciones debes tocar el botón <strong>Compartir</strong> en Safari, elegir <strong>&ldquo;Añadir a pantalla de inicio&rdquo;</strong> y abrir la app desde el ícono instalado.
+          </p>
+        </div>
+      )}
 
       {/* Main Container: Card Comments stream and System Notifications */}
       <div className="space-y-8">
@@ -1418,13 +1660,26 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                     <div
                       key={notif.id}
                       onClick={() => {
+                        if (notif.isLandingLeadAlert) {
+                          if (!isResolved) handleToggleResolveSingleNotif(notif);
+                          onSelectLandingLead?.(notif.leadSource, notif.clientId);
+                          return;
+                        }
                         if (notif.isPropertyAlert && notif.rawProperty && onSelectProperty) {
                           onSelectProperty(notif.rawProperty);
                           return;
                         }
+                        if (notif.propertyId && onSelectProperty) {
+                          const foundProp = properties.find((p) => p.id === notif.propertyId);
+                          if (foundProp) {
+                            if (!isResolved) handleToggleResolveSingleNotif(notif);
+                            onSelectProperty(foundProp);
+                            return;
+                          }
+                        }
                         if (notif.isTask && onSelectTask) {
                           onSelectTask(notif.raw);
-                        } else if (notif.target) {
+                        } else if (notif.target && !notif.isProperty) {
                           onNavigateToContent(notif.target);
                         }
                         if (!isResolved) {
@@ -1434,6 +1689,8 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                       className={`grid grid-cols-1 lg:grid-cols-12 gap-3 items-center p-3.5 rounded-2xl border-2 transition-all cursor-pointer ${
                         isResolved 
                           ? 'bg-slate-50/60 border-slate-100 opacity-75 hover:opacity-100' 
+                          : notif.isLandingLeadAlert
+                          ? 'bg-teal-50/30 border-teal-200 shadow-xs hover:border-teal-400'
                           : notif.isPropertyAlert && notif.alertKind === 'exclusivity_15d'
                           ? 'bg-amber-50/30 border-amber-200 shadow-xs hover:border-amber-400'
                           : notif.isPropertyAlert && notif.alertKind === 'market_15d'
@@ -1444,7 +1701,9 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                       {/* Col 1: Tipo & Estado */}
                       <div className="lg:col-span-2 flex items-center gap-2">
                         <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
-                          notif.isPropertyAlert && notif.alertKind === 'exclusivity_15d'
+                          notif.isLandingLeadAlert
+                            ? 'bg-teal-100 text-teal-700'
+                            : notif.isPropertyAlert && notif.alertKind === 'exclusivity_15d'
                             ? ((notif.daysRemaining ?? 15) <= 5 ? 'bg-red-100 text-red-600' : 'bg-amber-100 text-amber-700')
                             : notif.isPropertyAlert && notif.alertKind === 'market_15d'
                             ? 'bg-indigo-100 text-indigo-600'
@@ -1452,7 +1711,9 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                             notif.body?.includes('creada') || notif.body?.includes('📅') ? 'bg-blue-50 text-blue-600' :
                             notif.type === 'change' ? 'bg-amber-50 text-amber-600' : 'bg-emerald-50 text-emerald-600'
                         }`}>
-                          {notif.isPropertyAlert && notif.alertKind === 'exclusivity_15d' ? (
+                          {notif.isLandingLeadAlert ? (
+                            <UserPlus size={14} />
+                          ) : notif.isPropertyAlert && notif.alertKind === 'exclusivity_15d' ? (
                             <Clock size={14} />
                           ) : notif.isPropertyAlert && notif.alertKind === 'market_15d' ? (
                             <Home size={14} />
@@ -1488,6 +1749,11 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                           <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest truncate">
                             {notif.title}
                           </span>
+                          {notif.isLandingLeadAlert && (
+                            <span className="px-1.5 py-0.5 rounded bg-teal-100 text-teal-800 font-black text-[8px] uppercase shrink-0">
+                              Nuevo Lead Landing
+                            </span>
+                          )}
                           {notif.isPropertyAlert && notif.alertKind === 'exclusivity_15d' && (
                             <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-black text-[8px] uppercase shrink-0">
                               Exclusividad ≤15d
@@ -1547,13 +1813,26 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                   <div
                     key={notif.id}
                     onClick={() => {
+                      if (notif.isLandingLeadAlert) {
+                        if (!isResolved) handleToggleResolveSingleNotif(notif);
+                        onSelectLandingLead?.(notif.leadSource, notif.clientId);
+                        return;
+                      }
                       if (notif.isPropertyAlert && notif.rawProperty && onSelectProperty) {
                         onSelectProperty(notif.rawProperty);
                         return;
                       }
+                      if (notif.propertyId && onSelectProperty) {
+                        const foundProp = properties.find((p) => p.id === notif.propertyId);
+                        if (foundProp) {
+                          if (!isResolved) handleToggleResolveSingleNotif(notif);
+                          onSelectProperty(foundProp);
+                          return;
+                        }
+                      }
                       if (notif.isTask && onSelectTask) {
                         onSelectTask(notif.raw);
-                      } else if (notif.target) {
+                      } else if (notif.target && !notif.isProperty) {
                         onNavigateToContent(notif.target);
                       }
                       if (!isResolved) {
@@ -1563,6 +1842,8 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                     className={`p-3.5 sm:p-4 md:p-5 rounded-2xl border-2 transition-all cursor-pointer flex flex-col sm:flex-row sm:items-start gap-3 sm:gap-4 group ${
                       isResolved
                         ? 'bg-slate-50/60 border-slate-100 opacity-80'
+                        : notif.isLandingLeadAlert
+                        ? 'bg-teal-50/30 border-teal-200 shadow-sm hover:border-teal-400'
                         : notif.isPropertyAlert && notif.alertKind === 'exclusivity_15d'
                         ? 'bg-amber-50/30 border-amber-200 shadow-sm hover:border-amber-400'
                         : notif.isPropertyAlert && notif.alertKind === 'market_15d'
@@ -1572,7 +1853,9 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                   >
                     <div className="flex items-start gap-3 sm:gap-4 flex-1 min-w-0 w-full">
                       <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                        notif.isPropertyAlert && notif.alertKind === 'exclusivity_15d'
+                        notif.isLandingLeadAlert
+                          ? 'bg-teal-100 text-teal-700'
+                          : notif.isPropertyAlert && notif.alertKind === 'exclusivity_15d'
                           ? ((notif.daysRemaining ?? 15) <= 5 ? 'bg-red-100 text-red-600' : 'bg-amber-100 text-amber-700')
                           : notif.isPropertyAlert && notif.alertKind === 'market_15d'
                           ? 'bg-indigo-100 text-indigo-600'
@@ -1580,7 +1863,9 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                           notif.body?.includes('creada') || notif.body?.includes('📅') ? 'bg-blue-50 text-blue-600' :
                           notif.type === 'change' ? 'bg-amber-50 text-amber-600' : 'bg-emerald-50 text-emerald-600'
                       }`}>
-                        {notif.isPropertyAlert && notif.alertKind === 'exclusivity_15d' ? (
+                        {notif.isLandingLeadAlert ? (
+                          <UserPlus size={18} />
+                        ) : notif.isPropertyAlert && notif.alertKind === 'exclusivity_15d' ? (
                           <Clock size={18} />
                         ) : notif.isPropertyAlert && notif.alertKind === 'market_15d' ? (
                           <Home size={18} />
@@ -1601,6 +1886,11 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
                             <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest truncate">
                               {notif.title}
                             </span>
+                            {notif.isLandingLeadAlert && (
+                              <span className="px-2 py-0.5 rounded-full bg-teal-100 text-teal-800 font-black text-[8px] uppercase tracking-wider shrink-0">
+                                Nuevo Lead Landing
+                              </span>
+                            )}
                             {notif.isPropertyAlert && notif.alertKind === 'exclusivity_15d' && (
                               <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-black text-[8px] uppercase tracking-wider shrink-0">
                                 Exclusividad ≤15d
@@ -1655,6 +1945,79 @@ export const NotificationsModule: React.FC<NotificationsModuleProps> = ({
         </div>
 
       </div>
+
+      {/* In-app confirmation modal to disable / block active push alerts */}
+      <AnimatePresence>
+        {showDisablePushConfirm && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[120] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => !isPushBusy && setShowDisablePushConfirm(false)}
+          >
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-5"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="p-3 rounded-2xl bg-rose-50 text-rose-600 shrink-0">
+                    <BellOff size={22} />
+                  </div>
+                  <div>
+                    <h4 className="text-base font-black text-slate-900 uppercase tracking-tight">
+                      ¿Bloquear notificaciones push?
+                    </h4>
+                    <p className="text-xs font-semibold text-slate-500 mt-0.5">
+                      Confirmación requerida
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => !isPushBusy && setShowDisablePushConfirm(false)}
+                  className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+                  aria-label="Cerrar"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <p className="text-sm text-slate-600 leading-relaxed font-medium">
+                Si confirmas, dejarás de recibir alertas en la barra de notificaciones de tu celular o en Google Chrome desde este dispositivo. Podrás volver a activarlas en cualquier momento.
+              </p>
+
+              <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  disabled={isPushBusy}
+                  onClick={() => setShowDisablePushConfirm(false)}
+                  className="px-4 py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-black uppercase tracking-wider transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  Mantener activadas
+                </button>
+                <button
+                  type="button"
+                  disabled={isPushBusy}
+                  onClick={handleConfirmDisablePush}
+                  className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-black uppercase tracking-wider transition-colors shadow-sm cursor-pointer disabled:opacity-50"
+                >
+                  {isPushBusy ? (
+                    <Loader2 size={14} className="animate-spin" />
+                  ) : (
+                    <BellOff size={14} />
+                  )}
+                  <span>Confirmar bloqueo</span>
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

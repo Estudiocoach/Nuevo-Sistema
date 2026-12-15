@@ -19,6 +19,7 @@ import { toast } from 'sonner';
 import PropertyShowcase from './PropertyShowcase';
 import { fetchClientPropertyLandings, findPublicPropertyLanding } from '../lib/propertyLandingsService';
 import { applyAgentLandingSeoToDocument, applyPropertySeoToDocument } from '../lib/seoUtils';
+import { broadcastPublicLeadPush } from '../lib/pushService';
 
 interface PublicLandingViewProps {
   config: Partial<AgentLandingPage>;
@@ -221,6 +222,11 @@ export default function PublicLandingView({ config }: PublicLandingViewProps) {
       };
 
       await addDoc(collection(db, 'leads'), lead);
+      void broadcastPublicLeadPush({
+        leadName: extractedName,
+        clientName: config.agentProfile?.title || 'Landing Agente',
+        clientId: config.clientId,
+      });
       setIsSuccess(true);
       setFormData({});
       toast.success('¡Tu mensaje ha sido enviado con éxito!');

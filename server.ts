@@ -1,7 +1,9 @@
 import express from "express";
 import path from "path";
 import fs from "fs";
+import crypto from "crypto";
 import dotenv from "dotenv";
+import webpush from "web-push";
 import type { GoogleGenAI } from "@google/genai";
 
 dotenv.config({ quiet: true });
@@ -539,12 +541,302 @@ const injectSeoIntoHtml = (
   return result;
 };
 
+interface StoredPushSubscription {
+  id: string;
+  userId: string;
+  role: string;
+  assignedClientIds: string[];
+  subscription: {
+    endpoint: string;
+    expirationTime?: number | null;
+    keys: {
+      p256dh: string;
+      auth: string;
+    };
+  };
+  userAgent?: string;
+  updatedAt: string;
+}
+
+const PUSH_DATA_DIR = path.resolve(process.cwd(), ".push-data");
+const VAPID_FILE_PATH = path.resolve(PUSH_DATA_DIR, "vapid.json");
+const SUBSCRIPTIONS_FILE_PATH = path.resolve(PUSH_DATA_DIR, "subscriptions.json");
+
+function ensurePushDataDir(): void {
+  if (!fs.existsSync(PUSH_DATA_DIR)) {
+    fs.mkdirSync(PUSH_DATA_DIR, { recursive: true, mode: 0o700 });
+  }
+}
+
+function assertInsidePushDir(filePath: string): void {
+  const resolved = path.resolve(filePath);
+  if (!resolved.startsWith(PUSH_DATA_DIR + path.sep)) {
+    throw new Error("Invalid push storage path");
+  }
+}
+
+let cachedVapidKeys: { publicKey: string; privateKey: string; subject: string } | null = null;
+
+function getVapidKeys(): { publicKey: string; privateKey: string; subject: string } {
+  if (cachedVapidKeys) return cachedVapidKeys;
+
+  const subject = cleanSingleLine(process.env.VAPID_SUBJECT, 160) || `mailto:${DEFAULT_LEAD_RECIPIENT}`;
+  const envPublic = cleanSingleLine(process.env.VAPID_PUBLIC_KEY, 256);
+  const envPrivate = cleanSingleLine(process.env.VAPID_PRIVATE_KEY, 256);
+
+  if (envPublic && envPrivate) {
+    cachedVapidKeys = { publicKey: envPublic, privateKey: envPrivate, subject };
+    webpush.setVapidDetails(subject, envPublic, envPrivate);
+    return cachedVapidKeys;
+  }
+
+  try {
+    assertInsidePushDir(VAPID_FILE_PATH);
+    if (fs.existsSync(VAPID_FILE_PATH)) {
+      const raw = JSON.parse(fs.readFileSync(VAPID_FILE_PATH, "utf8"));
+      if (raw?.publicKey && raw?.privateKey) {
+        cachedVapidKeys = {
+          publicKey: String(raw.publicKey),
+          privateKey: String(raw.privateKey),
+          subject,
+        };
+        webpush.setVapidDetails(subject, cachedVapidKeys.publicKey, cachedVapidKeys.privateKey);
+        return cachedVapidKeys;
+      }
+    }
+  } catch (err) {
+    console.warn("Could not read persisted VAPID keys:", err);
+  }
+
+  const generated = webpush.generateVAPIDKeys();
+  cachedVapidKeys = {
+    publicKey: generated.publicKey,
+    privateKey: generated.privateKey,
+    subject,
+  };
+  try {
+    ensurePushDataDir();
+    assertInsidePushDir(VAPID_FILE_PATH);
+    fs.writeFileSync(
+      VAPID_FILE_PATH,
+      JSON.stringify({ publicKey: generated.publicKey, privateKey: generated.privateKey }, null, 2),
+      { encoding: "utf8", mode: 0o600 }
+    );
+  } catch (err) {
+    console.warn("Could not persist VAPID keys:", err);
+  }
+  webpush.setVapidDetails(subject, cachedVapidKeys.publicKey, cachedVapidKeys.privateKey);
+  return cachedVapidKeys;
+}
+
+function readPushSubscriptions(): StoredPushSubscription[] {
+  try {
+    assertInsidePushDir(SUBSCRIPTIONS_FILE_PATH);
+    if (!fs.existsSync(SUBSCRIPTIONS_FILE_PATH)) return [];
+    const parsed = JSON.parse(fs.readFileSync(SUBSCRIPTIONS_FILE_PATH, "utf8"));
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writePushSubscriptions(list: StoredPushSubscription[]): void {
+  try {
+    ensurePushDataDir();
+    assertInsidePushDir(SUBSCRIPTIONS_FILE_PATH);
+    fs.writeFileSync(SUBSCRIPTIONS_FILE_PATH, JSON.stringify(list, null, 2), {
+      encoding: "utf8",
+      mode: 0o600,
+    });
+  } catch (err) {
+    console.warn("Could not persist push subscriptions:", err);
+  }
+}
+
+function isSafePushEndpoint(endpoint: string): boolean {
+  try {
+    const parsed = new URL(endpoint);
+    if (parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === "localhost" ||
+      host === "127.0.0.1" ||
+      host === "::1" ||
+      host === "0.0.0.0" ||
+      host.startsWith("10.") ||
+      host.startsWith("192.168.") ||
+      host.startsWith("169.254.") ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function hashPushEndpoint(endpoint: string): string {
+  return crypto.createHash("sha256").update(endpoint).digest("hex").slice(0, 24);
+}
+
+async function fetchUserPushProfile(
+  uid: string,
+  email: string | undefined,
+  idToken: string
+): Promise<{ role: string; assignedClientIds: string[] }> {
+  const emailLower = (email || "").toLowerCase();
+  const isPrimaryAdminEmail = emailLower === DEFAULT_LEAD_RECIPIENT;
+  const fallback = {
+    role: isPrimaryAdminEmail ? "admin" : "editor",
+    assignedClientIds: [] as string[],
+  };
+
+  try {
+    const docResp = await fetch(`${firestoreBaseUrl}/users/${encodeURIComponent(uid)}`, {
+      headers: { Authorization: `Bearer ${idToken}` },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (docResp.ok) {
+      const parsed = parseFirestoreDoc(await docResp.json());
+      if (parsed) {
+        return {
+          role: isPrimaryAdminEmail ? "admin" : cleanSingleLine(parsed.role, 40) || "editor",
+          assignedClientIds: Array.isArray(parsed.assignedClientIds)
+            ? parsed.assignedClientIds.filter((x: unknown): x is string => typeof x === "string").slice(0, 100)
+            : [],
+        };
+      }
+    }
+
+    if (emailLower) {
+      const allUsers = await listFirestoreCollection("users", idToken, { limit: 200 });
+      const matched = allUsers.find((u) => String(u.email || "").toLowerCase() === emailLower);
+      if (matched) {
+        return {
+          role: isPrimaryAdminEmail ? "admin" : cleanSingleLine(matched.role, 40) || "editor",
+          assignedClientIds: Array.isArray(matched.assignedClientIds)
+            ? matched.assignedClientIds.filter((x: unknown): x is string => typeof x === "string").slice(0, 100)
+            : [],
+        };
+      }
+    }
+  } catch (err) {
+    console.warn("Could not resolve user push profile from Firestore:", err);
+  }
+
+  return fallback;
+}
+
+function sanitizeSafeAppUrl(rawUrl: unknown): string {
+  const cleaned = cleanSingleLine(rawUrl, 240);
+  if (!cleaned || !cleaned.startsWith("/") || cleaned.startsWith("//")) {
+    return "/Notificaciones";
+  }
+  return cleaned;
+}
+
+async function dispatchWebPush(opts: {
+  title: string;
+  body: string;
+  url?: string;
+  tag?: string;
+  roles?: string[];
+  clientId?: string;
+  excludeUserId?: string;
+  targetUserIds?: string[];
+}): Promise<{ sent: number; failed: number; removed: number }> {
+  const keys = getVapidKeys();
+  webpush.setVapidDetails(keys.subject, keys.publicKey, keys.privateKey);
+
+  const allSubs = readPushSubscriptions();
+  if (allSubs.length === 0) return { sent: 0, failed: 0, removed: 0 };
+
+  const targetRoles = Array.isArray(opts.roles) && opts.roles.length > 0 ? new Set(opts.roles) : null;
+  const targetUserIds =
+    Array.isArray(opts.targetUserIds) && opts.targetUserIds.length > 0 ? new Set(opts.targetUserIds) : null;
+
+  const recipients = allSubs.filter((entry) => {
+    if (opts.excludeUserId && entry.userId === opts.excludeUserId) return false;
+    if (targetUserIds && !targetUserIds.has(entry.userId)) return false;
+
+    const isPrivileged = entry.role === "admin" || entry.role === "administrativo" || entry.role === "director";
+
+    if (targetRoles) {
+      const matchesRole = targetRoles.has(entry.role) || (entry.role === "administrativo" && targetRoles.has("admin"));
+      if (!matchesRole && !isPrivileged) return false;
+    }
+
+    if (opts.clientId && !isPrivileged) {
+      if (Array.isArray(entry.assignedClientIds) && entry.assignedClientIds.length > 0) {
+        if (!entry.assignedClientIds.includes(opts.clientId)) return false;
+      } else if (entry.role === "client") {
+        return false;
+      }
+    }
+
+    return true;
+  });
+
+  if (recipients.length === 0) return { sent: 0, failed: 0, removed: 0 };
+
+  const payload = JSON.stringify({
+    title: cleanSingleLine(opts.title, 120) || "Estudio Coach",
+    body: cleanSingleLine(opts.body, 280),
+    url: sanitizeSafeAppUrl(opts.url),
+    tag: cleanSingleLine(opts.tag, 80) || `ec-${Date.now()}`,
+  });
+
+  let sent = 0;
+  let failed = 0;
+  const expiredIds = new Set<string>();
+
+  await Promise.allSettled(
+    recipients.map(async (entry) => {
+      try {
+        await webpush.sendNotification(entry.subscription as webpush.PushSubscription, payload, {
+          TTL: 86400,
+          urgency: "high",
+        });
+        sent += 1;
+      } catch (err: any) {
+        const statusCode = err?.statusCode;
+        if (statusCode === 404 || statusCode === 410) {
+          expiredIds.add(entry.id);
+        } else {
+          failed += 1;
+        }
+      }
+    })
+  );
+
+  if (expiredIds.size > 0) {
+    const remaining = allSubs.filter((item) => !expiredIds.has(item.id));
+    writePushSubscriptions(remaining);
+  }
+
+  return { sent, failed, removed: expiredIds.size };
+}
+
 async function startServer() {
   const app = express();
   const PORT = Number(process.env.PORT) || 3000;
 
   app.set("trust proxy", 1);
   app.use(express.json({ limit: "50mb" }));
+
+  // Ensure Service Worker is never cached aggressively by browsers or reverse proxies
+  app.use("/sw.js", (_req, res, next) => {
+    res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+    next();
+  });
+
+  // Initialize VAPID keys early
+  try {
+    getVapidKeys();
+  } catch (err) {
+    console.warn("Web Push VAPID initialization warning:", err);
+  }
 
   // Health check
   app.get("/api/health", (req, res) => {
@@ -587,6 +879,14 @@ async function startServer() {
         process.env.SMTP_PASS?.trim()
     );
 
+    void dispatchWebPush({
+      title: "Landing Web Agencia • Nuevo Formulario",
+      body: `${lead.fullName} completó el formulario web (${lead.city}).`,
+      url: "/Notificaciones",
+      tag: `lead-agency-${Date.now()}`,
+      roles: ["admin", "administrativo", "director"],
+    }).catch(() => {});
+
     if (!hasResend && !hasSmtp) {
       return res.status(200).json({
         ok: true,
@@ -615,6 +915,157 @@ async function startServer() {
           "No pudimos enviar el correo en este momento. Por favor intenta nuevamente en unos segundos.",
       });
     }
+  });
+
+  // Web Push endpoints
+  app.get("/api/push/vapid-public-key", (_req, res) => {
+    try {
+      const { publicKey } = getVapidKeys();
+      return res.json({ ok: true, publicKey });
+    } catch (err) {
+      console.error("Failed to retrieve VAPID public key:", err);
+      return res.status(500).json({ ok: false, error: "Push no disponible." });
+    }
+  });
+
+  app.post("/api/push/subscribe", async (req, res) => {
+    const caller = await verifyFirebaseIdToken(req);
+    if (!caller) {
+      return res.status(401).json({ ok: false, error: "Sesión requerida." });
+    }
+
+    const body = (req.body || {}) as Record<string, unknown>;
+    const subRaw = body.subscription as Record<string, unknown> | undefined;
+    const endpoint = cleanSingleLine(subRaw?.endpoint, 1000);
+    const keysRaw = (subRaw?.keys || {}) as Record<string, unknown>;
+    const p256dh = cleanSingleLine(keysRaw.p256dh, 512);
+    const authKey = cleanSingleLine(keysRaw.auth, 256);
+
+    if (!endpoint || !isSafePushEndpoint(endpoint) || !p256dh || !authKey) {
+      return res.status(400).json({ ok: false, error: "Suscripción Push inválida." });
+    }
+
+    const profile = await fetchUserPushProfile(caller.uid, caller.email, caller.idToken);
+    const subId = `${caller.uid}_${hashPushEndpoint(endpoint)}`;
+    const allSubs = readPushSubscriptions();
+    const filtered = allSubs.filter((item) => item.id !== subId && item.subscription?.endpoint !== endpoint);
+
+    filtered.push({
+      id: subId,
+      userId: caller.uid,
+      role: profile.role,
+      assignedClientIds: profile.assignedClientIds,
+      subscription: {
+        endpoint,
+        expirationTime: typeof subRaw?.expirationTime === "number" ? subRaw.expirationTime : null,
+        keys: { p256dh, auth: authKey },
+      },
+      userAgent: cleanSingleLine(req.headers["user-agent"], 180),
+      updatedAt: new Date().toISOString(),
+    });
+
+    writePushSubscriptions(filtered);
+    return res.json({ ok: true });
+  });
+
+  app.post("/api/push/unsubscribe", async (req, res) => {
+    const caller = await verifyFirebaseIdToken(req);
+    if (!caller) {
+      return res.status(401).json({ ok: false, error: "Sesión requerida." });
+    }
+
+    const body = (req.body || {}) as Record<string, unknown>;
+    const endpoint = cleanSingleLine(body.endpoint, 1000);
+    const allSubs = readPushSubscriptions();
+    const nextSubs = allSubs.filter((item) => {
+      if (item.userId !== caller.uid) return true;
+      if (endpoint) {
+        return item.subscription?.endpoint !== endpoint;
+      }
+      return false;
+    });
+
+    writePushSubscriptions(nextSubs);
+    return res.json({ ok: true });
+  });
+
+  app.post("/api/push/test", async (req, res) => {
+    const caller = await verifyFirebaseIdToken(req);
+    if (!caller) {
+      return res.status(401).json({ ok: false, error: "Sesión requerida." });
+    }
+
+    const result = await dispatchWebPush({
+      title: "Estudio Coach • Notificación de Prueba",
+      body: "Las notificaciones push están activadas correctamente en este dispositivo.",
+      url: "/Notificaciones",
+      tag: `test-${caller.uid}`,
+      targetUserIds: [caller.uid],
+    });
+
+    return res.json({ ok: true, ...result });
+  });
+
+  app.post("/api/push/broadcast", async (req, res) => {
+    const caller = await verifyFirebaseIdToken(req);
+    if (!caller) {
+      return res.status(401).json({ ok: false, error: "Sesión requerida." });
+    }
+
+    const body = (req.body || {}) as Record<string, unknown>;
+    const title = cleanSingleLine(body.title, 120);
+    const message = cleanSingleLine(body.body, 280);
+    if (!title || !message) {
+      return res.status(400).json({ ok: false, error: "Título y mensaje requeridos." });
+    }
+
+    const roles = Array.isArray(body.roles)
+      ? body.roles.filter((r): r is string => typeof r === "string").map((r) => cleanSingleLine(r, 40)).filter(Boolean)
+      : undefined;
+    const targetUserIds = Array.isArray(body.targetUserIds)
+      ? body.targetUserIds.filter((id): id is string => typeof id === "string").map((id) => cleanSingleLine(id, 128)).filter(Boolean)
+      : undefined;
+    const clientId = cleanSingleLine(body.clientId, 128) || undefined;
+    const includeSelf = body.includeSelf === true;
+
+    const result = await dispatchWebPush({
+      title,
+      body: message,
+      url: sanitizeSafeAppUrl(body.url),
+      tag: cleanSingleLine(body.tag, 80) || undefined,
+      roles,
+      clientId,
+      targetUserIds,
+      excludeUserId: includeSelf ? undefined : caller.uid,
+    });
+
+    return res.json({ ok: true, ...result });
+  });
+
+  app.post("/api/push/lead-alert", async (req, res) => {
+    const clientIp = req.ip || "unknown";
+    if (isLeadRateLimited(`push-lead:${clientIp}`)) {
+      return res.status(429).json({ ok: false, error: "Demasiadas solicitudes." });
+    }
+
+    const body = (req.body || {}) as Record<string, unknown>;
+    const leadName = cleanSingleLine(body.leadName, 100) || "Nuevo contacto";
+    const clientName = cleanSingleLine(body.clientName, 100) || "Landing Page";
+    const propertyName = cleanSingleLine(body.propertyName, 120);
+    const clientId = cleanSingleLine(body.clientId, 128) || undefined;
+
+    const result = await dispatchWebPush({
+      title: `${clientName} • Nuevo Lead desde Landing`,
+      body: propertyName
+        ? `${leadName} consultó por "${propertyName}".`
+        : `${leadName} completó el formulario de contacto.`,
+      url: "/Notificaciones",
+      tag: `lead-${Date.now()}`,
+      roles: ["admin", "administrativo", "director", "cm"],
+      clientId,
+    });
+
+    return res.json({ ok: true, ...result });
   });
 
   // Server-side Gemini AI endpoints (authenticated users only)
@@ -1141,7 +1592,7 @@ ${urlEntries.join("\n")}
         index: false,
         setHeaders: (res, filePath) => {
           const base = path.basename(filePath);
-          if (base === "index.html" || base === "manifest.webmanifest") {
+          if (base === "index.html" || base === "manifest.webmanifest" || base === "sw.js") {
             res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
           } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
             res.setHeader("Cache-Control", "public, max-age=31536000, immutable");

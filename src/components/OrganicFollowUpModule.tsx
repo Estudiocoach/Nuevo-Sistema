@@ -24,6 +24,8 @@ interface OrganicFollowUpModuleProps {
   onUpdateOrganicFollowStatus: (id: string, status: OrganicFollow['status']) => void;
   onUpdateOrganicFollowTrash: (id: string, isTrash: boolean) => void;
   onAddInteraction: (username: string, type: InteractionType) => void;
+  onCompleteWeek?: (month: string, week: number, count: number) => Promise<void> | void;
+  completedWeeks?: string[];
   isAdmin?: boolean;
   activeQuarter: Quarter;
 }
@@ -36,6 +38,8 @@ export const OrganicFollowUpModule: React.FC<OrganicFollowUpModuleProps> = ({
   onUpdateOrganicFollowStatus,
   onUpdateOrganicFollowTrash,
   onAddInteraction,
+  onCompleteWeek,
+  completedWeeks = [],
   isAdmin = false,
   activeQuarter
 }) => {
@@ -75,6 +79,8 @@ export const OrganicFollowUpModule: React.FC<OrganicFollowUpModuleProps> = ({
   const [modalInteractionType, setModalInteractionType] = useState<InteractionType>('dm');
   const [viewMode, setViewMode] = useState<'list' | 'trash'>('list');
   const [currentPage, setCurrentPage] = useState<number>(1);
+  const [confirmPermanentDeleteId, setConfirmPermanentDeleteId] = useState<string | null>(null);
+  const [completingWeekKey, setCompletingWeekKey] = useState<string | null>(null);
 
 // Select first month of the quarter or 'all' when quarter changes
   React.useEffect(() => {
@@ -978,17 +984,36 @@ export const OrganicFollowUpModule: React.FC<OrganicFollowUpModuleProps> = ({
                         >
                           <ArrowRight size={12} className="rotate-180" /> Recuperar
                         </button>
-                        <button
-                          onClick={() => {
-                            if (window.confirm(`¿Estás seguro de eliminar permanentemente a @${item.username}?`)) {
-                              onDeleteOrganicFollow(item.id);
-                            }
-                          }}
-                          className="p-2 bg-red-50 text-red-600 border border-red-100 rounded-xl hover:bg-red-600 hover:text-white transition-all shadow-sm"
-                          title="Eliminar permanentemente"
-                        >
-                          <Trash2 size={12} />
-                        </button>
+                        {confirmPermanentDeleteId === item.id ? (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onDeleteOrganicFollow(item.id);
+                                setConfirmPermanentDeleteId(null);
+                              }}
+                              className="px-2.5 py-1.5 bg-red-600 text-white rounded-xl text-[9px] font-black uppercase tracking-wider cursor-pointer"
+                            >
+                              Confirmar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmPermanentDeleteId(null)}
+                              className="px-2.5 py-1.5 bg-slate-200 text-slate-700 rounded-xl text-[9px] font-bold uppercase cursor-pointer"
+                            >
+                              Cancelar
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmPermanentDeleteId(item.id)}
+                            className="p-2 bg-red-50 text-red-600 border border-red-100 rounded-xl hover:bg-red-600 hover:text-white transition-all shadow-sm cursor-pointer"
+                            title="Eliminar permanentemente"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>
@@ -1071,15 +1096,62 @@ export const OrganicFollowUpModule: React.FC<OrganicFollowUpModuleProps> = ({
             </p>
           </div>
 
-          {/* Metric 4: Weekly Performance Status */}
+          {/* Metric 4: Weekly Performance Status + Week Completion */}
           <div className="p-6 bg-[#0F172A] text-white rounded-[28px] shadow-md flex flex-col justify-between transition-all hover:scale-[1.01] hover:shadow-xl">
-            <div className="space-y-1">
-              <span className="text-[8px] font-black text-blue-400 bg-blue-500/10 border border-blue-500/20 px-2.5 py-1 rounded-full uppercase tracking-widest">Check Semanal</span>
-              <p className="text-[12px] font-bold text-slate-300 mt-2">Objetivo Semanal de Calentamiento:</p>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[8px] font-black text-blue-400 bg-blue-500/10 border border-blue-500/20 px-2.5 py-1 rounded-full uppercase tracking-widest">
+                  Check Semanal
+                </span>
+                <span className="text-[9px] font-black text-slate-300 uppercase">
+                  {loadMonth.split(' ')[0]} · W{selectedWeek}
+                </span>
+              </div>
+              <p className="text-[12px] font-bold text-slate-300 mt-1">Objetivo Semanal de Calentamiento:</p>
               <p className="text-xl font-black text-blue-300">25 Perfiles por Semana</p>
-            </div>
-            <div className="mt-4 pt-3 border-t border-slate-800 text-[9px] font-medium uppercase leading-relaxed text-slate-400">
-              Carga 25 perfiles de prospección directa cada 7 días para lograr un flujo saludable e informes óptimos.
+              {(() => {
+                const weekCount = organicFollows.filter(
+                  (o) => o.month === loadMonth && o.week === selectedWeek && !o.isTrash
+                ).length;
+                const weekKey = `${loadMonth}__W${selectedWeek}`;
+                const isAlreadyNotified = completedWeeks.includes(weekKey) || weekCount >= 25;
+                return (
+                  <div className="pt-2 space-y-2">
+                    <div className="flex items-center justify-between text-[10px] font-bold text-slate-300">
+                      <span>Progreso W{selectedWeek}: {weekCount} / 25</span>
+                      {isAlreadyNotified && (
+                        <span className="text-emerald-400 font-black uppercase text-[9px]">✓ Lista</span>
+                      )}
+                    </div>
+                    {onCompleteWeek && (
+                      <button
+                        type="button"
+                        disabled={completingWeekKey === weekKey || isAlreadyNotified}
+                        onClick={async () => {
+                          setCompletingWeekKey(weekKey);
+                          try {
+                            await onCompleteWeek(loadMonth, selectedWeek, weekCount);
+                          } finally {
+                            setCompletingWeekKey(null);
+                          }
+                        }}
+                        className={`w-full py-2 px-3 rounded-xl text-[9px] font-black uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 ${
+                          isAlreadyNotified
+                            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 cursor-default'
+                            : 'bg-blue-600 hover:bg-blue-500 text-white cursor-pointer'
+                        }`}
+                      >
+                        <CheckCircle2 size={12} />
+                        {isAlreadyNotified
+                          ? `Semana W${selectedWeek} Notificada`
+                          : completingWeekKey === weekKey
+                            ? 'Notificando...'
+                            : `Marcar Semana W${selectedWeek} Terminada`}
+                      </button>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
           </div>
 

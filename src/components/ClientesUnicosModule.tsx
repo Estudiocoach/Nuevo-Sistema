@@ -11,6 +11,8 @@ import {
   X,
   Briefcase,
   CreditCard,
+  Loader2,
+  AlertTriangle,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Client, FinancialService, Quarter, SingleClientOrder } from '../types';
@@ -75,6 +77,8 @@ export const ClientesUnicosModule: React.FC<ClientesUnicosModuleProps> = ({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [orderToDelete, setOrderToDelete] = useState<SingleClientOrder | null>(null);
+  const [isDeletingOrder, setIsDeletingOrder] = useState(false);
 
   // New order form state (supports existing agency client OR new external on-demand client)
   const [clientMode, setClientMode] = useState<'external' | 'existing'>('external');
@@ -232,6 +236,21 @@ export const ClientesUnicosModule: React.FC<ClientesUnicosModuleProps> = ({
     setCopiedLink(true);
     toast.success('Enlace de formulario copiado al portapapeles');
     setTimeout(() => setCopiedLink(false), 3000);
+  };
+
+  const handleConfirmDeleteOrder = async () => {
+    if (!orderToDelete || isDeletingOrder) return;
+    setIsDeletingOrder(true);
+    try {
+      await onDeleteOrder(orderToDelete.id);
+      toast.success(`Pedido de ${orderToDelete.clientName} eliminado`);
+      setOrderToDelete(null);
+    } catch (err) {
+      console.error('Error deleting single client order:', err);
+      toast.error('No se pudo eliminar el pedido. Intenta nuevamente.');
+    } finally {
+      setIsDeletingOrder(false);
+    }
   };
 
   return (
@@ -493,12 +512,7 @@ export const ClientesUnicosModule: React.FC<ClientesUnicosModuleProps> = ({
 
                     <button
                       type="button"
-                      onClick={() => {
-                        if (window.confirm('¿Estás seguro de eliminar este pedido?')) {
-                          onDeleteOrder(order.id);
-                          toast.success('Pedido eliminado');
-                        }
-                      }}
+                      onClick={() => setOrderToDelete(order)}
                       className="p-2.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors cursor-pointer"
                       title="Eliminar pedido"
                     >
@@ -803,6 +817,79 @@ export const ClientesUnicosModule: React.FC<ClientesUnicosModuleProps> = ({
                   defaultQuarter={activeQuarter}
                   defaultMonth={selectedMonth}
                 />
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Modal: Confirmación de Eliminación de Pedido */}
+      <AnimatePresence>
+        {orderToDelete && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0F172A]/80 backdrop-blur-sm"
+            onClick={() => {
+              if (!isDeletingOrder) setOrderToDelete(null);
+            }}
+          >
+            <motion.div
+              initial={{ scale: 0.95, y: 12 }}
+              animate={{ scale: 1, y: 0 }}
+              exit={{ scale: 0.95, y: 12 }}
+              className="bg-white w-full max-w-md rounded-3xl p-6 sm:p-7 shadow-2xl border border-slate-100 space-y-5"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start gap-4">
+                <div className="w-12 h-12 rounded-2xl bg-rose-50 border border-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                  <AlertTriangle size={22} />
+                </div>
+                <div className="min-w-0 space-y-1">
+                  <h3 className="text-lg font-black text-[#0F172A] tracking-tight">
+                    Confirmar eliminación
+                  </h3>
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    ¿Seguro que deseas eliminar el pedido de{' '}
+                    <span className="font-bold text-[#0F172A]">{orderToDelete.clientName}</span>? Esta acción también lo quitará de Cobranzas y no se puede deshacer.
+                  </p>
+                </div>
+              </div>
+
+              <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-4 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-[#0F172A] truncate">
+                    {orderToDelete.month} · {orderToDelete.quarter || activeQuarter}
+                  </p>
+                  <p className="text-[11px] text-slate-500 truncate">
+                    {orderToDelete.items?.length || 0}{' '}
+                    {(orderToDelete.items?.length || 0) === 1 ? 'servicio' : 'servicios'}
+                  </p>
+                </div>
+                <p className="text-lg font-black text-rose-600 tabular-nums shrink-0">
+                  ${Number(orderToDelete.totalAmount || 0).toLocaleString()}
+                </p>
+              </div>
+
+              <div className="flex flex-col-reverse sm:flex-row justify-end gap-2.5 pt-1">
+                <button
+                  type="button"
+                  disabled={isDeletingOrder}
+                  onClick={() => setOrderToDelete(null)}
+                  className="px-5 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer disabled:opacity-50"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={isDeletingOrder}
+                  onClick={handleConfirmDeleteOrder}
+                  className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg shadow-rose-200 cursor-pointer disabled:opacity-50"
+                >
+                  {isDeletingOrder ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+                  Confirmar Eliminación
+                </button>
               </div>
             </motion.div>
           </motion.div>

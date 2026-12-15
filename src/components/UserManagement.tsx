@@ -1,8 +1,8 @@
 import { toast } from 'sonner';
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { User as UserIcon, Users, Settings, Plus, X, Camera, Mail, Shield, CheckCircle2, ChevronRight, Edit2, Trash2, Key, Lock, Eye, EyeOff, Loader2, Calendar as CalendarIcon } from 'lucide-react';
-import { User, Client, UserRole, AppModule, QuarterSettings, CustomRole, CalendarContent } from '../types';
+import { User as UserIcon, Users, Settings, Plus, X, Camera, Mail, Shield, CheckCircle2, ChevronRight, Edit2, Trash2, Key, Lock, Eye, EyeOff, Loader2, RotateCcw } from 'lucide-react';
+import { User, Client, UserRole, AppModule, CustomRole, CalendarContent } from '../types';
 import { uploadFile } from '../lib/storage';
 
 interface UserManagementProps {
@@ -10,8 +10,7 @@ interface UserManagementProps {
   clients: Client[];
   calendarContents?: CalendarContent[];
   rolePermissions: Record<UserRole, AppModule[]>;
-  quarterSettings: QuarterSettings;
-  onUpdateQuarterSettings: (settings: QuarterSettings) => void;
+  onResetDefaultRolePermissions?: () => Promise<void> | void;
   onUpdateUser: (user: User) => void;
   onUpdateClient: (client: Client) => void;
   onAddUser: (user: User) => void;
@@ -28,8 +27,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
   clients, 
   calendarContents = [],
   rolePermissions,
-  quarterSettings,
-  onUpdateQuarterSettings,
+  onResetDefaultRolePermissions,
   onUpdateUser, 
   onUpdateClient, 
   onAddUser,
@@ -38,9 +36,11 @@ export const UserManagement: React.FC<UserManagementProps> = ({
   onUpdateRolePermissions,
   customRoles,
   onAddCustomRole,
+  onDeleteCustomRole,
 }) => {
   const [editingClient, setEditingClient] = useState<Client | null>(null);
   const [editingUser, setEditingUser] = useState<User | null>(null);
+  const [userToDelete, setUserToDelete] = useState<User | null>(null);
   const [isAddingUser, setIsAddingUser] = useState(false);
   const [isAddingClient, setIsAddingClient] = useState(false);
   const [assigningToClientId, setAssigningToClientId] = useState<string | null>(null);
@@ -54,6 +54,26 @@ export const UserManagement: React.FC<UserManagementProps> = ({
   const [tempRoleModules, setTempRoleModules] = useState<AppModule[]>([]);
   const [isSaving, setIsSaving] = useState(false);
   const [pendingAdminConfirm, setPendingAdminConfirm] = useState(false);
+  const [newRoleName, setNewRoleName] = useState('');
+  const [confirmDeleteRoleId, setConfirmDeleteRoleId] = useState<string | null>(null);
+  const [isResettingDefaults, setIsResettingDefaults] = useState(false);
+
+  const getUserInitial = (user?: Pick<User, 'name' | 'email'> | null) =>
+    ((user?.name || user?.email || '?').trim()[0] || '?').toUpperCase();
+
+  const closeClientModal = () => {
+    setEditingClient(null);
+    setIsAddingClient(false);
+    setTempLogo('');
+  };
+
+  const closeUserModal = () => {
+    setEditingUser(null);
+    setIsAddingUser(false);
+    setTempAvatar('');
+    setPendingAdminConfirm(false);
+    setShowPassword(false);
+  };
 
   const staticRoles: {id: UserRole, label: string, color: string}[] = [
     { id: 'editor', label: 'Editor', color: 'bg-blue-50 text-blue-600 border-blue-100' },
@@ -173,6 +193,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
     { id: 'brand', label: 'ADN de Marca' },
     { id: 'properties', label: 'Cartera Activa (Propiedades)' },
     { id: 'admin', label: 'Administración' },
+    { id: 'migracion_trimestres', label: 'Migración entre Trimestres' },
     { id: 'auditoria_actividad', label: 'Auditoría de Actividad' },
     { id: 'cobranzas', label: 'Cobranzas (Clientes & Tarifas)' },
     { id: 'liquidaciones_equipo', label: 'Liquidaciones & Equipo' },
@@ -182,6 +203,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
     { id: 'crm', label: 'CRM' },
     { id: 'appointments', label: 'Citas' },
     { id: 'users', label: 'Equipo y Roles' },
+    { id: 'profile', label: 'Mi Cuenta' },
     { id: 'help', label: 'Centro de Ayuda' },
   ];
 
@@ -419,96 +441,116 @@ export const UserManagement: React.FC<UserManagementProps> = ({
             </div>
           </div>
           <button 
-            onClick={() => setIsAddingClient(true)}
-            className="w-full md:w-auto flex items-center justify-center gap-3 bg-blue-600 text-white px-6 sm:px-8 py-4 sm:py-5 rounded-2xl sm:rounded-[24px] font-black uppercase tracking-[0.1em] text-xs hover:scale-105 transition-all shadow-xl shadow-blue-500/20 active:scale-95 shrink-0"
+            onClick={() => {
+              setTempLogo('');
+              setEditingClient(null);
+              setIsAddingClient(true);
+            }}
+            className="w-full md:w-auto flex items-center justify-center gap-3 bg-blue-600 text-white px-6 sm:px-8 py-4 sm:py-5 rounded-2xl sm:rounded-[24px] font-black uppercase tracking-[0.1em] text-xs hover:scale-105 transition-all shadow-xl shadow-blue-500/20 active:scale-95 shrink-0 cursor-pointer"
           >
             <Plus size={18} /> Nueva Marca
           </button>
         </div>
 
-        <div className="bg-white rounded-3xl sm:rounded-[40px] border border-[#E2E8F0] shadow-sm overflow-hidden">
-          <div className="overflow-x-auto">
+        <div className="bg-white p-4 sm:p-6 rounded-3xl border border-[#E2E8F0] shadow-sm">
+          <div className="overflow-x-auto rounded-2xl border border-slate-100">
             <table className="w-full border-collapse text-left">
               <thead>
-                <tr className="bg-[#F8FAFC] border-b border-slate-100">
-                  <th className="px-6 sm:px-8 py-5 text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em]">Marca / Cliente</th>
-                  <th className="px-6 sm:px-8 py-5 text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em]">Industria</th>
-                  <th className="px-6 sm:px-8 py-5 text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em]">Equipo Asignado</th>
-                  <th className="px-6 sm:px-8 py-5 text-right text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em]">Acciones</th>
+                <tr className="bg-slate-50/80 border-b border-slate-100">
+                  <th className="px-5 py-3 text-[10px] font-black text-[#64748B] uppercase tracking-[0.18em] whitespace-nowrap">Marca / Cliente</th>
+                  <th className="px-5 py-3 text-[10px] font-black text-[#64748B] uppercase tracking-[0.18em] whitespace-nowrap">Industria</th>
+                  <th className="px-5 py-3 text-[10px] font-black text-[#64748B] uppercase tracking-[0.18em] whitespace-nowrap">Equipo Asignado</th>
+                  <th className="px-5 py-3 text-right text-[10px] font-black text-[#64748B] uppercase tracking-[0.18em] whitespace-nowrap">Acciones</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#F1F5F9]">
-                {clients.map(client => (
-                  <tr key={client.id} className="hover:bg-slate-50/60 transition-colors group">
-                    <td className="px-6 sm:px-8 py-5">
-                      <div className="flex items-center gap-4">
-                        <div className="w-12 h-12 rounded-2xl bg-[#F8FAFC] border border-[#F1F5F9] flex items-center justify-center overflow-hidden shrink-0 relative group/logo shadow-xs">
-                          {client.logo ? (
-                            <img src={client.logo} alt={client.name} className="w-full h-full object-cover" />
-                          ) : (
-                            <Users size={20} className="text-slate-300" />
-                          )}
-                          <label className="absolute inset-0 bg-black/50 opacity-0 group-hover/logo:opacity-100 transition-all flex items-center justify-center cursor-pointer" title="Cambiar logo">
-                            {isUploading ? <Loader2 size={16} className="text-white animate-spin" /> : <Camera size={16} className="text-white" />}
-                            <input type="file" className="hidden" accept="image/*" onChange={(e) => handleLogoUpload(e, client.id)} disabled={isUploading} />
-                          </label>
+                {clients.map(client => {
+                  const uniqueAssigned = Array.from(new Set(client.assignedUsers || []))
+                    .map(uid => users.find(u => u.id === uid))
+                    .filter((u): u is User => Boolean(u));
+                  const visibleAssigned = uniqueAssigned.slice(0, 5);
+                  const extraAssigned = Math.max(0, uniqueAssigned.length - visibleAssigned.length);
+                  return (
+                    <tr key={client.id} className="hover:bg-slate-50/60 transition-colors group">
+                      <td className="px-5 py-2.5 whitespace-nowrap">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-8 h-8 rounded-lg bg-[#F8FAFC] border border-slate-200 flex items-center justify-center overflow-hidden shrink-0 relative group/logo">
+                            {client.logo ? (
+                              <img src={client.logo} alt={client.name} className="w-full h-full object-cover" />
+                            ) : (
+                              <Users size={14} className="text-slate-300" />
+                            )}
+                            <label className="absolute inset-0 bg-black/50 opacity-0 group-hover/logo:opacity-100 transition-all flex items-center justify-center cursor-pointer" title="Cambiar logo">
+                              {isUploading ? <Loader2 size={12} className="text-white animate-spin" /> : <Camera size={12} className="text-white" />}
+                              <input type="file" className="hidden" accept="image/*" onChange={(e) => handleLogoUpload(e, client.id)} disabled={isUploading} />
+                            </label>
+                          </div>
+                          <div className="flex items-center gap-1.5 min-w-0 max-w-[260px]">
+                            <span className="text-xs font-black text-[#0F172A] uppercase italic tracking-tight truncate">
+                              {client.name}
+                            </span>
+                            {client.fantasyName && client.fantasyName !== client.name && (
+                              <span className="text-[11px] text-slate-400 font-medium truncate">
+                                · {client.fantasyName}
+                              </span>
+                            )}
+                          </div>
                         </div>
-                        <div className="min-w-0">
-                          <h4 className="text-base font-black text-[#0F172A] uppercase italic tracking-tight truncate">
-                            {client.name}
-                          </h4>
-                          {client.fantasyName && client.fantasyName !== client.name && (
-                            <p className="text-xs text-slate-400 font-bold truncate">{client.fantasyName}</p>
-                          )}
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-6 sm:px-8 py-5 whitespace-nowrap">
-                      <span className="px-3 py-1 bg-blue-50 text-blue-600 rounded-xl text-[10px] font-black uppercase tracking-wider border border-blue-100">
-                        {client.industry || 'General'}
-                      </span>
-                    </td>
-                    <td className="px-6 sm:px-8 py-5">
-                      <div className="flex items-center gap-2">
-                        <div className="flex flex-wrap items-center gap-1.5 max-w-[280px]">
-                          {(client.assignedUsers || []).length === 0 ? (
-                            <span className="text-[10px] text-slate-400 italic font-medium">Sin personal asignado</span>
+                      </td>
+                      <td className="px-5 py-2.5 whitespace-nowrap">
+                        <span className="text-[11px] font-bold text-blue-600 uppercase tracking-wider">
+                          {client.industry || 'General'}
+                        </span>
+                      </td>
+                      <td className="px-5 py-2.5 whitespace-nowrap">
+                        <div className="flex items-center gap-1.5">
+                          {uniqueAssigned.length === 0 ? (
+                            <span className="text-[11px] text-slate-400 italic font-medium">Sin personal asignado</span>
                           ) : (
-                            Array.from(new Set(client.assignedUsers || [])).map(userId => {
-                              const user = users.find(u => u.id === userId);
-                              return user ? (
-                                <div key={userId} className="w-8 h-8 rounded-xl border border-white shadow-xs overflow-hidden bg-slate-100 hover:scale-110 transition-transform cursor-help" title={user.name}>
+                            <div className="flex items-center gap-1">
+                              {visibleAssigned.map(user => (
+                                <div key={user.id} className="w-7 h-7 rounded-lg border border-slate-200 overflow-hidden bg-slate-100 shrink-0" title={user.name}>
                                   {user.avatar ? (
                                     <img src={user.avatar} className="w-full h-full object-cover" />
                                   ) : (
-                                    <div className="w-full h-full flex items-center justify-center text-[10px] font-black text-slate-500 bg-slate-50 uppercase">{user.name[0]}</div>
+                                    <div className="w-full h-full flex items-center justify-center text-[10px] font-black text-slate-500 bg-slate-50 uppercase">{getUserInitial(user)}</div>
                                   )}
                                 </div>
-                              ) : null;
-                            })
+                              ))}
+                              {extraAssigned > 0 && (
+                                <span className="text-[10px] font-black text-slate-500 pl-0.5 tabular-nums">
+                                  +{extraAssigned}
+                                </span>
+                              )}
+                            </div>
                           )}
+                          <button 
+                            type="button"
+                            onClick={() => setAssigningToClientId(client.id)}
+                            className="p-1 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors border border-blue-100 shrink-0 cursor-pointer"
+                            title="Asignar miembros"
+                          >
+                            <Plus size={13} />
+                          </button>
                         </div>
+                      </td>
+                      <td className="px-5 py-2.5 text-right whitespace-nowrap">
                         <button 
-                          onClick={() => setAssigningToClientId(client.id)}
-                          className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors border border-blue-100 shrink-0"
-                          title="Asignar miembros"
+                          type="button"
+                          onClick={() => {
+                            setTempLogo('');
+                            setEditingClient(client);
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-50 text-slate-700 hover:bg-blue-600 hover:text-white rounded-lg transition-all border border-slate-200 text-[11px] font-bold cursor-pointer"
+                          title="Editar Marca"
                         >
-                          <Plus size={14} />
+                          <Edit2 size={13} />
+                          <span>Editar</span>
                         </button>
-                      </div>
-                    </td>
-                    <td className="px-6 sm:px-8 py-5 text-right whitespace-nowrap">
-                      <button 
-                        onClick={() => setEditingClient(client)}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-50 text-slate-600 hover:bg-blue-600 hover:text-white rounded-xl transition-all shadow-xs border border-slate-200 text-xs font-bold cursor-pointer"
-                        title="Editar Marca"
-                      >
-                        <Edit2 size={14} />
-                        <span>Editar</span>
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -533,20 +575,20 @@ export const UserManagement: React.FC<UserManagementProps> = ({
           </div>
           <button 
             onClick={openAddUserModal}
-            className="w-full md:w-auto flex items-center justify-center gap-3 bg-[#0F172A] text-white px-6 sm:px-8 py-4 sm:py-5 rounded-2xl sm:rounded-[24px] font-black uppercase tracking-[0.1em] text-xs hover:scale-105 transition-all shadow-xl shadow-slate-900/10 active:scale-95 shrink-0"
+            className="w-full md:w-auto flex items-center justify-center gap-3 bg-[#0F172A] text-white px-6 sm:px-8 py-4 sm:py-5 rounded-2xl sm:rounded-[24px] font-black uppercase tracking-[0.1em] text-xs hover:scale-105 transition-all shadow-xl shadow-slate-900/10 active:scale-95 shrink-0 cursor-pointer"
           >
             <Plus size={18} /> Crear nuevo miembro
           </button>
         </div>
 
         {/* Workload Dashboard per Team Member */}
-        <div className="mb-10 bg-white p-4 sm:p-6 md:p-8 rounded-3xl sm:rounded-[40px] border border-[#E2E8F0] shadow-sm">
-          <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4 border-b border-slate-100 pb-4">
+        <div className="mb-8 bg-white p-4 sm:p-6 rounded-3xl border border-[#E2E8F0] shadow-sm">
+          <div className="flex flex-col md:flex-row md:items-center justify-between mb-4 gap-3 border-b border-slate-100 pb-4">
             <div>
-              <h3 className="text-xl font-black text-[#0F172A] italic uppercase tracking-tighter">Carga de Contenido Asignado por Miembro</h3>
+              <h3 className="text-lg sm:text-xl font-black text-[#0F172A] italic uppercase tracking-tighter">Carga de Contenido Asignado por Miembro</h3>
               <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-1">Control de volumen y estado de producción por integrante de la empresa</p>
             </div>
-            <span className="px-5 py-2.5 bg-blue-50 text-blue-600 rounded-2xl text-[10px] font-black uppercase tracking-widest italic border border-blue-100 self-start md:self-auto">
+            <span className="px-4 py-2 bg-blue-50 text-blue-600 rounded-xl text-[10px] font-black uppercase tracking-widest italic border border-blue-100 self-start md:self-auto whitespace-nowrap shrink-0 tabular-nums">
               {calendarContents.length} Piezas Totales Registradas
             </span>
           </div>
@@ -555,12 +597,12 @@ export const UserManagement: React.FC<UserManagementProps> = ({
             <table className="w-full border-collapse text-left">
               <thead>
                 <tr className="bg-slate-50/80 border-b border-slate-100">
-                  <th className="px-6 py-4 text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em]">Miembro Operativo</th>
-                  <th className="px-6 py-4 text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em]">Rol</th>
-                  <th className="px-6 py-4 text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em] text-center">Total Piezas</th>
-                  <th className="px-6 py-4 text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em] text-center">Aprobados</th>
-                  <th className="px-6 py-4 text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em] text-center">En Proceso</th>
-                  <th className="px-6 py-4 text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em] text-center">Pendientes</th>
+                  <th className="px-5 py-3 text-[10px] font-black text-[#64748B] uppercase tracking-[0.18em] whitespace-nowrap">Miembro Operativo</th>
+                  <th className="px-5 py-3 text-[10px] font-black text-[#64748B] uppercase tracking-[0.18em] whitespace-nowrap">Rol</th>
+                  <th className="px-5 py-3 text-[10px] font-black text-[#64748B] uppercase tracking-[0.18em] text-center whitespace-nowrap">Total Piezas</th>
+                  <th className="px-5 py-3 text-[10px] font-black text-[#64748B] uppercase tracking-[0.18em] text-center whitespace-nowrap">Aprobados</th>
+                  <th className="px-5 py-3 text-[10px] font-black text-[#64748B] uppercase tracking-[0.18em] text-center whitespace-nowrap">En Proceso</th>
+                  <th className="px-5 py-3 text-[10px] font-black text-[#64748B] uppercase tracking-[0.18em] text-center whitespace-nowrap">Pendientes</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#F1F5F9]">
@@ -571,43 +613,43 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                     const approvedCount = userContents.filter(c => ['Aprobado', 'Publicado', 'Hecho'].includes(c.status)).length;
                     const editingCount = userContents.filter(c => ['En Edición', 'Review', 'Revisar', 'Modificando'].includes(c.status)).length;
                     const pendingCount = userContents.filter(c => ['Pendiente', 'Crudo'].includes(c.status)).length;
-                    const roleLabel = roles.find(r => r.id === user.role)?.label || user.role;
+                    const roleLabel = roles.find(r => r.id === resolveValidRoleId(user.role))?.label || user.role;
 
                     return (
                       <tr key={user.id} className="hover:bg-slate-50/60 transition-colors group">
-                        <td className="px-6 py-4">
-                          <div className="flex items-center gap-3">
-                            <div className="w-9 h-9 rounded-xl bg-white border border-slate-200 shadow-xs flex items-center justify-center font-black text-slate-700 text-xs overflow-hidden uppercase shrink-0">
-                              {user.avatar ? <img src={user.avatar} className="w-full h-full object-cover" /> : user.name[0]}
+                        <td className="px-5 py-2.5 whitespace-nowrap">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="w-8 h-8 rounded-lg bg-white border border-slate-200 flex items-center justify-center font-black text-slate-700 text-xs overflow-hidden uppercase shrink-0">
+                              {user.avatar ? <img src={user.avatar} className="w-full h-full object-cover" /> : getUserInitial(user)}
                             </div>
-                            <div className="min-w-0">
-                              <h4 className="text-xs font-black text-[#0F172A] uppercase italic truncate">{user.name}</h4>
-                              <p className="text-[10px] text-slate-400 lowercase font-medium truncate">{user.email}</p>
+                            <div className="flex items-center gap-1.5 min-w-0 max-w-[280px]">
+                              <span className="text-xs font-black text-[#0F172A] uppercase italic truncate">{user.name}</span>
+                              <span className="text-[11px] text-slate-400 lowercase font-medium truncate">· {user.email}</span>
                             </div>
                           </div>
                         </td>
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          <span className="px-2.5 py-1 bg-slate-100 text-slate-700 text-[10px] font-black rounded-lg uppercase tracking-wider border border-slate-200">
+                        <td className="px-5 py-2.5 whitespace-nowrap">
+                          <span className="text-[11px] font-black text-slate-600 uppercase tracking-wider">
                             {roleLabel}
                           </span>
                         </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-center">
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-blue-50 text-blue-700 rounded-full text-xs font-black tabular-nums border border-blue-100">
+                        <td className="px-5 py-2.5 whitespace-nowrap text-center">
+                          <span className="text-xs font-black text-blue-700 tabular-nums">
                             {userContents.length} {userContents.length === 1 ? 'Pieza' : 'Piezas'}
                           </span>
                         </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-center">
-                          <span className="inline-flex items-center gap-1 px-3 py-1 bg-emerald-50 text-emerald-700 rounded-full text-xs font-black tabular-nums border border-emerald-100">
+                        <td className="px-5 py-2.5 whitespace-nowrap text-center">
+                          <span className="text-xs font-black text-emerald-700 tabular-nums">
                             {approvedCount}
                           </span>
                         </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-center">
-                          <span className="inline-flex items-center gap-1 px-3 py-1 bg-amber-50 text-amber-700 rounded-full text-xs font-black tabular-nums border border-amber-100">
+                        <td className="px-5 py-2.5 whitespace-nowrap text-center">
+                          <span className="text-xs font-black text-amber-700 tabular-nums">
                             {editingCount}
                           </span>
                         </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-center">
-                          <span className="inline-flex items-center gap-1 px-3 py-1 bg-slate-100 text-slate-700 rounded-full text-xs font-black tabular-nums border border-slate-200">
+                        <td className="px-5 py-2.5 whitespace-nowrap text-center">
+                          <span className="text-xs font-black text-slate-600 tabular-nums">
                             {pendingCount}
                           </span>
                         </td>
@@ -619,197 +661,287 @@ export const UserManagement: React.FC<UserManagementProps> = ({
           </div>
         </div>
 
-        {/* Filters */}
-        <div className="flex flex-wrap gap-2 mb-8">
-          <button 
-            onClick={() => setRoleFilter('all')}
-            className={`px-6 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest italic transition-all ${
-              roleFilter === 'all' ? 'bg-[#0F172A] text-white shadow-lg' : 'bg-white text-slate-400 border border-slate-100'
-            }`}
-          >
-            Todos ({users.length})
-          </button>
-          {roles.map(role => {
-            const count = users.filter(u => resolveValidRoleId(u.role) === role.id).length;
-            return (
-              <button 
-                key={role.id}
-                onClick={() => setRoleFilter(role.id)}
-                className={`px-6 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest italic transition-all ${
-                  roleFilter === role.id ? 'bg-[#0F172A] text-white shadow-lg' : 'bg-white text-slate-400 border border-slate-100'
-                }`}
-              >
-                {role.label} ({count})
-              </button>
-            );
-          })}
-        </div>
+        {/* Directorio de Usuarios por Rol */}
+        {(() => {
+          const filteredUsers = users.filter(u => roleFilter === 'all' || resolveValidRoleId(u.role) === roleFilter);
+          return (
+            <div className="bg-white p-4 sm:p-6 rounded-3xl border border-[#E2E8F0] shadow-sm space-y-4">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                <div>
+                  <h3 className="text-lg sm:text-xl font-black text-[#0F172A] italic uppercase tracking-tighter">
+                    Directorio de Usuarios por Rol
+                  </h3>
+                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-1">
+                    Listado de miembros según su rol operativo y módulos habilitados
+                  </p>
+                </div>
+                <span className="px-4 py-2 bg-slate-100 text-[#0F172A] rounded-xl text-[10px] font-black uppercase tracking-widest italic border border-slate-200 self-start md:self-auto whitespace-nowrap shrink-0 tabular-nums">
+                  {filteredUsers.length} de {users.length} Usuarios
+                </span>
+              </div>
 
-        {/* Desktop Table */}
-        <div className="hidden md:block bg-white rounded-[48px] border border-[#E2E8F0] shadow-sm overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse">
-              <thead>
-                <tr className="bg-[#F8FAFC]">
-                  <th className="px-10 py-8 text-left text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em] border-b border-slate-100">Miembro</th>
-                  <th className="px-10 py-8 text-left text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em] border-b border-slate-100">Rol / Permisos</th>
-                  <th className="px-10 py-8 text-left text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em] border-b border-slate-100">Módulos</th>
-                  <th className="px-10 py-8 text-center text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em] border-b border-slate-100">Acciones</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#F1F5F9]">
-                {users.filter(u => roleFilter === 'all' || resolveValidRoleId(u.role) === roleFilter).map(user => {
-                  const normalizedRole = resolveValidRoleId(user.role);
-                  const roleInfo = roles.find(r => r.id === normalizedRole) || roles[1];
-                  const rawModules = (user.allowedModules && user.allowedModules.length > 0)
-                    ? user.allowedModules
-                    : (rolePermissions[normalizedRole]?.length ? rolePermissions[normalizedRole] : customRoles.find(cr => cr.id === normalizedRole)?.permissions || []);
-                  const userModules = rawModules.filter(m => availableModules.some(am => am.id === m));
+              {/* Compact Filters */}
+              <div className="flex flex-wrap gap-1.5">
+                <button 
+                  type="button"
+                  onClick={() => setRoleFilter('all')}
+                  className={`px-3.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all whitespace-nowrap cursor-pointer ${
+                    roleFilter === 'all' ? 'bg-[#0F172A] text-white shadow-sm' : 'bg-slate-50 text-slate-500 border border-slate-200 hover:text-[#0F172A]'
+                  }`}
+                >
+                  Todos ({users.length})
+                </button>
+                {roles.map(role => {
+                  const count = users.filter(u => resolveValidRoleId(u.role) === role.id).length;
                   return (
-                    <tr key={user.id} className="hover:bg-slate-50/50 transition-colors group">
-                      <td className="px-10 py-8">
-                        <div className="flex items-center gap-4">
-                          <div className="w-14 h-14 rounded-2xl border-2 border-white shadow-md overflow-hidden bg-white relative group/avatar">
-                            {user.avatar ? <img src={user.avatar} className="w-full h-full object-cover" /> : <div className="w-full h-full flex items-center justify-center font-black text-slate-300 bg-slate-50 uppercase text-lg">{user.name[0]}</div>}
-                          </div>
-                          <div>
-                            <h4 className="font-black text-[#0F172A] uppercase tracking-tight">{user.name}</h4>
-                            <p className="text-xs font-bold text-slate-400 lowercase">{user.email}</p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-10 py-8">
-                        <span className={`px-4 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-widest border shadow-sm ${roleInfo.color}`}>
-                          {roleInfo.label}
-                        </span>
-                      </td>
-                      <td className="px-10 py-8">
-                        <div className="flex flex-wrap gap-1 max-w-[300px]">
-                            {userModules.slice(0, 3).map(m => (
-                                <span key={m} className="px-2 py-0.5 bg-slate-100 text-[#0F172A] text-[8px] font-black uppercase rounded-md border border-slate-200">
-                                    {availableModules.find(am => am.id === m)?.label || m}
-                                </span>
-                            ))}
-                            {userModules.length > 3 && (
-                                <span className="px-2 py-0.5 bg-slate-50 text-[#0F172A] text-[8px] font-black uppercase rounded-md border border-slate-200">
-                                    +{userModules.length - 3}
-                                </span>
-                            )}
-                        </div>
-                      </td>
-                      <td className="px-10 py-8">
-                        <div className="flex items-center justify-center gap-2">
-                           <button 
-                            onClick={() => openEditUserModal(user)}
-                            className="p-3 text-slate-400 hover:text-blue-600 hover:bg-white transition-all shadow-sm rounded-xl border border-transparent hover:border-slate-100"
-                            title="Editar Perfil y Permisos"
-                           >
-                             <Edit2 size={16} />
-                           </button>
-                           <button 
-                             onClick={() => {
-                               if(confirm(`¿Estás seguro de eliminar a ${user.name}?`)) onDeleteUser(user.id);
-                             }}
-                             className="p-3 text-slate-400 hover:text-red-500 hover:bg-white transition-all shadow-sm rounded-xl border border-transparent hover:border-slate-100"
-                             title="Eliminar Miembro"
-                           >
-                             <Trash2 size={16} />
-                           </button>
-                        </div>
-                      </td>
-                    </tr>
+                    <button 
+                      type="button"
+                      key={role.id}
+                      onClick={() => setRoleFilter(role.id)}
+                      className={`px-3.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all whitespace-nowrap cursor-pointer ${
+                        roleFilter === role.id ? 'bg-[#0F172A] text-white shadow-sm' : 'bg-slate-50 text-slate-500 border border-slate-200 hover:text-[#0F172A]'
+                      }`}
+                    >
+                      {role.label} ({count})
+                    </button>
                   );
                 })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        {/* Mobile Member List */}
-        <div className="md:hidden bg-white rounded-3xl border border-[#E2E8F0] shadow-sm divide-y divide-[#F1F5F9] overflow-hidden">
-          {users.filter(u => roleFilter === 'all' || resolveValidRoleId(u.role) === roleFilter).map(user => {
-            const roleInfo = roles.find(r => r.id === resolveValidRoleId(user.role)) || roles[1];
-            return (
-              <div key={user.id} className="p-4 flex items-center justify-between gap-3 hover:bg-slate-50/60 transition-colors">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-11 h-11 rounded-xl border border-slate-200 overflow-hidden bg-slate-50 shrink-0">
-                    {user.avatar ? (
-                      <img src={user.avatar} className="w-full h-full object-cover" />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center font-black text-slate-400 uppercase text-sm">
-                        {user.name[0]}
-                      </div>
-                    )}
-                  </div>
-                  <div className="min-w-0">
-                    <h4 className="text-sm font-black text-[#0F172A] uppercase italic tracking-tight truncate">{user.name}</h4>
-                    <p className="text-[10px] text-slate-400 lowercase truncate">{user.email}</p>
-                    <div className="mt-1">
-                      <span className={`inline-block px-2 py-0.5 rounded-md text-[8px] font-black uppercase tracking-wider border shadow-xs ${roleInfo.color}`}>
-                        {roleInfo.label}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button 
-                    onClick={() => openEditUserModal(user)}
-                    className="p-2 bg-slate-50 text-blue-600 hover:bg-blue-50 rounded-xl transition-colors"
-                    title="Editar"
-                  >
-                    <Edit2 size={15} />
-                  </button>
-                  <button 
-                    onClick={() => {
-                      if(confirm(`¿Estás seguro de eliminar a ${user.name}?`)) onDeleteUser(user.id);
-                    }}
-                    className="p-2 bg-slate-50 text-red-500 hover:bg-red-50 rounded-xl transition-colors"
-                    title="Eliminar"
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                </div>
               </div>
-            );
-          })}
-        </div>
+
+              {/* Desktop Compact Single-Line Table */}
+              <div className="hidden md:block overflow-x-auto rounded-2xl border border-slate-100">
+                <table className="w-full border-collapse text-left">
+                  <thead>
+                    <tr className="bg-slate-50/80 border-b border-slate-100">
+                      <th className="px-5 py-3 text-[10px] font-black text-[#64748B] uppercase tracking-[0.18em] whitespace-nowrap">Miembro</th>
+                      <th className="px-5 py-3 text-[10px] font-black text-[#64748B] uppercase tracking-[0.18em] whitespace-nowrap">Rol</th>
+                      <th className="px-5 py-3 text-[10px] font-black text-[#64748B] uppercase tracking-[0.18em] whitespace-nowrap">Módulos</th>
+                      <th className="px-5 py-3 text-right text-[10px] font-black text-[#64748B] uppercase tracking-[0.18em] whitespace-nowrap">Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#F1F5F9]">
+                    {filteredUsers.map(user => {
+                      const normalizedRole = resolveValidRoleId(user.role);
+                      const roleInfo = roles.find(r => r.id === normalizedRole) || roles[0];
+                      const rawModules = (user.allowedModules && user.allowedModules.length > 0)
+                        ? user.allowedModules
+                        : (rolePermissions[normalizedRole]?.length ? rolePermissions[normalizedRole] : customRoles.find(cr => cr.id === normalizedRole)?.permissions || []);
+                      const userModules = rawModules.filter(m => availableModules.some(am => am.id === m));
+                      const moduleNames = userModules.slice(0, 3).map(m => availableModules.find(am => am.id === m)?.label || m);
+                      const extraCount = Math.max(0, userModules.length - 3);
+
+                      return (
+                        <tr key={user.id} className="hover:bg-slate-50/60 transition-colors group">
+                          <td className="px-5 py-2.5 whitespace-nowrap">
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div className="w-8 h-8 rounded-lg border border-slate-200 overflow-hidden bg-slate-50 shrink-0">
+                                {user.avatar ? (
+                                  <img src={user.avatar} className="w-full h-full object-cover" />
+                                ) : (
+                                  <div className="w-full h-full flex items-center justify-center font-black text-slate-400 uppercase text-xs">{getUserInitial(user)}</div>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-1.5 min-w-0 max-w-[300px]">
+                                <span className="text-xs font-black text-[#0F172A] uppercase italic tracking-tight truncate">
+                                  {user.name || user.email}
+                                </span>
+                                {user.name && user.email && (
+                                  <span className="text-[11px] font-medium text-slate-400 lowercase truncate">
+                                    · {user.email}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-5 py-2.5 whitespace-nowrap">
+                            <span className={`inline-block px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider border ${roleInfo.color}`}>
+                              {roleInfo.label}
+                            </span>
+                          </td>
+                          <td className="px-5 py-2.5 whitespace-nowrap max-w-[320px]">
+                            {userModules.length === 0 ? (
+                              <span className="text-[11px] text-slate-400 italic">Sin módulos</span>
+                            ) : (
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span className="text-[11px] font-semibold text-slate-600 truncate">
+                                  {moduleNames.join(' · ')}
+                                </span>
+                                {extraCount > 0 && (
+                                  <span className="text-[10px] font-black text-slate-400 shrink-0 tabular-nums">
+                                    +{extraCount}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-5 py-2.5 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center justify-end gap-1">
+                              <button 
+                                type="button"
+                                onClick={() => openEditUserModal(user)}
+                                className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-all rounded-lg cursor-pointer"
+                                title="Editar Perfil y Permisos"
+                              >
+                                <Edit2 size={14} />
+                              </button>
+                              <button 
+                                type="button"
+                                onClick={() => setUserToDelete(user)}
+                                className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 transition-all rounded-lg cursor-pointer"
+                                title="Eliminar Miembro"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    {filteredUsers.length === 0 && (
+                      <tr>
+                        <td colSpan={4} className="px-5 py-6 text-center text-xs font-medium text-slate-400">
+                          No hay integrantes asignados a este rol.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Mobile Compact Single-Line Member List */}
+              <div className="md:hidden rounded-2xl border border-slate-100 divide-y divide-[#F1F5F9] overflow-hidden">
+                {filteredUsers.map(user => {
+                  const roleInfo = roles.find(r => r.id === resolveValidRoleId(user.role)) || roles[0];
+                  return (
+                    <div key={user.id} className="px-3.5 py-2.5 flex items-center justify-between gap-2.5 hover:bg-slate-50/60 transition-colors">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-8 h-8 rounded-lg border border-slate-200 overflow-hidden bg-slate-50 shrink-0">
+                          {user.avatar ? (
+                            <img src={user.avatar} className="w-full h-full object-cover" />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center font-black text-slate-400 uppercase text-xs">
+                              {getUserInitial(user)}
+                            </div>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="text-xs font-black text-[#0F172A] uppercase italic tracking-tight truncate">
+                            {user.name || user.email}
+                          </span>
+                          <span className="text-[10px] font-bold text-slate-400 uppercase shrink-0">
+                            · {roleInfo.label}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button 
+                          type="button"
+                          onClick={() => openEditUserModal(user)}
+                          className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
+                          title="Editar"
+                        >
+                          <Edit2 size={14} />
+                        </button>
+                        <button 
+                          type="button"
+                          onClick={() => setUserToDelete(user)}
+                          className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                          title="Eliminar"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
       </section>
 
       {/* SECTION: ROLE PERMISSIONS (TEAM CONFIG) */}
       <section>
-        <div className="flex flex-col md:flex-row md:items-center justify-between mb-10 gap-6">
-          <div className="flex items-center gap-6">
-            <div className="w-16 h-16 bg-emerald-500 rounded-[24px] flex items-center justify-center shadow-xl shadow-emerald-500/20">
-              <Key className="text-white" size={32} />
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between mb-6 gap-5">
+          <div className="flex items-center gap-4 sm:gap-6 min-w-0">
+            <div className="w-14 h-14 sm:w-16 sm:h-16 bg-emerald-500 rounded-2xl sm:rounded-[24px] flex items-center justify-center shadow-xl shadow-emerald-500/20 shrink-0">
+              <Key className="text-white" size={28} />
             </div>
-            <div>
-              <h2 className="text-3xl font-black text-[#0F172A] italic uppercase tracking-tighter leading-none">Arquitectura de Roles</h2>
-              <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.25em] mt-2 italic flex items-center gap-2">
+            <div className="min-w-0">
+              <h2 className="text-2xl sm:text-3xl font-black text-[#0F172A] italic uppercase tracking-tighter leading-none">Arquitectura de Roles</h2>
+              <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.25em] mt-2 italic flex flex-wrap items-center gap-2">
                 <span>Permisos de Red de Trabajo</span>
                 <span className="w-1 h-1 rounded-full bg-slate-300"></span>
                 <span>Control de Módulos</span>
               </p>
             </div>
           </div>
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full lg:w-auto">
+            {onResetDefaultRolePermissions && (
+              <button
+                type="button"
+                disabled={isResettingDefaults}
+                onClick={async () => {
+                  try {
+                    setIsResettingDefaults(true);
+                    await onResetDefaultRolePermissions();
+                  } finally {
+                    setIsResettingDefaults(false);
+                  }
+                }}
+                className="px-3.5 py-2.5 bg-white hover:bg-slate-50 text-[#0F172A] border border-slate-200 rounded-xl text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap disabled:opacity-50"
+                title="Sincronizar todos los roles base con la matriz actualizada de módulos"
+              >
+                {isResettingDefaults ? <Loader2 size={13} className="animate-spin" /> : <RotateCcw size={13} />}
+                Sincronizar Permisos Base
+              </button>
+            )}
+            <input
+              type="text"
+              value={newRoleName}
+              onChange={(e) => setNewRoleName(e.target.value)}
+              placeholder="Nuevo rol personalizado..."
+              className="bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-bold text-[#0F172A] outline-none focus:border-emerald-500"
+            />
+            <button
+              type="button"
+              onClick={async () => {
+                const name = newRoleName.trim();
+                if (!name) return;
+                await onAddCustomRole({
+                  id: `role-${Date.now()}`,
+                  name,
+                  permissions: ['prioridades', 'profile', 'help'],
+                });
+                setNewRoleName('');
+              }}
+              className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
+            >
+              <Plus size={14} /> Crear Rol
+            </button>
+          </div>
         </div>
 
-        <div className="bg-white rounded-3xl sm:rounded-[40px] border border-[#E2E8F0] shadow-sm overflow-hidden">
-          <div className="overflow-x-auto">
+        <div className="bg-white p-4 sm:p-6 rounded-3xl border border-[#E2E8F0] shadow-sm">
+          <div className="overflow-x-auto rounded-2xl border border-slate-100">
             <table className="w-full border-collapse text-left">
               <thead>
-                <tr className="bg-[#F8FAFC] border-b border-slate-100">
-                  <th className="px-6 sm:px-8 py-5 text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em]">Rol Operativo</th>
-                  <th className="px-6 sm:px-8 py-5 text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em]">Módulos Predeterminados</th>
-                  <th className="px-6 sm:px-8 py-5 text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em] text-center">Total Cobertura</th>
-                  <th className="px-6 sm:px-8 py-5 text-right text-[10px] font-black text-[#64748B] uppercase tracking-[0.2em]">Acción</th>
+                <tr className="bg-slate-50/80 border-b border-slate-100">
+                  <th className="px-5 py-3 text-[10px] font-black text-[#64748B] uppercase tracking-[0.18em] whitespace-nowrap">Rol Operativo</th>
+                  <th className="px-5 py-3 text-[10px] font-black text-[#64748B] uppercase tracking-[0.18em] whitespace-nowrap">Módulos Predeterminados</th>
+                  <th className="px-5 py-3 text-[10px] font-black text-[#64748B] uppercase tracking-[0.18em] text-center whitespace-nowrap">Cobertura</th>
+                  <th className="px-5 py-3 text-right text-[10px] font-black text-[#64748B] uppercase tracking-[0.18em] whitespace-nowrap">Acción</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#F1F5F9]">
                 {roles.map(role => {
+                  const isCustom = customRoles.some(cr => cr.id === role.id);
                   const modules = (rolePermissions[role.id] && rolePermissions[role.id].length > 0)
                     ? rolePermissions[role.id]
                     : (customRoles.find(cr => cr.id === role.id)?.permissions || []);
                   const validModules = modules.filter(module => availableModules.some(am => am.id === module));
+                  const previewNames = validModules.slice(0, 3).map(m => availableModules.find(am => am.id === m)?.label || m);
+                  const remainingModules = Math.max(0, validModules.length - 3);
 
                   return (
                     <tr 
@@ -817,45 +949,82 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                       onClick={() => setSelectedRoleForPermissions(role.id)}
                       className="hover:bg-slate-50/70 transition-colors cursor-pointer group"
                     >
-                      <td className="px-6 sm:px-8 py-5 whitespace-nowrap">
-                        <span className={`inline-block px-3.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-widest border shadow-xs ${role.color}`}>
+                      <td className="px-5 py-2.5 whitespace-nowrap">
+                        <span className={`inline-block px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider border ${role.color}`}>
                           {role.label}
                         </span>
                       </td>
-                      <td className="px-6 sm:px-8 py-5">
-                        <div className="flex flex-wrap gap-1.5 max-w-xl">
-                          {validModules.length === 0 ? (
-                            <span className="text-xs text-slate-400 italic">Ningún módulo asignado</span>
-                          ) : (
-                            validModules.map(module => (
-                              <span 
-                                key={module} 
-                                className="px-2.5 py-0.5 bg-slate-100 text-[#0F172A] text-[9px] font-black uppercase rounded-lg border border-slate-200"
-                              >
-                                {availableModules.find(am => am.id === module)?.label || module}
+                      <td className="px-5 py-2.5 whitespace-nowrap max-w-[380px]">
+                        {validModules.length === 0 ? (
+                          <span className="text-[11px] text-slate-400 italic">Ningún módulo asignado</span>
+                        ) : (
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="text-[11px] font-semibold text-slate-600 truncate">
+                              {previewNames.join(' · ')}
+                            </span>
+                            {remainingModules > 0 && (
+                              <span className="text-[10px] font-black text-slate-400 shrink-0 tabular-nums">
+                                +{remainingModules} más
                               </span>
-                            ))
-                          )}
-                        </div>
+                            )}
+                          </div>
+                        )}
                       </td>
-                      <td className="px-6 sm:px-8 py-5 text-center whitespace-nowrap">
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-slate-100 text-slate-700 rounded-full text-xs font-bold tabular-nums">
-                          {validModules.length} {validModules.length === 1 ? 'Módulo' : 'Módulos'}
+                      <td className="px-5 py-2.5 text-center whitespace-nowrap">
+                        <span className="text-xs font-black text-slate-700 tabular-nums">
+                          {validModules.length} / {availableModules.length}
                         </span>
                       </td>
-                      <td className="px-6 sm:px-8 py-5 text-right whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedRoleForPermissions(role.id);
-                          }}
-                          className="inline-flex items-center gap-2 px-4 py-2 bg-slate-50 text-blue-600 hover:bg-blue-600 hover:text-white rounded-xl transition-all shadow-xs border border-slate-200 text-xs font-black uppercase tracking-wider group-hover:bg-blue-600 group-hover:text-white group-hover:border-blue-600 cursor-pointer"
-                        >
-                          <Settings size={14} />
-                          <span>Personalizar</span>
-                          <ChevronRight size={14} className="group-hover:translate-x-1 transition-transform" />
-                        </button>
+                      <td className="px-5 py-2.5 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          {isCustom && (
+                            confirmDeleteRoleId === role.id ? (
+                              <div className="inline-flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    await onDeleteCustomRole(role.id);
+                                    setConfirmDeleteRoleId(null);
+                                  }}
+                                  className="px-2 py-1 bg-red-600 text-white rounded-lg text-[10px] font-black uppercase cursor-pointer"
+                                >
+                                  Confirmar
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteRoleId(null)}
+                                  className="px-2 py-1 bg-slate-200 text-slate-700 rounded-lg text-[10px] font-bold cursor-pointer"
+                                >
+                                  No
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setConfirmDeleteRoleId(role.id);
+                                }}
+                                className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                                title="Eliminar rol personalizado"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            )
+                          )}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedRoleForPermissions(role.id);
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-50 text-blue-600 hover:bg-blue-600 hover:text-white rounded-lg transition-all border border-slate-200 text-[10px] font-black uppercase tracking-wider group-hover:bg-blue-600 group-hover:text-white group-hover:border-blue-600 cursor-pointer"
+                          >
+                            <Settings size={13} />
+                            <span>Personalizar</span>
+                            <ChevronRight size={13} className="group-hover:translate-x-0.5 transition-transform" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -863,78 +1032,6 @@ export const UserManagement: React.FC<UserManagementProps> = ({
               </tbody>
             </table>
           </div>
-        </div>
-      </section>
-
-      {/* SECTION: QUARTER SETTINGS */}
-      <section>
-        <div className="flex flex-col md:flex-row md:items-center justify-between mb-8 sm:mb-10 gap-5 sm:gap-6">
-          <div className="flex items-center gap-4 sm:gap-6 min-w-0">
-            <div className="w-14 h-14 sm:w-16 sm:h-16 bg-amber-400 rounded-2xl sm:rounded-[24px] flex items-center justify-center shadow-xl shadow-amber-400/20 shrink-0">
-              <CalendarIcon className="text-[#0F172A]" size={28} />
-            </div>
-            <div className="min-w-0">
-              <h2 className="text-2xl sm:text-3xl font-black text-[#0F172A] italic uppercase tracking-tighter leading-none">Cronograma Maestro</h2>
-              <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.25em] mt-2 italic flex flex-wrap items-center gap-2">
-                <span>Hitos Temporales Q1-Q4</span>
-                <span className="w-1 h-1 rounded-full bg-slate-300"></span>
-                <span>Configuración de Fechas</span>
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-white p-4 sm:p-8 md:p-12 rounded-3xl sm:rounded-[48px] border border-[#E2E8F0] shadow-sm">
-          <form 
-            onSubmit={(e: any) => {
-              e.preventDefault();
-              onUpdateQuarterSettings({
-                Q1: { start: e.target.q1_start.value, end: e.target.q1_end.value },
-                Q2: { start: e.target.q2_start.value, end: e.target.q2_end.value },
-                Q3: { start: e.target.q3_start.value, end: e.target.q3_end.value },
-                Q4: { start: e.target.q4_start.value, end: e.target.q4_end.value },
-              });
-              toast.success('Configuración de trimestres guardada correctamente.');
-            }}
-            className="space-y-6 sm:space-y-8"
-          >
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-8">
-              {(['Q1', 'Q2', 'Q3', 'Q4'] as const).map((q) => (
-                <div key={q} className="p-4 sm:p-6 bg-[#F8FAFC] rounded-3xl border border-[#F1F5F9]">
-                  <h4 className="text-sm font-black text-[#0F172A] uppercase italic mb-4">{q}</h4>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div className="space-y-2">
-                      <label className="block text-[10px] font-black text-[#0F172A] uppercase tracking-widest">Fecha Inicio</label>
-                      <input 
-                        name={`${q.toLowerCase()}_start`} 
-                        type="date" 
-                        required
-                        defaultValue={quarterSettings[q]?.start}
-                        onClick={(e) => (e.target as any).showPicker?.()}
-                        className="w-full bg-white border-2 border-slate-200 rounded-2xl px-4 py-3 outline-none font-bold text-sm text-[#0F172A] [color-scheme:light] focus:border-blue-400 transition-all cursor-pointer"
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <label className="block text-[10px] font-black text-[#0F172A] uppercase tracking-widest">Fecha Fin</label>
-                      <input 
-                        name={`${q.toLowerCase()}_end`} 
-                        type="date" 
-                        required
-                        defaultValue={quarterSettings[q]?.end}
-                        onClick={(e) => (e.target as any).showPicker?.()}
-                        className="w-full bg-white border-2 border-slate-200 rounded-2xl px-4 py-3 outline-none font-bold text-sm text-[#0F172A] [color-scheme:light] focus:border-blue-400 transition-all cursor-pointer"
-                      />
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-            <div className="flex justify-end pt-4 border-t border-slate-100">
-               <button type="submit" className="w-full sm:w-auto px-8 sm:px-10 py-4 sm:py-5 bg-[#0F172A] text-white rounded-2xl sm:rounded-[24px] font-black uppercase tracking-widest text-[10px] hover:bg-blue-600 transition-all shadow-xl shadow-slate-200 active:scale-95 italic">
-                  Guardar Fechas
-               </button>
-            </div>
-          </form>
         </div>
       </section>
 
@@ -1056,7 +1153,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
         )}
         {/* CLIENT MODAL (New/Edit) */}
         {(editingClient || isAddingClient) && (
-          <div className="fixed inset-0 z-[140] flex items-center justify-center p-2.5 sm:p-6 bg-[#0F172A]/90 backdrop-blur-xl" onClick={() => { setEditingClient(null); setIsAddingClient(false); }}>
+          <div className="fixed inset-0 z-[140] flex items-center justify-center p-2.5 sm:p-6 bg-[#0F172A]/90 backdrop-blur-xl" onClick={closeClientModal}>
             <motion.div 
               initial={{ y: "100%", opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
@@ -1072,12 +1169,13 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                     </h3>
                     <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-1">Identidad Visual Inmobiliaria</p>
                  </div>
-                 <button onClick={() => { setEditingClient(null); setIsAddingClient(false); }} className="p-2.5 sm:p-4 bg-slate-100 text-[#0F172A] rounded-full shrink-0">
+                 <button type="button" onClick={closeClientModal} className="p-2.5 sm:p-4 bg-slate-100 text-[#0F172A] rounded-full shrink-0 cursor-pointer">
                     <X size={20} />
                  </button>
                </div>
 
                <form 
+                key={editingClient?.id || 'new-client'}
                 onSubmit={(e: any) => {
                   e.preventDefault();
                   const form = {
@@ -1154,7 +1252,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
 
         {/* USER MODAL (New/Edit) */}
         {(editingUser || isAddingUser) && (
-          <div className="fixed inset-0 z-[140] flex items-center justify-center p-2.5 sm:p-6 bg-[#0F172A]/90 backdrop-blur-xl" onClick={() => { setEditingUser(null); setIsAddingUser(false); setTempAvatar(''); setPendingAdminConfirm(false); }}>
+          <div className="fixed inset-0 z-[140] flex items-center justify-center p-2.5 sm:p-6 bg-[#0F172A]/90 backdrop-blur-xl" onClick={closeUserModal}>
             <motion.div 
               initial={{ y: "100%", opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
@@ -1424,10 +1522,10 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                                 >
                                     <div className="flex items-center gap-4 text-left">
                                         <div className="w-12 h-12 rounded-2xl overflow-hidden bg-white shadow-md border border-white">
-                                            {user.avatar ? <img src={user.avatar} className="w-full h-full object-cover" /> : <div className="w-full h-full flex items-center justify-center text-xs font-black bg-slate-100 uppercase">{user.name[0]}</div>}
+                                            {user.avatar ? <img src={user.avatar} className="w-full h-full object-cover" /> : <div className="w-full h-full flex items-center justify-center text-xs font-black bg-slate-100 uppercase">{getUserInitial(user)}</div>}
                                         </div>
                                         <div>
-                                            <p className="text-sm font-black text-[#0F172A] uppercase leading-none mb-1.5 italic transition-colors group-hover:text-blue-600">{user.name}</p>
+                                            <p className="text-sm font-black text-[#0F172A] uppercase leading-none mb-1.5 italic transition-colors group-hover:text-blue-600">{user.name || user.email}</p>
                                             <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">{user.role}</p>
                                         </div>
                                     </div>
@@ -1440,12 +1538,58 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                     </div>
                     <button 
                         onClick={() => setAssigningToClientId(null)}
-                        className="w-full mt-auto py-5 bg-[#0F172A] text-white rounded-[24px] font-black uppercase tracking-widest text-[10px] hover:bg-blue-600 transition-all shadow-xl shadow-slate-200 active:scale-95"
+                        className="w-full mt-auto py-5 bg-[#0F172A] text-white rounded-[24px] font-black uppercase tracking-widest text-[10px] hover:bg-blue-600 transition-all shadow-xl shadow-slate-200 active:scale-95 cursor-pointer"
                     >
                         Confirmar Equipo
                     </button>
                 </motion.div>
             </div>
+        )}
+
+        {/* DELETE USER CONFIRMATION MODAL */}
+        {userToDelete && (
+          <div className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-[#0F172A]/85 backdrop-blur-md" onClick={() => setUserToDelete(null)}>
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="bg-white rounded-3xl shadow-2xl w-full max-w-md p-6 space-y-5 border border-slate-100"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center shrink-0">
+                  <Trash2 size={20} />
+                </div>
+                <div>
+                  <h4 className="text-base font-black text-[#0F172A] uppercase tracking-tight">Eliminar Miembro</h4>
+                  <p className="text-xs text-slate-500">Esta acción quitará el acceso de este usuario al sistema.</p>
+                </div>
+              </div>
+              <p className="text-xs font-bold text-slate-700 bg-slate-50 p-3.5 rounded-2xl border border-slate-100">
+                ¿Confirmas que deseas eliminar a <span className="text-[#0F172A] font-black">{userToDelete.name || userToDelete.email}</span>?
+              </p>
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setUserToDelete(null)}
+                  className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-black uppercase tracking-wider cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const targetId = userToDelete.id;
+                    setUserToDelete(null);
+                    await onDeleteUser(targetId);
+                  }}
+                  className="px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-black uppercase tracking-wider cursor-pointer"
+                >
+                  Eliminar
+                </button>
+              </div>
+            </motion.div>
+          </div>
         )}
       </AnimatePresence>
     </motion.div>

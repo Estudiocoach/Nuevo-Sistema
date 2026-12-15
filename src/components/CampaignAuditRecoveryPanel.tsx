@@ -23,6 +23,7 @@ import {
 } from 'firebase/firestore';
 import { toast } from 'sonner';
 import { db } from '../services/firebase';
+import { invalidateFsCache } from '../services/firestoreCache';
 import { cleanObject } from '../lib/firestoreErrors';
 import {
   countCampaignContents,
@@ -126,7 +127,7 @@ export const CampaignAuditRecoveryPanel: React.FC<CampaignAuditRecoveryPanelProp
         getDocsFromServer(collection(db, 'campaigns')),
         getDocsFromServer(collection(db, 'clients')),
         getDocsFromServer(query(collection(db, 'backups'), limit(35))),
-        getDocsFromServer(query(collection(db, 'activity_logs'), orderBy('timestamp', 'desc'), limit(40))),
+        getDocsFromServer(query(collection(db, 'activity_logs'), orderBy('timestamp', 'desc'), limit(100))),
         getDocsFromServer(collection(db, 'shootings')),
       ]);
 
@@ -235,9 +236,9 @@ export const CampaignAuditRecoveryPanel: React.FC<CampaignAuditRecoveryPanelProp
             matchedClient?.name,
             matchedClient?.fantasyName,
             ...(camp.sprints || []).flatMap((sp) => [
-              sp.name,
-              sp.goal,
-              ...(sp.weeks || []).flatMap((w) => (w.contents || []).map((c) => c.title)),
+              sp?.name,
+              sp?.goal,
+              ...(sp?.weeks || []).flatMap((w) => (w?.contents || []).map((c) => c?.title)),
             ]),
           ]
             .filter(Boolean)
@@ -374,6 +375,7 @@ export const CampaignAuditRecoveryPanel: React.FC<CampaignAuditRecoveryPanelProp
       };
 
       await setDoc(doc(db, 'campaigns', finalDocId), cleanObject(payload), { merge: true });
+      invalidateFsCache(['campaigns', 'backups']);
       toast.success(
         `Se vincularon ${sprintsToMerge.length} sprint(s) desde "${sourceLabel}" a ${targetClientObj?.fantasyName || targetClientObj?.name || selectedClientFilter} (${targetQuarter}).`
       );
@@ -798,7 +800,7 @@ export const CampaignAuditRecoveryPanel: React.FC<CampaignAuditRecoveryPanelProp
           <div className="max-h-56 overflow-y-auto space-y-2 pr-1">
             {matchingLogs.length === 0 ? (
               <p className="text-xs text-slate-400 italic">
-                Sin movimientos registrados para este cliente en los últimos 250 logs.
+                Sin movimientos registrados para este cliente en los últimos 100 logs.
               </p>
             ) : (
               matchingLogs.slice(0, 40).map((log) => (

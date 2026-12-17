@@ -792,6 +792,7 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
         admin: 'admin',
         editor: 'editor',
         designer: 'designer',
+        cm: 'cm',
         client: 'client',
         filmmaker: 'filmmaker'
       };
@@ -1212,9 +1213,9 @@ export const PrioridadesModule: React.FC<PrioridadesModuleProps> = ({
                             className="w-full bg-white border border-slate-200 focus:border-blue-500 rounded-lg px-2 py-1 text-[11px] font-bold text-[#0F172A] outline-none cursor-pointer truncate"
                           >
                             <option value="" className="bg-white text-[#0F172A]">Sin asignar</option>
-                            {getFilteredUsersForContent(content.format, clientId, clients, users).map(u => (
+                            {getFilteredUsersForContent(content.format, clientId, clients, users, content.memberId).map(u => (
                               <option key={u.id} value={u.id} className="bg-white text-[#0F172A]">
-                                {u.name || u.email} ({u.role})
+                                {u.name || u.email} ({u.role === 'cm' ? 'CM' : u.role})
                               </option>
                             ))}
                           </select>

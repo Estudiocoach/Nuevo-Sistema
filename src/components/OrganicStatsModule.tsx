@@ -4,7 +4,7 @@ import {
   BarChart2, Users, FileText, Check, ArrowRight, Download, Search, 
   Filter, Award, Sparkles, User, HelpCircle, MessageCircle, Phone, 
   MessageSquare, Star, HelpCircle as QuestionIcon, Plus, Eye, Compass,
-  CheckSquare, Square, Calendar
+  CheckSquare, Square, Calendar, History
 } from 'lucide-react';
 import { Follower, OrganicFollow, InteractionType, Quarter } from '../types';
 import { db } from '../services/firebase';
@@ -13,6 +13,7 @@ import { collection, doc, setDoc } from 'firebase/firestore';
 import { toast } from 'sonner';
 import { OrganicReportModal } from './OrganicReportModal';
 import { PaginationControls } from './PaginationControls';
+import { PreviousYearAudienceModal } from './PreviousYearAudienceModal';
 
 const ITEMS_PER_PAGE = 25;
 
@@ -20,6 +21,9 @@ interface OrganicStatsModuleProps {
   followers: Follower[];
   organicFollows?: OrganicFollow[];
   activeQuarter?: Quarter;
+  activeYear?: number;
+  activeClientId?: string;
+  activeClientName?: string;
 }
 
 type TabType = 'paso1' | 'paso2' | 'paso3' | 'paso4';
@@ -27,39 +31,43 @@ type TabType = 'paso1' | 'paso2' | 'paso3' | 'paso4';
 export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({ 
   followers,
   organicFollows = [],
-  activeQuarter = 'Q2'
+  activeQuarter = 'Q2',
+  activeYear = 2026,
+  activeClientId,
+  activeClientName
 }) => {
   const [activeTab, setActiveTab] = useState<TabType>('paso1');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeActionTab, setActiveActionTab] = useState<string>('dm');
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
+  const [showPrevYearModal, setShowPrevYearModal] = useState(false);
   const [paso1Page, setPaso1Page] = useState<number>(1);
   const [paso2Page, setPaso2Page] = useState<number>(1);
   const [paso4Page, setPaso4Page] = useState<number>(1);
 
-  // Quarter months definition
-  const quarterMonths: Record<Quarter, { key: string; label: string; num: string }[]> = {
+  // Quarter months definition (dynamic activeYear)
+  const quarterMonths: Record<Quarter, { key: string; label: string; num: string }[]> = useMemo(() => ({
     'Q1': [
-      { key: '2026-01', label: 'Enero 2026', num: '01' },
-      { key: '2026-02', label: 'Febrero 2026', num: '02' },
-      { key: '2026-03', label: 'Marzo 2026', num: '03' }
+      { key: `${activeYear}-01`, label: `Enero ${activeYear}`, num: '01' },
+      { key: `${activeYear}-02`, label: `Febrero ${activeYear}`, num: '02' },
+      { key: `${activeYear}-03`, label: `Marzo ${activeYear}`, num: '03' }
     ],
     'Q2': [
-      { key: '2026-04', label: 'Abril 2026', num: '04' },
-      { key: '2026-05', label: 'Mayo 2026', num: '05' },
-      { key: '2026-06', label: 'Junio 2026', num: '06' }
+      { key: `${activeYear}-04`, label: `Abril ${activeYear}`, num: '04' },
+      { key: `${activeYear}-05`, label: `Mayo ${activeYear}`, num: '05' },
+      { key: `${activeYear}-06`, label: `Junio ${activeYear}`, num: '06' }
     ],
     'Q3': [
-      { key: '2026-07', label: 'Julio 2026', num: '07' },
-      { key: '2026-08', label: 'Agosto 2026', num: '08' },
-      { key: '2026-09', label: 'Septiembre 2026', num: '09' }
+      { key: `${activeYear}-07`, label: `Julio ${activeYear}`, num: '07' },
+      { key: `${activeYear}-08`, label: `Agosto ${activeYear}`, num: '08' },
+      { key: `${activeYear}-09`, label: `Septiembre ${activeYear}`, num: '09' }
     ],
     'Q4': [
-      { key: '2026-10', label: 'Octubre 2026', num: '10' },
-      { key: '2026-11', label: 'Noviembre 2026', num: '11' },
-      { key: '2026-12', label: 'Diciembre 2026', num: '12' }
+      { key: `${activeYear}-10`, label: `Octubre ${activeYear}`, num: '10' },
+      { key: `${activeYear}-11`, label: `Noviembre ${activeYear}`, num: '11' },
+      { key: `${activeYear}-12`, label: `Diciembre ${activeYear}`, num: '12' }
     ]
-  };
+  }), [activeYear]);
 
   const monthsInQuarter = quarterMonths[activeQuarter] || quarterMonths['Q2'];
   
@@ -498,6 +506,15 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({
                 </button>
               ))}
             </div>
+
+            <button
+              type="button"
+              onClick={() => setShowPrevYearModal(true)}
+              className="px-4 py-3 sm:py-3.5 bg-white border border-slate-200 hover:border-indigo-300 hover:bg-slate-50 text-slate-700 rounded-2xl text-[10px] font-black uppercase tracking-widest flex items-center gap-2 whitespace-nowrap cursor-pointer transition-colors w-full md:w-auto justify-center shrink-0"
+            >
+              <History size={14} className="shrink-0 text-indigo-600" />
+              <span>Ver año {activeYear - 1}</span>
+            </button>
 
             <button
               onClick={() => setIsReportModalOpen(true)}
@@ -1092,6 +1109,14 @@ export const OrganicStatsModule: React.FC<OrganicStatsModuleProps> = ({
         activeQuarter={activeQuarter}
         classifyUser={classifyUser}
         monthsInQuarter={monthsInQuarter}
+      />
+
+      <PreviousYearAudienceModal
+        isOpen={showPrevYearModal}
+        onClose={() => setShowPrevYearModal(false)}
+        previousYear={activeYear - 1}
+        activeClientId={activeClientId}
+        activeClientName={activeClientName}
       />
     </div>
   );

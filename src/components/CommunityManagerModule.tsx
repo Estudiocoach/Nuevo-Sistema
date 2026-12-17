@@ -6,12 +6,13 @@ import {
   Trash2, Flame, Loader2, ArrowRight, Download, Search, 
   Calendar, Eye, CornerDownRight, X, AlertCircle, Phone, 
   MessageSquare, MessageCircle, SlidersHorizontal, Filter, ListFilter,
-  RefreshCw, CheckSquare, Square
+  RefreshCw, CheckSquare, Square, History
 } from 'lucide-react';
 import { Follower, InteractionType, Interaction, Quarter } from '../types';
 import { loadPdfLibs } from '../lib/loadPdfLibs';
 import { addLogoToPDF } from '../lib/pdfUtils';
 import { PaginationControls } from './PaginationControls';
+import { PreviousYearAudienceModal } from './PreviousYearAudienceModal';
 
 const ITEMS_PER_PAGE = 25;
 
@@ -22,6 +23,8 @@ interface CommunityManagerModuleProps {
   isAdmin?: boolean;
   activeQuarter?: Quarter;
   activeClientId?: string;
+  activeClientName?: string;
+  activeYear?: number;
 }
 
 const DEFAULT_INTERACTIONS = [
@@ -43,8 +46,11 @@ export const CommunityManagerModule: React.FC<CommunityManagerModuleProps> = ({
   onDeleteFollower,
   isAdmin = false,
   activeQuarter = 'Q2',
-  activeClientId
+  activeClientId,
+  activeClientName,
+  activeYear = 2026
 }) => {
+  const [showPrevYearModal, setShowPrevYearModal] = useState(false);
   // Navigation/View States
   const [showMassUpload, setShowMassUpload] = useState(false);
   const [massUploadMethod, setMassUploadMethod] = useState<'lote' | 'ocr'>('lote');
@@ -493,7 +499,7 @@ export const CommunityManagerModule: React.FC<CommunityManagerModuleProps> = ({
     
     doc.setFontSize(22);
     doc.setTextColor(15, 23, 42); // slate-900
-    doc.text("ESTUDIO COACH 2026", 14, 25);
+    doc.text(`ESTUDIO COACH ${activeYear}`, 14, 25);
     
     doc.setFontSize(13);
     doc.setTextColor(100, 116, 139); // slate-500
@@ -550,15 +556,22 @@ export const CommunityManagerModule: React.FC<CommunityManagerModuleProps> = ({
         
         <div className="flex flex-col sm:flex-row gap-3 w-full md:w-auto">
           <button
+            type="button"
+            onClick={() => setShowPrevYearModal(true)}
+            className="flex items-center justify-center gap-2 px-4 sm:px-5 py-3 sm:py-3.5 bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 hover:border-blue-300 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer w-full sm:w-auto whitespace-nowrap shrink-0"
+          >
+            <History size={15} className="shrink-0 text-blue-600" /> Ver año {activeYear - 1}
+          </button>
+          <button
             onClick={() => setShowInteractionMenu(!showInteractionMenu)}
-            className="flex items-center justify-center gap-2.5 px-4 sm:px-6 py-3 sm:py-3.5 bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer w-full sm:w-auto"
+            className="flex items-center justify-center gap-2.5 px-4 sm:px-6 py-3 sm:py-3.5 bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer w-full sm:w-auto whitespace-nowrap shrink-0"
           >
             <SlidersHorizontal size={15} className="shrink-0" /> Configurar Interacciones
           </button>
           {isAdmin && (
             <button
               onClick={handleExportPDF}
-              className="flex items-center justify-center gap-2.5 px-4 sm:px-6 py-3 sm:py-3.5 bg-[#0F172A] text-white hover:bg-slate-800 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all shadow-xl shadow-slate-200 cursor-pointer w-full sm:w-auto"
+              className="flex items-center justify-center gap-2.5 px-4 sm:px-6 py-3 sm:py-3.5 bg-[#0F172A] text-white hover:bg-slate-800 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all shadow-xl shadow-slate-200 cursor-pointer w-full sm:w-auto whitespace-nowrap shrink-0"
             >
               <Download size={15} className="shrink-0" /> Descargar Reporte Completo PDF
             </button>
@@ -1486,6 +1499,14 @@ export const CommunityManagerModule: React.FC<CommunityManagerModuleProps> = ({
           </div>
         )}
       </AnimatePresence>
+
+      <PreviousYearAudienceModal
+        isOpen={showPrevYearModal}
+        onClose={() => setShowPrevYearModal(false)}
+        previousYear={activeYear - 1}
+        activeClientId={activeClientId}
+        activeClientName={activeClientName}
+      />
     </div>
   );
 };

@@ -1194,11 +1194,11 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
 
                               <div className="flex-1 space-y-2 overflow-y-auto custom-scrollbar">
                                 {dayContents.length > 0 ? (
-                                  dayContents.map(content => {
+                                  dayContents.map((content, idx) => {
                                     const isStarred = content.isPriority === true;
                                     return (
                                       <div
-                                        key={content.id}
+                                        key={`${content.id}-${idx}`}
                                         onClick={() => onNavigateToContent?.(content.id)}
                                         className={`p-2 rounded-xl border text-[9px] font-black flex flex-col gap-1.5 transition-all relative cursor-pointer ${getFormatCardColor(content.format)} ${
                                           isStarred 
@@ -1284,11 +1284,11 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
 
                               <div className="flex-1 space-y-2 overflow-y-auto custom-scrollbar">
                                 {dayContents.length > 0 ? (
-                                  dayContents.map(content => {
+                                  dayContents.map((content, idx) => {
                                     const isStarred = content.isPriority === true;
                                     return (
                                       <div
-                                        key={content.id}
+                                        key={`${content.id}-${idx}`}
                                         onClick={() => onNavigateToContent?.(content.id)}
                                         className={`p-2 rounded-xl border text-[9px] font-black flex flex-col gap-1.5 transition-all relative cursor-pointer ${getFormatCardColor(content.format)} ${
                                           isStarred 
@@ -1353,11 +1353,11 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
-                          {unmatchedActiveSprintContents.map(content => {
+                          {unmatchedActiveSprintContents.map((content, idx) => {
                             const isStarred = content.isPriority === true;
                             return (
                               <div
-                                key={content.id}
+                                key={`${content.id}-${idx}`}
                                 onClick={() => onNavigateToContent?.(content.id)}
                                 className={`p-3 rounded-2xl border transition-all flex items-start justify-between gap-3 bg-white cursor-pointer ${
                                   isStarred 
@@ -1423,11 +1423,11 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                           </div>
 
                           <div className="space-y-3">
-                            {week.contents.map((content) => {
+                            {week.contents.map((content, idx) => {
                               const isStarred = content.isPriority === true;
                               return (
                                 <div
-                                  key={content.id}
+                                  key={`${content.id}-${idx}`}
                                   onClick={() => onNavigateToContent?.(content.id)}
                                   className={`flex items-center justify-between gap-4 p-4 rounded-[20px] border transition-all cursor-pointer group bg-white ${
                                     isStarred 
@@ -2056,11 +2056,11 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                               {/* Day contents list */}
                               <div className="flex-1 space-y-2 overflow-y-auto custom-scrollbar">
                                 {dayContents.length > 0 ? (
-                                  dayContents.map(content => {
+                                  dayContents.map((content, idx) => {
                                     const isStarred = content.isPriority === true;
                                     return (
                                       <div
-                                        key={content.id}
+                                        key={`${content.id}-${idx}`}
                                         className={`p-2 rounded-xl border text-[9px] font-black flex flex-col gap-1.5 transition-all relative cursor-pointer ${getFormatCardColor(content.format)} ${
                                           isStarred 
                                             ? 'ring-1 ring-amber-300 shadow-md shadow-amber-500/10 border-amber-300 bg-amber-50/10' 
@@ -2137,11 +2137,11 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                               {/* Day contents list */}
                               <div className="flex-1 space-y-2 overflow-y-auto custom-scrollbar">
                                 {dayContents.length > 0 ? (
-                                  dayContents.map(content => {
+                                  dayContents.map((content, idx) => {
                                     const isStarred = content.isPriority === true;
                                     return (
                                       <div
-                                        key={content.id}
+                                        key={`${content.id}-${idx}`}
                                         className={`p-2 rounded-xl border text-[9px] font-black flex flex-col gap-1.5 transition-all relative cursor-pointer ${getFormatCardColor(content.format)} ${
                                           isStarred 
                                             ? 'ring-1 ring-amber-300 shadow-md shadow-amber-500/10 border-amber-300 bg-amber-50/10' 
@@ -2198,11 +2198,11 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                           </p>
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-                          {unmatchedActiveSprintContents.map(content => {
+                          {unmatchedActiveSprintContents.map((content, idx) => {
                             const isStarred = content.isPriority === true;
                             return (
                               <div
-                                key={content.id}
+                                key={`${content.id}-${idx}`}
                                 className={`p-4 rounded-2xl border transition-all flex items-start justify-between gap-4 bg-slate-50 ${
                                   isStarred 
                                     ? 'border-amber-200 bg-amber-50/10 shadow-sm' 

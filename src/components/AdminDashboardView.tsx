@@ -201,9 +201,14 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               <CalendarIcon className="text-[#0F172A]" size={22} />
             </div>
             <div className="min-w-0">
-              <h3 className="text-xl font-black text-[#0F172A] uppercase italic tracking-tight">
-                Cronograma Maestro
-              </h3>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-xl font-black text-[#0F172A] uppercase italic tracking-tight">
+                  Cronograma Maestro
+                </h3>
+                <span className="text-[11px] font-black px-2.5 py-0.5 rounded-lg bg-slate-100 text-[#0F172A] border border-slate-200 tabular-nums">
+                  Año Activo {quarterSettings.activeYear || 2026}
+                </span>
+              </div>
               <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mt-1">
                 Hitos Temporales Q1-Q4 · Configuración de Fechas
               </p>

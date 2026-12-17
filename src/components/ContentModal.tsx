@@ -237,6 +237,15 @@ export function ContentModal({
   // Role permissions
   const isAprobado = localStatus === 'Aprobado' || localStatus === 'Publicado';
   const effectiveCanEditParams = isAdmin || canEditParameters;
+  const isAssignedPublisher =
+    isPublisher &&
+    Boolean(currentUser?.id && (selectedContent.memberId === currentUser.id || localMemberId === currentUser.id));
+  const canEditProductionLinks =
+    isAdmin ||
+    isEditor ||
+    isDesigner ||
+    isAssignedPublisher ||
+    (isPublisher && (localFormat === 'Historia' || localFormat === 'Catálogo WhatsApp'));
   const canEditCopy = (effectiveCanEditParams || isClient || isPublisher || isEditor || isDesigner) && !isAprobado;
   const canEditScript = (effectiveCanEditParams || isClient || isPublisher) && !isAprobado;
   
@@ -569,12 +578,14 @@ export function ContentModal({
                    <select 
                      value={localMemberId} 
                      onChange={(e) => setLocalMemberId(e.target.value)}
-                     disabled={!effectiveCanEditParams && !isEditor && !isDesigner && !isAdmin}
+                     disabled={!effectiveCanEditParams && !isEditor && !isDesigner && !isPublisher && !isAdmin}
                      className="w-full text-[10px] font-black text-[#0F172A] bg-white outline-none cursor-pointer uppercase italic"
                    >
                      <option value="" className="bg-white text-[#0F172A]">Sin Asignar (Genérico)</option>
-                     {getFilteredUsersForContent(localFormat, selectedContent.clientId || activeClientId || undefined, clients || [], users).map(u => (
-                       <option key={u.id} value={u.id} className="bg-white text-[#0F172A]">{u.name || u.email} ({u.role})</option>
+                     {getFilteredUsersForContent(localFormat, selectedContent.clientId || activeClientId || undefined, clients || [], users, localMemberId).map(u => (
+                       <option key={u.id} value={u.id} className="bg-white text-[#0F172A]">
+                         {u.name || u.email} ({u.role === 'cm' ? 'CM' : u.role})
+                       </option>
                      ))}
                    </select>
                 </div>
@@ -583,7 +594,7 @@ export function ContentModal({
                    <select 
                      value={localPropertyId} 
                      onChange={(e) => setLocalPropertyId(e.target.value)}
-                     disabled={!effectiveCanEditParams && !isEditor && !isDesigner}
+                     disabled={!effectiveCanEditParams && !isEditor && !isDesigner && !isAssignedPublisher}
                      className="w-full text-[10px] font-black text-[#0F172A] bg-white outline-none cursor-pointer uppercase italic"
                    >
                      <option value="" className="bg-white text-[#0F172A]">Genérico</option>
@@ -694,7 +705,7 @@ export function ContentModal({
                     <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest block">Crudos</label>
                     <input 
                       type="text"
-                      disabled={!isAdmin && !isEditor && !isDesigner}
+                      disabled={!canEditProductionLinks}
                       value={localRawUrl}
                       onChange={(e) => setLocalRawUrl(e.target.value)}
                       placeholder="Link de crudos..."
@@ -720,7 +731,7 @@ export function ContentModal({
                   </label>
                   <input 
                     type="text"
-                    disabled={!isAdmin && !isEditor && !isDesigner}
+                    disabled={!canEditProductionLinks}
                     value={localFinalUrl}
                     onChange={(e) => setLocalFinalUrl(e.target.value)}
                     placeholder="Link final..."
@@ -744,7 +755,7 @@ export function ContentModal({
                     <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest block">Portada</label>
                     <input 
                       type="text"
-                      disabled={!isAdmin && !isEditor && !isDesigner}
+                      disabled={!canEditProductionLinks}
                       value={localCoverUrl}
                       onChange={(e) => setLocalCoverUrl(e.target.value)}
                       placeholder="Link de portada..."
@@ -794,7 +805,7 @@ export function ContentModal({
       {/* FOOTER ACTIONS */}
       <div className="p-4 sm:p-6 bg-white border-t border-slate-200 sticky bottom-0 z-[40] shrink-0">
          <div className="max-w-md mx-auto w-full flex flex-col gap-3">
-            {!isStats && !isPublisher && (
+            {!isStats && (!isPublisher || isAssignedPublisher) && (
               <>
                 {isClient && (localStatus === 'Review' || localStatus === 'Revisar') ? (
                   <button 
@@ -806,7 +817,7 @@ export function ContentModal({
                   >
                     <CheckCircle2 size={20} /> CONSOLIDAR Y APROBAR PIEZA
                   </button>
-                ) : (isDesigner || isEditor) && localStatus !== 'Revisar' && localStatus !== 'Review' ? (
+                ) : (isDesigner || isEditor || (isAssignedPublisher && !isAprobado)) && localStatus !== 'Revisar' && localStatus !== 'Review' ? (
                   <button 
                     onClick={async () => {
                       setLocalStatus('Revisar' as any);

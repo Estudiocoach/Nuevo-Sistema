@@ -33,6 +33,9 @@ export const MODULE_PATHS: Record<AppModule, string> = {
   auditoria_actividad: '/Auditoria-Actividad',
   clientes_unicos: '/Clientes-Unicos',
   migracion_trimestres: '/Migracion-Trimestres',
+  celulas_trabajo: '/Celulas-Trabajo',
+  cierre_anio: '/Cierre-de-Ano',
+  archivo_historico: '/Archivo-Historico',
 };
 
 const normalizeSlug = (raw: string): string =>
@@ -124,6 +127,15 @@ const ROUTE_LOOKUP: Record<string, AppModule> = (() => {
     'migracion-de-datos': 'migracion_trimestres',
     'migracion-trimestres': 'migracion_trimestres',
     'migracion-de-trimestres': 'migracion_trimestres',
+    celulas: 'celulas_trabajo',
+    'celulas-trabajo': 'celulas_trabajo',
+    'celulas-de-trabajo': 'celulas_trabajo',
+    'cierre-ano': 'cierre_anio',
+    'cierre-de-ano': 'cierre_anio',
+    'cierre-anio': 'cierre_anio',
+    archivo: 'archivo_historico',
+    'archivo-historico': 'archivo_historico',
+    'archivo-historico-anual': 'archivo_historico',
   };
 
   Object.entries(aliases).forEach(([slug, mod]) => {

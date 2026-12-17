@@ -131,9 +131,9 @@ export const ClientPlanView: React.FC<ClientPlanViewProps> = ({
                         </div>
 
                         <div className="space-y-4">
-                          {week.contents.map((content) => (
+                          {week.contents.map((content, idx) => (
                             <div
-                              key={content.id}
+                              key={`${content.id}-${idx}`}
                               onClick={() => onSelectContent(content)}
                               className={`p-5 rounded-3xl border-2 transition-all cursor-pointer relative overflow-hidden group shadow-sm hover:shadow-xl ${
                                 content.status === 'Aprobado'

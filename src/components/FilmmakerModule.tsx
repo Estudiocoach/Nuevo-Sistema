@@ -399,12 +399,12 @@ const PendingView: React.FC<{
 
       {layout === 'grid' ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredContent.map(content => {
+          {filteredContent.map((content, idx) => {
             const shooting = allShootings.find(s => s.id === content.shootingId);
             const client = clients.find(c => c.id === content.clientId);
             return (
               <div 
-                key={content.id} 
+                key={`${content.id}-${idx}`} 
                 onClick={() => setSelectedContent(content)}
                 className="bg-white rounded-3xl border border-[#E2E8F0] shadow-sm overflow-hidden flex flex-col group hover:shadow-xl hover:scale-[1.01] transition-all cursor-pointer"
               >
@@ -483,11 +483,11 @@ const PendingView: React.FC<{
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredContent.map(content => {
+                {filteredContent.map((content, idx) => {
                   const shooting = allShootings.find(s => s.id === content.shootingId);
                   const client = clients.find(c => c.id === content.clientId);
                   return (
-                    <tr key={content.id} className="hover:bg-slate-50 transition-colors group cursor-pointer" onClick={() => setSelectedContent(content)}>
+                    <tr key={`${content.id}-${idx}`} className="hover:bg-slate-50 transition-colors group cursor-pointer" onClick={() => setSelectedContent(content)}>
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-3">
                           <div className="w-8 h-8 bg-purple-50 rounded-lg flex items-center justify-center text-purple-600">
@@ -853,7 +853,7 @@ const ShootingCommand: React.FC<{
           const isExpanded = expandedContent === content.id;
 
           return (
-            <div key={content.id} className={`bg-white rounded-3xl border transition-all ${isDone ? 'border-emerald-100 bg-emerald-50/20' : 'border-[#E2E8F0]'}`}>
+            <div key={`${content.id}-${idx}`} className={`bg-white rounded-3xl border transition-all ${isDone ? 'border-emerald-100 bg-emerald-50/20' : 'border-[#E2E8F0]'}`}>
               <div 
                 className="p-6 flex flex-wrap items-center justify-between cursor-pointer"
                 onClick={() => setExpandedContent(isExpanded ? null : content.id)}
@@ -1153,9 +1153,9 @@ const ShootingFormModal: React.FC<{
                       <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest italic">{formData.clientId ? 'Sin Reels pendientes para este cliente' : 'Selecciona un cliente primero'}</p>
                     </div>
                   ) : (
-                    availableContent.map(content => (
+                    availableContent.map((content, idx) => (
                       <div 
-                        key={content.id} 
+                        key={`${content.id}-${idx}`} 
                         onClick={() => toggleContent(content.id)}
                         className={`p-4 rounded-2xl border-2 transition-all cursor-pointer flex items-center justify-between group ${formData.contentIds.includes(content.id) ? 'bg-[#0F172A] border-[#0F172A] text-white shadow-xl scale-[1.02]' : 'bg-white border-[#E2E8F0] hover:border-blue-200'}`}
                       >
@@ -1609,7 +1609,7 @@ const DesignCommand: React.FC<DesignCommandProps> = ({
           const isExpanded = expandedContent === content.id;
 
           return (
-            <div key={content.id} className={`bg-white rounded-3xl border transition-all ${isDone ? 'border-emerald-100 bg-emerald-50/20' : 'border-[#E2E8F0]'}`}>
+            <div key={`${content.id}-${idx}`} className={`bg-white rounded-3xl border transition-all ${isDone ? 'border-emerald-100 bg-emerald-50/20' : 'border-[#E2E8F0]'}`}>
               <div 
                 className="p-6 flex flex-wrap items-center justify-between cursor-pointer"
                 onClick={() => setExpandedContent(isExpanded ? null : content.id)}

@@ -551,6 +551,78 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["title", "body", "read", "createdAt"]
+    },
+    "WorkCell": {
+      "title": "Work Cell",
+      "description": "Cross-functional work pods combining Designer, Editor, Community Manager, and Creative Director roles assigned to client accounts",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9._-]+$" },
+        "name": { "type": "string", "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 600 },
+        "status": { "type": "string", "enum": ["Activa", "Inactiva"] },
+        "effectiveFromMonth": { "type": "string", "maxLength": 32 },
+        "clientIds": { "type": "array", "items": { "type": "string" } },
+        "roleSlots": {
+          "type": "object",
+          "properties": {
+            "designerIds": { "type": "array", "items": { "type": "string" } },
+            "editorIds": { "type": "array", "items": { "type": "string" } },
+            "cmIds": { "type": "array", "items": { "type": "string" } },
+            "directorIds": { "type": "array", "items": { "type": "string" } }
+          },
+          "required": ["designerIds", "editorIds", "cmIds", "directorIds"]
+        },
+        "memberIds": { "type": "array", "items": { "type": "string" } },
+        "memberMonthlyCosts": { "type": "object" },
+        "targetMonthlyRevenue": { "type": "number" },
+        "targetMarginPct": { "type": "number" },
+        "targetDeliveryRatePct": { "type": "number" },
+        "monthlySnapshots": { "type": "object" },
+        "historyLog": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["id", "name", "status", "clientIds", "roleSlots", "memberIds", "createdAt", "updatedAt"]
+    },
+    "AnnualArchiveManifest": {
+      "title": "Annual Archive Manifest",
+      "description": "Metadata manifest, record counts, and pre-aggregated monthly audience summary for a closed operational year (0 daily reads)",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9._-]+$" },
+        "year": { "type": "number" },
+        "closedAt": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "verifiedAt": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "closedById": { "type": "string", "maxLength": 128 },
+        "closedByName": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["backing_up", "verified", "closed"] },
+        "moduleCounts": { "type": "object" },
+        "chunkIndex": { "type": "array" },
+        "totalChunks": { "type": "number" },
+        "totalBytes": { "type": "number" },
+        "preservedSummary": { "type": "object" },
+        "audienceMonthlySummary": { "type": "object" },
+        "options": { "type": "object" }
+      },
+      "required": ["id", "year", "closedAt", "closedById", "closedByName", "status", "moduleCounts", "chunkIndex", "preservedSummary", "audienceMonthlySummary"]
+    },
+    "AnnualArchiveChunk": {
+      "title": "Annual Archive Chunk",
+      "description": "Size-bounded (< 1MB) historical module data chunk stored under annual_archives/{year}/modules/{chunkId}",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9._-]+$" },
+        "year": { "type": "number" },
+        "moduleKey": { "type": "string", "maxLength": 64 },
+        "chunkIndex": { "type": "number" },
+        "totalChunksForModule": { "type": "number" },
+        "itemCount": { "type": "number" },
+        "byteSize": { "type": "number" },
+        "items": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["id", "year", "moduleKey", "chunkIndex", "totalChunksForModule", "itemCount", "items", "createdAt"]
     }
   },
   "firestore": {
@@ -677,6 +749,18 @@
     "/notifications/{notificationId}": {
       "schema": { "$ref": "#/entities/AppNotification" },
       "description": "Notification center feed records for system and card alerts"
+    },
+    "/work_cells/{cellId}": {
+      "schema": { "$ref": "#/entities/WorkCell" },
+      "description": "Dynamic cross-functional work cells assigned to client accounts"
+    },
+    "/annual_archives/{year}": {
+      "schema": { "$ref": "#/entities/AnnualArchiveManifest" },
+      "description": "Cold archive manifest per closed year (0 reads in daily operational flow)"
+    },
+    "/annual_archives/{year}/modules/{chunkId}": {
+      "schema": { "$ref": "#/entities/AnnualArchiveChunk" },
+      "description": "Size-safe archived module chunks per closed year"
     }
   }
 }

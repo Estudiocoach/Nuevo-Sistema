@@ -82,6 +82,9 @@ export const moduleLoaders = {
   AuditoriaActividadModule: () => retryDynamicImport(() => import('../components/AuditoriaActividadModule').then((m) => ({ default: m.AuditoriaActividadModule }))),
   ClientesUnicosModule: () => retryDynamicImport(() => import('../components/ClientesUnicosModule').then((m) => ({ default: m.ClientesUnicosModule }))),
   DataMigrationModule: () => retryDynamicImport(() => import('../components/DataMigrationModule').then((m) => ({ default: m.DataMigrationModule }))),
+  CelulasTrabajoModule: () => retryDynamicImport(() => import('../components/CelulasTrabajoModule').then((m) => ({ default: m.CelulasTrabajoModule }))),
+  YearClosingModule: () => retryDynamicImport(() => import('../components/YearClosingModule').then((m) => ({ default: m.YearClosingModule }))),
+  AnnualArchiveModule: () => retryDynamicImport(() => import('../components/AnnualArchiveModule').then((m) => ({ default: m.AnnualArchiveModule }))),
 };
 
 const preloadedKeys = new Set<string>();
@@ -188,6 +191,15 @@ export function preloadModuleChunk(module: AppModule): void {
       break;
     case 'migracion_trimestres':
       runPreload('DataMigrationModule', moduleLoaders.DataMigrationModule);
+      break;
+    case 'celulas_trabajo':
+      runPreload('CelulasTrabajoModule', moduleLoaders.CelulasTrabajoModule);
+      break;
+    case 'cierre_anio':
+      runPreload('YearClosingModule', moduleLoaders.YearClosingModule);
+      break;
+    case 'archivo_historico':
+      runPreload('AnnualArchiveModule', moduleLoaders.AnnualArchiveModule);
       break;
     default:
       break;

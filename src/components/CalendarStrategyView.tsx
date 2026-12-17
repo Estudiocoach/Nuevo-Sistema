@@ -630,32 +630,42 @@ export const CalendarStrategyView: React.FC<CalendarStrategyViewProps> = ({
 
                                   <div className="space-y-3">
                                     <div className="pt-4 space-y-3">
-                                      <SortableContext
-                                        items={week.contents.map((c) => c.id)}
-                                        strategy={verticalListSortingStrategy}
-                                      >
-                                        {week.contents.map((content) => (
-                                          <DraggableContent
-                                            key={content.id}
-                                            id={content.id}
-                                            content={content}
-                                            isAdmin={isEditor || isDesigner || isPublisher || isClient}
-                                            onUpdateStatus={(newStatus) =>
-                                              onUpdateContentField(content.id, 'status', newStatus)
-                                            }
-                                            onClick={() => onSelectContent(content)}
-                                            viewType="calendar"
-                                            onDelete={(e) => {
-                                              e.stopPropagation();
-                                              onRequestDeleteContent({
-                                                sprintId: sprint.id,
-                                                weekNumber: week.weekNumber,
-                                                contentId: content.id,
-                                              });
-                                            }}
-                                          />
-                                        ))}
-                                      </SortableContext>
+                                      {(() => {
+                                        const seenIds = new Set<string>();
+                                        const uniqueWeekContents = week.contents.filter((c) => {
+                                          if (!c?.id || seenIds.has(c.id)) return false;
+                                          seenIds.add(c.id);
+                                          return true;
+                                        });
+                                        return (
+                                          <SortableContext
+                                            items={uniqueWeekContents.map((c) => c.id)}
+                                            strategy={verticalListSortingStrategy}
+                                          >
+                                            {uniqueWeekContents.map((content) => (
+                                              <DraggableContent
+                                                key={content.id}
+                                                id={content.id}
+                                                content={content}
+                                                isAdmin={isEditor || isDesigner || isPublisher || isClient}
+                                                onUpdateStatus={(newStatus) =>
+                                                  onUpdateContentField(content.id, 'status', newStatus)
+                                                }
+                                                onClick={() => onSelectContent(content)}
+                                                viewType="calendar"
+                                                onDelete={(e) => {
+                                                  e.stopPropagation();
+                                                  onRequestDeleteContent({
+                                                    sprintId: sprint.id,
+                                                    weekNumber: week.weekNumber,
+                                                    contentId: content.id,
+                                                  });
+                                                }}
+                                              />
+                                            ))}
+                                          </SortableContext>
+                                        );
+                                      })()}
 
                                       {week.contents.length < 7 && (
                                         <button

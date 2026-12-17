@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { collection, query, orderBy, limit } from 'firebase/firestore';
 import { db } from '../services/firebase';
 import { getDocsSmart, FS_TTL_OPERATIONAL } from '../services/firestoreCache';
-import { Clock, RefreshCcw, Edit3, AlertCircle, CheckCircle2, User as UserIcon, Users, Shield, Award } from 'lucide-react';
+import { Clock, RefreshCcw, Edit3, AlertCircle, CheckCircle2, Users, Shield, ChevronDown, ChevronRight, ArrowRight, Layers } from 'lucide-react';
 import { Client, Quarter, User, Campaign, CalendarContent } from '../types';
 import { matchesCampaignClient, matchesCampaignQuarter } from '../lib/campaignUtils';
 import { toast } from 'sonner';
@@ -79,6 +79,9 @@ export const AuditoriaActividadModule: React.FC<AuditoriaActividadModuleProps> =
   const [logs, setLogs] = useState<ActivityLog[]>([]);
   const [loading, setLoading] = useState(false);
   const [hasLoaded, setHasLoaded] = useState(false);
+  const [expandedMemberId, setExpandedMemberId] = useState<string | null>(null);
+  const [expandedPieceId, setExpandedPieceId] = useState<string | null>(null);
+  const [memberScopeMode, setMemberScopeMode] = useState<Record<string, 'assigned' | 'intervened'>>({});
 
   const pool = (allCampaigns && allCampaigns.length > 0) ? allCampaigns : campaigns;
 
@@ -271,7 +274,7 @@ export const AuditoriaActividadModule: React.FC<AuditoriaActividadModuleProps> =
     };
   }, [logs]);
 
-  // Assigned team members data for the client and Q
+  // Assigned team members data + per-member content lifecycle for the client and Q
   const assignedTeamData = useMemo(() => {
     if (!hasLoaded) return [];
 
@@ -291,16 +294,244 @@ export const AuditoriaActividadModule: React.FC<AuditoriaActividadModuleProps> =
       return true;
     });
 
+    interface ContentItemRef {
+      uid: string;
+      content: CalendarContent;
+      clientName: string;
+      sprintName: string;
+      weekNumber: number;
+    }
+
+    const allContentRefs: ContentItemRef[] = [];
+    const contentRefById = new Map<string, ContentItemRef>();
     const contentUserIds = new Set<string>();
+    const seenClientQuarterContent = new Set<string>();
+
     activeCamps.forEach(camp => {
-      (camp.sprints || []).forEach(s => {
+      const matchedClient = clients.find(
+        cl => cl.id === camp.clientId || (cl.name && cl.name.toLowerCase() === (camp.clientId || '').toLowerCase())
+      );
+      const clientKey = matchedClient?.id || camp.clientId || camp.id;
+      const clientLabel = matchedClient?.fantasyName || matchedClient?.name || camp.clientId || 'Cuenta';
+
+      (camp.sprints || []).forEach((s, sIdx) => {
         (s.weeks || []).forEach(w => {
           (w.contents || []).forEach(c => {
+            if (!c?.id) return;
             if (c.memberId) contentUserIds.add(c.memberId);
+            const dedupKey = `${camp.quarter || ''}::${clientKey}::${c.id}`;
+            if (seenClientQuarterContent.has(dedupKey)) return;
+            seenClientQuarterContent.add(dedupKey);
+            const ref: ContentItemRef = {
+              uid: `${camp.id}__${s.id || s.number || sIdx}__${w.weekNumber}__${c.id}__${allContentRefs.length}`,
+              content: c,
+              clientName: clientLabel,
+              sprintName: s.name || `Sprint ${s.number || ''}`,
+              weekNumber: w.weekNumber,
+            };
+            allContentRefs.push(ref);
+            contentRefById.set(c.id, ref);
           });
         });
       });
     });
+
+    // Index activity logs by target contentId
+    const contentLogsMap = new Map<string, ActivityLog[]>();
+    logs.forEach(l => {
+      if (l.entityType === 'content' && l.targetId) {
+        const arr = contentLogsMap.get(l.targetId) || [];
+        arr.push(l);
+        contentLogsMap.set(l.targetId, arr);
+      }
+    });
+
+    const formatDurationLabel = (ms: number): string => {
+      if (ms <= 0) return '0h';
+      const hours = ms / (1000 * 60 * 60);
+      if (hours < 24) return `${hours.toFixed(1)}h`;
+      const days = hours / 24;
+      return `${days.toFixed(1)}d`;
+    };
+
+    const formatAvgDays = (ms: number, count: number): string => {
+      if (count === 0) return '0 días';
+      const days = ms / count / (1000 * 60 * 60 * 24);
+      return `${days.toFixed(1)} días`;
+    };
+
+    interface PieceTimelineStep {
+      status: string;
+      timestamp: number;
+      actor?: string;
+      durationMs: number;
+      isOngoing: boolean;
+    }
+
+    interface MemberPieceLifecycle {
+      uid: string;
+      id: string;
+      title: string;
+      format: string;
+      currentStatus: string;
+      clientName: string;
+      sprintLabel: string;
+      steps: PieceTimelineStep[];
+      totalCycleMs: number | null;
+      isCompleted: boolean;
+      reworkHits: number;
+    }
+
+    const computePieceLifecycle = (ref: ContentItemRef): MemberPieceLifecycle => {
+      const c = ref.content;
+      const cLogs = contentLogsMap.get(c.id) || [];
+      const rawEvents: { status: string; timestamp: number; actor?: string }[] = [];
+
+      const createdTs = c.createdAt ? new Date(c.createdAt).getTime() : NaN;
+      if (!isNaN(createdTs)) {
+        rawEvents.push({ status: 'Pendiente', timestamp: createdTs });
+      }
+
+      (c.statusHistory || []).forEach(entry => {
+        const ts = new Date(entry.timestamp).getTime();
+        if (!isNaN(ts) && entry.status) {
+          rawEvents.push({ status: String(entry.status), timestamp: ts });
+        }
+      });
+
+      cLogs.forEach(log => {
+        const ts = new Date(log.timestamp).getTime();
+        if (isNaN(ts)) return;
+        const details = log.details || {};
+        if (log.action === 'CREATE') {
+          rawEvents.push({ status: 'Pendiente', timestamp: ts, actor: log.userName });
+        } else if (log.action === 'STATUS_CHANGE' && details.newValue) {
+          rawEvents.push({ status: String(details.newValue), timestamp: ts, actor: log.userName });
+        }
+      });
+
+      rawEvents.sort((a, b) => a.timestamp - b.timestamp);
+
+      // Deduplicate consecutive identical statuses within 90s (prefer log entry with actor)
+      const events: { status: string; timestamp: number; actor?: string }[] = [];
+      rawEvents.forEach(ev => {
+        const prev = events[events.length - 1];
+        if (
+          prev &&
+          prev.status.toLowerCase() === ev.status.toLowerCase() &&
+          Math.abs(ev.timestamp - prev.timestamp) < 90000
+        ) {
+          if (!prev.actor && ev.actor) prev.actor = ev.actor;
+          return;
+        }
+        events.push({ ...ev });
+      });
+
+      // Fallback if piece has no timestamps yet: show current status snapshot
+      if (events.length === 0) {
+        return {
+          uid: ref.uid,
+          id: c.id,
+          title: c.title || 'Sin título',
+          format: c.format || 'Pieza',
+          currentStatus: c.status || 'Pendiente',
+          clientName: ref.clientName,
+          sprintLabel: `${ref.sprintName} · S${ref.weekNumber}`,
+          steps: [],
+          totalCycleMs: null,
+          isCompleted: c.status === 'Publicado' || c.status === 'Aprobado',
+          reworkHits: c.status === 'Modificando' ? 1 : 0,
+        };
+      }
+
+      const now = Date.now();
+      const steps: PieceTimelineStep[] = events.map((ev, idx) => {
+        const nextEv = events[idx + 1];
+        const isTerminal = ev.status === 'Publicado' || ev.status === 'Aprobado' || ev.status === 'Hecho';
+        const isLast = idx === events.length - 1;
+        const endTs = nextEv ? nextEv.timestamp : (!isTerminal ? now : ev.timestamp);
+        const durationMs = Math.max(0, endTs - ev.timestamp);
+        return {
+          status: ev.status,
+          timestamp: ev.timestamp,
+          actor: ev.actor,
+          durationMs,
+          isOngoing: isLast && !isTerminal,
+        };
+      });
+
+      const startTs = events[0].timestamp;
+      const doneStep = steps.find(s => s.status === 'Publicado') || steps.find(s => s.status === 'Aprobado');
+      const totalCycleMs = doneStep ? Math.max(0, doneStep.timestamp - startTs) : null;
+      const reworkHits = steps.filter(s => s.status === 'Modificando' || s.status === 'Revisar').length;
+
+      return {
+        uid: ref.uid,
+        id: c.id,
+        title: c.title || 'Sin título',
+        format: c.format || 'Pieza',
+        currentStatus: c.status || events[events.length - 1].status,
+        clientName: ref.clientName,
+        sprintLabel: `${ref.sprintName} · S${ref.weekNumber}`,
+        steps,
+        totalCycleMs,
+        isCompleted: c.status === 'Publicado' || c.status === 'Aprobado',
+        reworkHits,
+      };
+    };
+
+    const summarizeLifecycleSet = (pieces: MemberPieceLifecycle[]) => {
+      let pendMs = 0, pendCount = 0;
+      let edMs = 0, edCount = 0;
+      let revMs = 0, revCount = 0;
+      let modMs = 0, modCount = 0;
+      let totalMs = 0, doneCount = 0;
+      let hitsEdicion = 0, hitsModificando = 0, hitsRevisar = 0;
+      const statusCounts: Record<string, number> = {};
+
+      pieces.forEach(p => {
+        statusCounts[p.currentStatus] = (statusCounts[p.currentStatus] || 0) + 1;
+        if (p.totalCycleMs !== null) {
+          totalMs += p.totalCycleMs;
+          doneCount++;
+        }
+
+        let piecePend = 0, pieceEd = 0, pieceRev = 0, pieceMod = 0;
+        p.steps.forEach(st => {
+          const s = st.status;
+          if (s === 'Pendiente') {
+            piecePend += st.durationMs;
+          } else if (s === 'En Edición' || s === 'Crudo') {
+            pieceEd += st.durationMs;
+            hitsEdicion++;
+          } else if (s === 'Revisar' || s === 'Review') {
+            pieceRev += st.durationMs;
+            hitsRevisar++;
+          } else if (s === 'Modificando') {
+            pieceMod += st.durationMs;
+            hitsModificando++;
+          }
+        });
+
+        if (piecePend > 0) { pendMs += piecePend; pendCount++; }
+        if (pieceEd > 0) { edMs += pieceEd; edCount++; }
+        if (pieceRev > 0) { revMs += pieceRev; revCount++; }
+        if (pieceMod > 0) { modMs += pieceMod; modCount++; }
+      });
+
+      return {
+        avgCreateToDone: formatAvgDays(totalMs, doneCount),
+        avgPendiente: formatAvgDays(pendMs, pendCount),
+        avgEdicion: formatAvgDays(edMs, edCount),
+        avgRevisar: formatAvgDays(revMs, revCount),
+        avgModificando: formatAvgDays(modMs, modCount),
+        hitsEdicion,
+        hitsRevisar,
+        hitsModificando,
+        statusCounts,
+        doneWithHistoryCount: doneCount,
+      };
+    };
 
     // Combine both sets and keep only active users with allowed creative/social roles
     const allRelevantUserIds = Array.from(new Set([...clientAssignedUserIds, ...contentUserIds]));
@@ -316,27 +547,25 @@ export const AuditoriaActividadModule: React.FC<AuditoriaActividadModuleProps> =
         const userRole = getSuperviseRoleLabel(userObj.role);
         const userAvatar = userObj.avatar;
 
-        // Count assigned contents in this Q and client
-        let assignedCount = 0;
-        let publishedCount = 0;
+        const assignedRefs = allContentRefs.filter(ref => ref.content.memberId === userId);
+        const assignedCount = assignedRefs.length;
+        const publishedCount = assignedRefs.filter(
+          ref => ref.content.status === 'Publicado' || ref.content.status === 'Aprobado'
+        ).length;
 
-        activeCamps.forEach(camp => {
-          (camp.sprints || []).forEach(s => {
-            (s.weeks || []).forEach(w => {
-              (w.contents || []).forEach(c => {
-                if (c.memberId === userId) {
-                  assignedCount++;
-                  if (c.status === 'Publicado' || c.status === 'Aprobado') {
-                    publishedCount++;
-                  }
-                }
-              });
-            });
-          });
-        });
+        const userLogs = logs.filter(l => l.userId === userId || l.userName === userName);
+        const userLogsCount = userLogs.length;
 
-        // Count activity logs made by this user in this dataset
-        const userLogsCount = logs.filter(l => l.userId === userId || l.userName === userName).length;
+        // Content pieces where this user acted in activity_logs (for CMs / Creative Directors who review/publish without memberId)
+        const intervenedContentIds = new Set(
+          userLogs.filter(l => l.entityType === 'content' && l.targetId).map(l => l.targetId)
+        );
+        const intervenedRefs = allContentRefs.filter(
+          ref => intervenedContentIds.has(ref.content.id) && ref.content.memberId !== userId
+        );
+
+        const assignedLifecycles = assignedRefs.map(computePieceLifecycle);
+        const intervenedLifecycles = intervenedRefs.map(computePieceLifecycle);
 
         return {
           userId,
@@ -345,7 +574,12 @@ export const AuditoriaActividadModule: React.FC<AuditoriaActividadModuleProps> =
           userAvatar,
           assignedCount,
           publishedCount,
-          userLogsCount
+          userLogsCount,
+          assignedLifecycles,
+          intervenedLifecycles,
+          assignedSummary: summarizeLifecycleSet(assignedLifecycles),
+          intervenedSummary: summarizeLifecycleSet(intervenedLifecycles),
+          formatDurationLabel,
         };
       })
       .filter((m): m is NonNullable<typeof m> => m !== null);
@@ -505,43 +739,327 @@ export const AuditoriaActividadModule: React.FC<AuditoriaActividadModuleProps> =
                   <p className="text-xs font-bold uppercase">No hay miembros asignados explícitamente a esta cuenta en {activeQuarter}.</p>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {assignedTeamData.map((member) => (
-                    <div key={member.userId} className="p-5 bg-slate-50 border border-slate-200/80 rounded-2xl space-y-3">
-                      <div className="flex items-center gap-3">
-                        <div className="w-11 h-11 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center font-black text-sm uppercase overflow-hidden shrink-0 border border-blue-200">
-                          {member.userAvatar ? (
-                            <img src={member.userAvatar} alt={member.userName} className="w-full h-full object-cover" />
-                          ) : (
-                            member.userName.charAt(0)
-                          )}
-                        </div>
-                        <div className="min-w-0">
-                          <h4 className="text-xs font-black text-[#0F172A] uppercase truncate" title={member.userName}>
-                            {member.userName}
-                          </h4>
-                          <span className="inline-block px-2 py-0.5 rounded-md bg-blue-50 text-blue-600 border border-blue-100 text-[9px] font-black uppercase tracking-wider mt-0.5">
-                            {member.userRole}
-                          </span>
-                        </div>
-                      </div>
+                <div className="space-y-3">
+                  {assignedTeamData.map((member) => {
+                    const isMemberExpanded = expandedMemberId === member.userId;
+                    const defaultMode: 'assigned' | 'intervened' =
+                      member.assignedLifecycles.length === 0 && member.intervenedLifecycles.length > 0
+                        ? 'intervened'
+                        : 'assigned';
+                    const activeMode = memberScopeMode[member.userId] || defaultMode;
+                    const activePieces =
+                      activeMode === 'intervened'
+                        ? member.intervenedLifecycles
+                        : member.assignedLifecycles;
+                    const activeSummary =
+                      activeMode === 'intervened'
+                        ? member.intervenedSummary
+                        : member.assignedSummary;
 
-                      <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-200/60 text-center">
-                        <div className="bg-white p-2 rounded-xl border border-slate-200/60">
-                          <p className="text-[9px] font-black text-slate-400 uppercase">Asignados</p>
-                          <p className="text-base font-black text-[#0F172A] mt-0.5">{member.assignedCount}</p>
-                        </div>
-                        <div className="bg-white p-2 rounded-xl border border-slate-200/60">
-                          <p className="text-[9px] font-black text-emerald-600 uppercase">Completados</p>
-                          <p className="text-base font-black text-emerald-600 mt-0.5">{member.publishedCount}</p>
-                        </div>
-                        <div className="bg-white p-2 rounded-xl border border-slate-200/60">
-                          <p className="text-[9px] font-black text-blue-600 uppercase">Acciones</p>
-                          <p className="text-base font-black text-blue-600 mt-0.5">{member.userLogsCount}</p>
-                        </div>
+                    return (
+                      <div
+                        key={member.userId}
+                        className={`rounded-2xl border transition-colors overflow-hidden ${
+                          isMemberExpanded
+                            ? 'bg-white border-blue-200 shadow-sm'
+                            : 'bg-slate-50/80 border-slate-200/80 hover:border-slate-300'
+                        }`}
+                      >
+                        {/* Expandable Member Header Row */}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedMemberId(isMemberExpanded ? null : member.userId)
+                          }
+                          className="w-full p-4 sm:px-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-left cursor-pointer"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <span className="text-slate-400 shrink-0">
+                              {isMemberExpanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                            </span>
+                            <div className="w-10 h-10 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center font-black text-sm uppercase overflow-hidden shrink-0 border border-blue-200">
+                              {member.userAvatar ? (
+                                <img src={member.userAvatar} alt={member.userName} className="w-full h-full object-cover" />
+                              ) : (
+                                member.userName.charAt(0)
+                              )}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <h4 className="text-xs sm:text-sm font-black text-[#0F172A] uppercase truncate" title={member.userName}>
+                                  {member.userName}
+                                </h4>
+                                <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-600 border border-blue-100 text-[9px] font-black uppercase tracking-wider shrink-0">
+                                  {member.userRole}
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-slate-500 font-medium mt-0.5">
+                                Ciclo promedio: <span className="font-bold text-slate-700">{member.assignedSummary.avgCreateToDone}</span>
+                                {member.intervenedLifecycles.length > 0 && (
+                                  <span> · {member.intervenedLifecycles.length} intervenciones en auditoría</span>
+                                )}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-between lg:justify-end gap-2 sm:gap-3 pl-7 lg:pl-0">
+                            <div className="grid grid-cols-3 gap-2 text-center">
+                              <div className="bg-white px-3 py-1.5 rounded-xl border border-slate-200/70 min-w-[74px]">
+                                <p className="text-[9px] font-black text-slate-400 uppercase">Asignados</p>
+                                <p className="text-sm font-black text-[#0F172A] tabular-nums">{member.assignedCount}</p>
+                              </div>
+                              <div className="bg-white px-3 py-1.5 rounded-xl border border-slate-200/70 min-w-[74px]">
+                                <p className="text-[9px] font-black text-emerald-600 uppercase">Completados</p>
+                                <p className="text-sm font-black text-emerald-600 tabular-nums">{member.publishedCount}</p>
+                              </div>
+                              <div className="bg-white px-3 py-1.5 rounded-xl border border-slate-200/70 min-w-[74px]">
+                                <p className="text-[9px] font-black text-blue-600 uppercase">Acciones</p>
+                                <p className="text-sm font-black text-blue-600 tabular-nums">{member.userLogsCount}</p>
+                              </div>
+                            </div>
+                            <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 text-[10px] font-bold text-slate-700 whitespace-nowrap shrink-0">
+                              {isMemberExpanded ? 'Ocultar ciclo' : 'Ver ciclo de vida'}
+                            </span>
+                          </div>
+                        </button>
+
+                        {/* Expanded Per-Member Content Lifecycle */}
+                        {isMemberExpanded && (
+                          <div className="border-t border-slate-200 bg-slate-50/60 p-4 sm:p-5 space-y-4">
+                            {/* Scope toggle when user has both assigned pieces and audit interventions */}
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
+                                <Layers size={14} className="text-blue-600 shrink-0" />
+                                <span>Ciclo de Vida del Contenido · {member.userName} ({activeQuarter})</span>
+                              </div>
+
+                              {(member.assignedLifecycles.length > 0 && member.intervenedLifecycles.length > 0) && (
+                                <div className="inline-flex bg-white border border-slate-200 p-0.5 rounded-xl self-start">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setMemberScopeMode(prev => ({ ...prev, [member.userId]: 'assigned' }))
+                                    }
+                                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap shrink-0 ${
+                                      activeMode === 'assigned'
+                                        ? 'bg-slate-900 text-white'
+                                        : 'text-slate-600 hover:text-slate-900'
+                                    }`}
+                                  >
+                                    Asignadas ({member.assignedLifecycles.length})
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setMemberScopeMode(prev => ({ ...prev, [member.userId]: 'intervened' }))
+                                    }
+                                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap shrink-0 ${
+                                      activeMode === 'intervened'
+                                        ? 'bg-slate-900 text-white'
+                                        : 'text-slate-600 hover:text-slate-900'
+                                    }`}
+                                  >
+                                    Intervenciones en Auditoría ({member.intervenedLifecycles.length})
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+
+                            {/* Member Average Times by Stage */}
+                            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+                              <div className="bg-[#0F172A] text-white rounded-xl p-3">
+                                <p className="text-[10px] text-slate-400 uppercase font-bold tracking-wider">
+                                  Creación ➔ Fin
+                                </p>
+                                <p className="text-lg font-black text-emerald-400 mt-0.5 tabular-nums">
+                                  {activeSummary.avgCreateToDone}
+                                </p>
+                                <p className="text-[10px] text-slate-400 mt-0.5 tabular-nums">
+                                  {activeSummary.doneWithHistoryCount} cerradas con historial
+                                </p>
+                              </div>
+                              <div className="bg-white border border-slate-200 rounded-xl p-3">
+                                <p className="text-[10px] text-slate-500 uppercase font-bold tracking-wider">
+                                  En Pendiente
+                                </p>
+                                <p className="text-lg font-black text-slate-900 mt-0.5 tabular-nums">
+                                  {activeSummary.avgPendiente}
+                                </p>
+                              </div>
+                              <div className="bg-white border border-slate-200 rounded-xl p-3">
+                                <p className="text-[10px] text-slate-500 uppercase font-bold tracking-wider">
+                                  En Edición
+                                </p>
+                                <p className="text-lg font-black text-slate-900 mt-0.5 tabular-nums">
+                                  {activeSummary.avgEdicion}
+                                </p>
+                                <p className="text-[10px] text-slate-400 mt-0.5 tabular-nums">
+                                  {activeSummary.hitsEdicion} ingresos
+                                </p>
+                              </div>
+                              <div className="bg-white border border-slate-200 rounded-xl p-3">
+                                <p className="text-[10px] text-blue-600 uppercase font-bold tracking-wider">
+                                  En Revisar
+                                </p>
+                                <p className="text-lg font-black text-blue-900 mt-0.5 tabular-nums">
+                                  {activeSummary.avgRevisar}
+                                </p>
+                                <p className="text-[10px] text-slate-400 mt-0.5 tabular-nums">
+                                  {activeSummary.hitsRevisar} revisiones
+                                </p>
+                              </div>
+                              <div className="bg-white border border-slate-200 rounded-xl p-3">
+                                <p className="text-[10px] text-amber-600 uppercase font-bold tracking-wider">
+                                  Modificando
+                                </p>
+                                <p className="text-lg font-black text-amber-900 mt-0.5 tabular-nums">
+                                  {activeSummary.avgModificando}
+                                </p>
+                                <p className="text-[10px] text-slate-400 mt-0.5 tabular-nums">
+                                  {activeSummary.hitsModificando} ajustes
+                                </p>
+                              </div>
+                            </div>
+
+                            {/* Status distribution inline */}
+                            {Object.keys(activeSummary.statusCounts).length > 0 && (
+                              <div className="text-[11px] text-slate-600 flex flex-wrap items-center gap-x-3 gap-y-1 bg-white border border-slate-200 rounded-xl px-3.5 py-2">
+                                <span className="font-bold text-slate-800">Estado actual:</span>
+                                {Object.entries(activeSummary.statusCounts).map(([st, cnt]) => (
+                                  <span key={st} className="tabular-nums">
+                                    <strong className="text-slate-900">{cnt}</strong> {st}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+
+                            {/* Piece-by-piece lifecycle list */}
+                            {activePieces.length === 0 ? (
+                              <div className="bg-white border border-slate-200 rounded-xl p-5 text-center text-xs text-slate-500">
+                                Este miembro aún no tiene piezas de contenido asignadas ni intervenciones de contenido en {selectedClientName} ({activeQuarter}).
+                              </div>
+                            ) : (
+                              <div className="bg-white border border-slate-200 rounded-xl divide-y divide-slate-100 overflow-hidden">
+                                <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 text-[10px] font-black uppercase tracking-wider text-slate-500 flex items-center justify-between">
+                                  <span>Detalle por Pieza ({activePieces.length})</span>
+                                  <span>Toca una pieza para ver cada transición</span>
+                                </div>
+                                {activePieces.map((piece) => {
+                                  const isPieceOpen = expandedPieceId === `${member.userId}:${piece.uid}`;
+                                  return (
+                                    <div key={piece.uid} className="text-xs">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setExpandedPieceId(
+                                            isPieceOpen ? null : `${member.userId}:${piece.uid}`
+                                          )
+                                        }
+                                        className="w-full px-4 py-3 flex flex-col md:flex-row md:items-center justify-between gap-2 hover:bg-slate-50/80 text-left cursor-pointer"
+                                      >
+                                        <div className="min-w-0">
+                                          <div className="flex flex-wrap items-center gap-2">
+                                            <span className="font-bold text-slate-900 truncate">
+                                              {piece.title}
+                                            </span>
+                                            <span className="text-[10px] text-slate-500 font-medium">
+                                              · {piece.format} · {piece.sprintLabel}
+                                              {activeClientId === 'all' ? ` · ${piece.clientName}` : ''}
+                                            </span>
+                                          </div>
+                                          {piece.steps.length > 0 && (
+                                            <div className="flex flex-wrap items-center gap-1 text-[11px] text-slate-500 mt-1">
+                                              {piece.steps.map((st, idx) => (
+                                                <React.Fragment key={`${st.status}-${idx}`}>
+                                                  {idx > 0 && (
+                                                    <ArrowRight size={10} className="text-slate-300 shrink-0" />
+                                                  )}
+                                                  <span className="tabular-nums">
+                                                    <span className="font-semibold text-slate-700">{st.status}</span>
+                                                    {(st.durationMs > 0 || st.isOngoing) && (
+                                                      <span className="text-slate-400">
+                                                        {' '}({member.formatDurationLabel(st.durationMs)}{st.isOngoing ? '…' : ''})
+                                                      </span>
+                                                    )}
+                                                  </span>
+                                                </React.Fragment>
+                                              ))}
+                                            </div>
+                                          )}
+                                        </div>
+
+                                        <div className="flex items-center gap-3 shrink-0">
+                                          {piece.reworkHits > 0 && (
+                                            <span className="text-[10px] font-semibold text-amber-700 tabular-nums">
+                                              {piece.reworkHits} rev/mod
+                                            </span>
+                                          )}
+                                          <span className="text-[11px] font-bold text-slate-700 tabular-nums">
+                                            {piece.totalCycleMs !== null
+                                              ? `Total ${member.formatDurationLabel(piece.totalCycleMs)}`
+                                              : 'En curso'}
+                                          </span>
+                                          <span
+                                            className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                                              piece.isCompleted
+                                                ? 'bg-emerald-50 text-emerald-700'
+                                                : piece.currentStatus === 'Modificando'
+                                                  ? 'bg-amber-50 text-amber-700'
+                                                  : 'bg-slate-100 text-slate-700'
+                                            }`}
+                                          >
+                                            {piece.currentStatus}
+                                          </span>
+                                        </div>
+                                      </button>
+
+                                      {isPieceOpen && (
+                                        <div className="px-4 pb-3 pt-1 bg-slate-50/70 border-t border-slate-100">
+                                          {piece.steps.length === 0 ? (
+                                            <p className="text-[11px] text-slate-500 py-1">
+                                              Sin registros de transición con fecha todavía para esta pieza.
+                                            </p>
+                                          ) : (
+                                            <div className="space-y-1.5 py-1">
+                                              {piece.steps.map((st, idx) => (
+                                                <div
+                                                  key={`${st.timestamp}-${idx}`}
+                                                  className="flex flex-wrap items-center justify-between gap-2 text-[11px] bg-white border border-slate-200/80 rounded-lg px-3 py-1.5"
+                                                >
+                                                  <div className="flex items-center gap-2">
+                                                    <span className="font-bold text-slate-800">{st.status}</span>
+                                                    {st.actor && (
+                                                      <span className="text-slate-500">· por {st.actor}</span>
+                                                    )}
+                                                  </div>
+                                                  <div className="flex items-center gap-3 text-slate-500 tabular-nums">
+                                                    <span>
+                                                      {new Date(st.timestamp).toLocaleString()}
+                                                    </span>
+                                                    <span className="font-semibold text-slate-700">
+                                                      {st.isOngoing
+                                                        ? `${member.formatDurationLabel(st.durationMs)} (actual)`
+                                                        : st.durationMs > 0
+                                                          ? `Duración: ${member.formatDurationLabel(st.durationMs)}`
+                                                          : 'Cierre'}
+                                                    </span>
+                                                  </div>
+                                                </div>
+                                              ))}
+                                            </div>
+                                          )}
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
            </div>
@@ -571,7 +1089,7 @@ export const AuditoriaActividadModule: React.FC<AuditoriaActividadModuleProps> =
                     <p className="text-xs font-bold uppercase">No hay movimientos de auditoría registrados para {selectedClientName} en {activeQuarter || 'Q1'}.</p>
                   </div>
                 ) : (
-                  displayLogs.map(log => {
+                  displayLogs.map((log, logIdx) => {
                     const details = log.details || {};
                     const parsedDate = log.timestamp ? new Date(log.timestamp) : null;
                     const formattedTime = parsedDate && !isNaN(parsedDate.getTime()) ? parsedDate.toLocaleString() : 'Fecha desconocida';
@@ -585,7 +1103,7 @@ export const AuditoriaActividadModule: React.FC<AuditoriaActividadModuleProps> =
                           : log.action || 'Movimiento';
 
                     return (
-                      <div key={log.id} className="p-4 bg-slate-50/80 hover:bg-slate-50 border border-slate-200/60 rounded-2xl flex flex-col md:flex-row md:items-center justify-between text-xs gap-3">
+                      <div key={`${log.id || 'log'}-${logIdx}`} className="p-4 bg-slate-50/80 hover:bg-slate-50 border border-slate-200/60 rounded-2xl flex flex-col md:flex-row md:items-center justify-between text-xs gap-3">
                         <div className="flex flex-col">
                            <span className="font-bold text-[#0F172A] uppercase tracking-wide mb-1">
                               {statusLabel}

@@ -123,6 +123,83 @@ service cloud.firestore {
         (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64));
     }
 
+    function isValidWorkCell(data) {
+      return data.keys().hasAll(['id', 'name', 'status', 'clientIds', 'roleSlots', 'memberIds', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'name', 'description', 'status', 'effectiveFromMonth', 'clientIds', 'roleSlots', 'memberIds',
+          'memberMonthlyCosts', 'targetMonthlyRevenue', 'targetMarginPct', 'targetDeliveryRatePct',
+          'monthlySnapshots', 'historyLog', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidStrictId(data.id) &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 160 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 600)) &&
+        data.status is string && data.status in ['Activa', 'Inactiva'] &&
+        (!('effectiveFromMonth' in data) || (data.effectiveFromMonth is string && data.effectiveFromMonth.size() <= 32)) &&
+        data.clientIds is list && data.clientIds.size() <= 50 &&
+        data.memberIds is list && data.memberIds.size() <= 30 &&
+        data.roleSlots is map &&
+        data.roleSlots.keys().hasAll(['designerIds', 'editorIds', 'cmIds', 'directorIds']) &&
+        data.roleSlots.keys().hasOnly(['designerIds', 'editorIds', 'cmIds', 'directorIds']) &&
+        data.roleSlots.designerIds is list && data.roleSlots.designerIds.size() <= 15 &&
+        data.roleSlots.editorIds is list && data.roleSlots.editorIds.size() <= 15 &&
+        data.roleSlots.cmIds is list && data.roleSlots.cmIds.size() <= 15 &&
+        data.roleSlots.directorIds is list && data.roleSlots.directorIds.size() <= 15 &&
+        (!('memberMonthlyCosts' in data) || data.memberMonthlyCosts is map) &&
+        (!('targetMonthlyRevenue' in data) || ((data.targetMonthlyRevenue is int || data.targetMonthlyRevenue is float) && data.targetMonthlyRevenue >= 0 && data.targetMonthlyRevenue <= 1000000000)) &&
+        (!('targetMarginPct' in data) || ((data.targetMarginPct is int || data.targetMarginPct is float) && data.targetMarginPct >= -100 && data.targetMarginPct <= 100)) &&
+        (!('targetDeliveryRatePct' in data) || ((data.targetDeliveryRatePct is int || data.targetDeliveryRatePct is float) && data.targetDeliveryRatePct >= 0 && data.targetDeliveryRatePct <= 100)) &&
+        (!('monthlySnapshots' in data) || data.monthlySnapshots is map) &&
+        (!('historyLog' in data) || (data.historyLog is list && data.historyLog.size() <= 250)) &&
+        data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 64 &&
+        data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 64;
+    }
+
+    function isValidAnnualArchiveManifest(data) {
+      return data.keys().hasAll([
+          'id', 'year', 'closedAt', 'closedById', 'closedByName', 'status',
+          'moduleCounts', 'chunkIndex', 'preservedSummary', 'audienceMonthlySummary'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'year', 'closedAt', 'verifiedAt', 'closedById', 'closedByName', 'status',
+          'moduleCounts', 'chunkIndex', 'totalChunks', 'totalBytes',
+          'preservedSummary', 'audienceMonthlySummary', 'options'
+        ]) &&
+        isValidStrictId(data.id) &&
+        data.year is int && data.year >= 2020 && data.year <= 2100 &&
+        data.closedAt is string && data.closedAt.size() > 0 && data.closedAt.size() <= 64 &&
+        (!('verifiedAt' in data) || (data.verifiedAt is string && data.verifiedAt.size() <= 64)) &&
+        data.closedById is string && data.closedById.size() > 0 && data.closedById.size() <= 128 &&
+        data.closedByName is string && data.closedByName.size() > 0 && data.closedByName.size() <= 160 &&
+        data.status is string && data.status in ['backing_up', 'verified', 'closed'] &&
+        data.moduleCounts is map &&
+        data.chunkIndex is list && data.chunkIndex.size() <= 400 &&
+        (!('totalChunks' in data) || (data.totalChunks is int && data.totalChunks >= 0 && data.totalChunks <= 500)) &&
+        (!('totalBytes' in data) || (data.totalBytes is int && data.totalBytes >= 0)) &&
+        data.preservedSummary is map &&
+        data.audienceMonthlySummary is map &&
+        (!('options' in data) || data.options is map);
+    }
+
+    function isValidAnnualArchiveChunk(data) {
+      return data.keys().hasAll([
+          'id', 'year', 'moduleKey', 'chunkIndex', 'totalChunksForModule',
+          'itemCount', 'items', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'year', 'moduleKey', 'chunkIndex', 'totalChunksForModule',
+          'itemCount', 'byteSize', 'items', 'createdAt'
+        ]) &&
+        isValidStrictId(data.id) &&
+        data.year is int && data.year >= 2020 && data.year <= 2100 &&
+        data.moduleKey is string && data.moduleKey.size() > 0 && data.moduleKey.size() <= 64 &&
+        data.chunkIndex is int && data.chunkIndex >= 0 && data.chunkIndex <= 500 &&
+        data.totalChunksForModule is int && data.totalChunksForModule >= 1 && data.totalChunksForModule <= 500 &&
+        data.itemCount is int && data.itemCount >= 0 &&
+        (!('byteSize' in data) || (data.byteSize is int && data.byteSize >= 0)) &&
+        data.items is list &&
+        data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 64;
+    }
+
     // Connection health check
     match /test/{docId} {
       allow read: if true;
@@ -199,6 +276,22 @@ service cloud.firestore {
       allow delete: if isInternalStaff() && isValidStrictId(orderId);
     }
 
+    // Cross-functional Work Cells (Células de Trabajo)
+    match /work_cells/{cellId} {
+      allow get: if isInternalStaff() && isValidStrictId(cellId);
+      allow list: if isInternalStaff();
+      allow create: if isFinanceStaff() &&
+        isValidStrictId(cellId) &&
+        isValidWorkCell(incoming()) &&
+        incoming().id == cellId;
+      allow update: if isFinanceStaff() &&
+        isValidStrictId(cellId) &&
+        isValidWorkCell(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if isFinanceStaff() && isValidStrictId(cellId);
+    }
+
     // Public Lead Submission Forms + Staff Management
     match /leads/{leadId} {
       allow create: if isValidId(leadId);
@@ -240,13 +333,19 @@ service cloud.firestore {
       );
     }
 
-    // Clients: admins manage full client docs; migrating user can add only their own UID to assignedUsers
+    // Clients: admins manage full client docs; finance staff/directors can sync assignedUsers; migrating user can add only their own UID
     match /clients/{clientId} {
       allow get: if isSignedIn() && isValidId(clientId);
       allow list: if isSignedIn();
       allow create, delete: if isAdminUser() && isValidId(clientId);
       allow update: if isSignedIn() && isValidId(clientId) && (
         isAdminUser() ||
+        (
+          isFinanceStaff() &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['assignedUsers']) &&
+          incoming().assignedUsers is list &&
+          incoming().assignedUsers.size() <= 50
+        ) ||
         (
           incoming().diff(existing()).affectedKeys().hasOnly(['assignedUsers']) &&
           incoming().assignedUsers is list &&
@@ -369,6 +468,39 @@ service cloud.firestore {
       allow read: if isInternalStaff();
       allow create: if isSignedIn();
       allow update, delete: if isAdminUser();
+    }
+
+    // Annual Cold Archives (0 daily reads; loaded strictly on demand)
+    match /annual_archives/{year} {
+      allow get: if isInternalStaff() && isValidStrictId(year);
+      allow list: if isInternalStaff() && existing().year is int && existing().year >= 2020 && existing().year <= 2100;
+      allow create: if isAdminUser() &&
+        isValidStrictId(year) &&
+        isValidAnnualArchiveManifest(incoming()) &&
+        incoming().id == year;
+      allow update: if isAdminUser() &&
+        isValidStrictId(year) &&
+        isValidAnnualArchiveManifest(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().year == existing().year;
+      allow delete: if isAdminUser() && isValidStrictId(year);
+
+      match /modules/{chunkId} {
+        allow get: if isValidStrictId(year) && isValidStrictId(chunkId) && (
+          isFinanceStaff() ||
+          (isInternalStaff() && existing().moduleKey in ['followers', 'organic_follows'])
+        );
+        allow list: if existing().year is int && existing().year >= 2020 && existing().year <= 2100 && (
+          isFinanceStaff() ||
+          (isInternalStaff() && existing().moduleKey in ['followers', 'organic_follows'])
+        );
+        allow create, update: if isAdminUser() &&
+          isValidStrictId(year) &&
+          isValidStrictId(chunkId) &&
+          isValidAnnualArchiveChunk(incoming()) &&
+          incoming().id == chunkId;
+        allow delete: if isAdminUser() && isValidStrictId(year) && isValidStrictId(chunkId);
+      }
     }
   }
 }

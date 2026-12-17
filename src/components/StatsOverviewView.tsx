@@ -479,9 +479,9 @@ export const StatsOverviewView: React.FC<StatsOverviewViewProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-[#F1F5F9]">
-              {rankedFeedContents.slice(0, 5).map((content) => (
+              {rankedFeedContents.slice(0, 5).map((content, idx) => (
                 <tr
-                  key={content.id}
+                  key={`${content.id}-${idx}`}
                   className="hover:bg-slate-50 transition-colors group cursor-pointer"
                   onClick={() => onSelectContent(content)}
                 >

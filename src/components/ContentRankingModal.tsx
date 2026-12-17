@@ -134,7 +134,7 @@ export const ContentRankingModal: React.FC<ContentRankingModalProps> = ({ isOpen
                   <tbody className="divide-y divide-slate-100">
                     {sortedContents.map((content, index) => (
                       <tr 
-                        key={content.id} 
+                        key={`${content.id}-${index}`} 
                         className="hover:bg-slate-50 transition-colors group cursor-pointer"
                         onClick={() => {
                           onSelectContent(content);
@@ -185,7 +185,7 @@ export const ContentRankingModal: React.FC<ContentRankingModalProps> = ({ isOpen
               <div className="md:hidden space-y-4">
                 {sortedContents.map((content, index) => (
                    <motion.div
-                    key={content.id}
+                    key={`${content.id}-${index}`}
                     initial={{ opacity: 0, x: -20 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ delay: Math.min(index * 0.05, 0.5) }}

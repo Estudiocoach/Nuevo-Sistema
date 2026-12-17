@@ -24,6 +24,7 @@ import {
 } from 'firebase/firestore';
 import {
   Activity,
+  Archive,
   ArrowRightLeft,
   BarChart3,
   Bell,
@@ -37,9 +38,11 @@ import {
   Compass,
   CreditCard,
   Film,
+  FolderArchive,
   Globe,
   HelpCircle,
   Home,
+  Layers,
   Layout,
   LogOut,
   Menu,
@@ -108,6 +111,7 @@ import {
   TeamOutput,
   TeamPayout,
   User,
+  WorkCell,
 } from './types';
 import { logCalendarActivity } from './lib/activityLogger';
 import { parseCalendarFallback } from './lib/calendarImport';
@@ -189,12 +193,16 @@ const WorkspaceModals = lazy(moduleLoaders.WorkspaceModals);
 const AuditoriaActividadModule = lazy(moduleLoaders.AuditoriaActividadModule);
 const ClientesUnicosModule = lazy(moduleLoaders.ClientesUnicosModule);
 const DataMigrationModule = lazy(moduleLoaders.DataMigrationModule);
+const CelulasTrabajoModule = lazy(moduleLoaders.CelulasTrabajoModule);
+const YearClosingModule = lazy(moduleLoaders.YearClosingModule);
+const AnnualArchiveModule = lazy(moduleLoaders.AnnualArchiveModule);
 const ContactFormModal = lazy(moduleLoaders.ContactFormModal);
 const CalendarTemplateModal = lazy(() =>
   retryDynamicImport(() => import('./components/CalendarTemplateModal').then((m) => ({ default: m.CalendarTemplateModal })))
 );
 
 const DEFAULT_QUARTER_SETTINGS: QuarterSettings = {
+  activeYear: 2026,
   Q1: { start: '2026-01-01', end: '2026-03-31' },
   Q2: { start: '2026-04-01', end: '2026-06-30' },
   Q3: { start: '2026-07-01', end: '2026-09-30' },
@@ -231,8 +239,11 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, AppModule[]> = {
     'dashboard_contable',
     'finance',
     'admin',
+    'celulas_trabajo',
     'migracion_trimestres',
     'auditoria_actividad',
+    'cierre_anio',
+    'archivo_historico',
     'users',
     'profile',
     'help',
@@ -248,8 +259,11 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, AppModule[]> = {
     'dashboard_contable',
     'finance',
     'admin',
+    'celulas_trabajo',
     'migracion_trimestres',
     'auditoria_actividad',
+    'cierre_anio',
+    'archivo_historico',
     'users',
     'profile',
     'help',
@@ -281,7 +295,9 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, AppModule[]> = {
     'liquidaciones_equipo',
     'dashboard_contable',
     'finance',
+    'celulas_trabajo',
     'auditoria_actividad',
+    'archivo_historico',
     'profile',
     'help',
   ],
@@ -474,6 +490,7 @@ export function App() {
   const [customRoles, setCustomRoles] = useState<CustomRole[]>([]);
   const [rolePermissions, setRolePermissions] = useState<Record<string, AppModule[]>>(DEFAULT_ROLE_PERMISSIONS);
   const [quarterSettings, setQuarterSettings] = useState<QuarterSettings>(DEFAULT_QUARTER_SETTINGS);
+  const activeYear = Number(quarterSettings.activeYear) || 2026;
   const [activeQuarter, setActiveQuarter] = useState<Quarter>(() => {
     if (typeof window === 'undefined') return getCurrentQuarterFromDate();
     return (localStorage.getItem('ec_active_quarter') as Quarter) || getCurrentQuarterFromDate();
@@ -505,6 +522,7 @@ export function App() {
   const [allPayouts, setAllPayouts] = useState<TeamPayout[]>([]);
   const [allElementValues, setAllElementValues] = useState<ElementValue[]>([]);
   const [allSingleClientOrders, setAllSingleClientOrders] = useState<SingleClientOrder[]>([]);
+  const [allWorkCells, setAllWorkCells] = useState<WorkCell[]>([]);
 
   // Content & calendar workspace state
   const [selectedContent, setSelectedContent] = useState<CalendarContent | null>(null);
@@ -996,6 +1014,7 @@ export function App() {
           agencyContactsData,
           elementValuesData,
           outputsData,
+          workCellsData,
         ] = await Promise.all([
           safeGet<User>('users', 'users', FS_TTL_SHORT),
           safeGet<Client>('clients', 'clients', FS_TTL_STATIC),
@@ -1013,6 +1032,7 @@ export function App() {
           isAdmin ? safeGet<AgencyContact>('agency_contacts', 'agency_contacts', FS_TTL_OPERATIONAL) : Promise.resolve([]),
           isInternalStaff ? safeGet<ElementValue>('element_values', 'element_values', FS_TTL_STATIC) : Promise.resolve([]),
           isInternalStaff ? safeGet<TeamOutput>('team_output', 'team_output', FS_TTL_OPERATIONAL) : Promise.resolve([]),
+          isInternalStaff ? safeGet<WorkCell>('work_cells', 'work_cells', FS_TTL_STATIC) : Promise.resolve([]),
         ]);
 
         setAllUsers(usersData);
@@ -1066,6 +1086,7 @@ export function App() {
         setAllAgencyContacts(agencyContactsData);
         setAllElementValues(elementValuesData);
         setAllTeamOutputs(outputsData);
+        setAllWorkCells(workCellsData);
 
         // Finance & Clientes Únicos data
         if (isFinanceStaff || canAccessClientesUnicos || canAccessFinance) {
@@ -1509,12 +1530,19 @@ export function App() {
   }, [visibleSprints]);
 
   const filteredProperties = useMemo(() => {
-    return allProperties.filter(
-      (p) =>
-        (!activeClientId || activeClientId === 'all' || p.clientId === activeClientId) &&
-        (!p.quarter || p.quarter === activeQuarter)
+    if (!activeClientId || activeClientId === 'all') return allProperties;
+    const norm = (v?: string) => (v || '').trim().toLowerCase();
+    const selectedNames = new Set(
+      [selectedClientObj?.id, selectedClientObj?.name, selectedClientObj?.fantasyName]
+        .map(norm)
+        .filter(Boolean)
     );
-  }, [allProperties, activeClientId, activeQuarter]);
+    return allProperties.filter((p) => {
+      if (p.clientId === activeClientId) return true;
+      const propCid = norm(p.clientId);
+      return propCid ? selectedNames.has(propCid) : false;
+    });
+  }, [allProperties, activeClientId, selectedClientObj]);
 
   const filteredContacts = useMemo(() => {
     return allContacts.filter(
@@ -2263,6 +2291,58 @@ export function App() {
     }
   };
 
+  const handleSaveWorkCell = async (cell: WorkCell, syncClientUsers: boolean) => {
+    const prevCells = allWorkCells;
+    const exists = prevCells.some((c) => c.id === cell.id);
+    setAllWorkCells((prev) =>
+      exists ? prev.map((c) => (c.id === cell.id ? cell : c)) : [...prev, cell]
+    );
+    try {
+      await setDoc(doc(db, 'work_cells', cell.id), cleanFirestoreData(cell));
+      invalidateFsCache('work_cells');
+
+      if (syncClientUsers && cell.clientIds.length > 0 && cell.memberIds.length > 0) {
+        const targetClients = allClients.filter((c) => cell.clientIds.includes(c.id));
+        const updatedClientsMap = new Map<string, Client>();
+        await Promise.all(
+          targetClients.map(async (client) => {
+            const mergedAssigned = Array.from(
+              new Set([...(client.assignedUsers || []), ...cell.memberIds])
+            ).slice(0, 50);
+            await updateDoc(doc(db, 'clients', client.id), { assignedUsers: mergedAssigned });
+            updatedClientsMap.set(client.id, { ...client, assignedUsers: mergedAssigned });
+          })
+        );
+        if (updatedClientsMap.size > 0) {
+          setAllClients((prev) => prev.map((c) => updatedClientsMap.get(c.id) || c));
+          invalidateFsCache('clients');
+        }
+      }
+
+      toast.success(exists ? `Célula "${cell.name}" actualizada` : `Célula "${cell.name}" creada`);
+    } catch (err) {
+      setAllWorkCells(prevCells);
+      handleFirestoreError(err, OperationType.WRITE, `work_cells/${cell.id}`);
+      toast.error('No se pudo guardar la célula de trabajo');
+      throw err;
+    }
+  };
+
+  const handleDeleteWorkCell = async (cellId: string) => {
+    const prevCells = allWorkCells;
+    setAllWorkCells((prev) => prev.filter((c) => c.id !== cellId));
+    try {
+      await deleteDoc(doc(db, 'work_cells', cellId));
+      invalidateFsCache('work_cells');
+      toast.success('Célula de trabajo eliminada');
+    } catch (err) {
+      setAllWorkCells(prevCells);
+      handleFirestoreError(err, OperationType.DELETE, `work_cells/${cellId}`);
+      toast.error('No se pudo eliminar la célula de trabajo');
+      throw err;
+    }
+  };
+
   const handleAddElementValue = async (elData: Partial<ElementValue>) => {
     const id = elData.id || `el-${Date.now()}`;
     const el: ElementValue = {
@@ -2349,22 +2429,39 @@ export function App() {
 
   // --- Property / CRM / Shooting / Follower CRUD ---
   const handleAddProperty = async (prop: Property) => {
-    setAllProperties((prev) => [...prev, prop]);
-    await setDoc(doc(db, 'properties', prop.id), cleanFirestoreData(prop));
-    invalidateFsCache('properties');
-    toast.success('Propiedad guardada');
+    const resolvedClientId =
+      prop.clientId ||
+      (activeClientId && activeClientId !== 'all' ? activeClientId : visibleClients[0]?.id || '');
+    const propToSave: Property = {
+      ...prop,
+      id: prop.id || `prop-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      clientId: resolvedClientId,
+      quarter: prop.quarter || activeQuarter,
+    };
 
-    const clientObj = allClients.find((c) => c.id === prop.clientId);
+    setAllProperties((prev) => [propToSave, ...prev]);
+    try {
+      await setDoc(doc(db, 'properties', propToSave.id), cleanFirestoreData(propToSave));
+      invalidateFsCache('properties');
+      toast.success('Propiedad guardada');
+    } catch (err) {
+      setAllProperties((prev) => prev.filter((p) => p.id !== propToSave.id));
+      handleFirestoreError(err, OperationType.WRITE, `properties/${propToSave.id}`);
+      toast.error('No se pudo guardar la propiedad');
+      return;
+    }
+
+    const clientObj = allClients.find((c) => c.id === propToSave.clientId);
     const clientLabel = clientObj?.fantasyName || clientObj?.name;
-    const baseNotif = getPropertyCreatedNotification(prop.name);
+    const baseNotif = getPropertyCreatedNotification(propToSave.name);
     const notifInput = {
       ...baseNotif,
       title: clientLabel ? `${clientLabel} • ${baseNotif.title}` : baseNotif.title,
-      clientId: prop.clientId,
-      propertyId: prop.id,
+      clientId: propToSave.clientId,
+      propertyId: propToSave.id,
       isProperty: true,
-      quarter: prop.quarter,
-      target: prop.id,
+      quarter: propToSave.quarter,
+      target: propToSave.id,
       authorId: authUser?.id,
     };
     void createAndNotify(notifInput).then((notifId) => {
@@ -2666,8 +2763,11 @@ export function App() {
     dashboard_contable: { label: 'Dashboard Contable', icon: <TrendingUp size={16} /> },
     finance: { label: 'Cobranzas', icon: <CreditCard size={16} /> },
     admin: { label: 'Administración', icon: <Shield size={16} /> },
+    celulas_trabajo: { label: 'Células de Trabajo', icon: <Layers size={16} /> },
     migracion_trimestres: { label: 'Migración Trimestres', icon: <ArrowRightLeft size={16} /> },
     auditoria_actividad: { label: 'Auditoría de Actividad', icon: <Clock size={16} /> },
+    cierre_anio: { label: 'Cierre de Año', icon: <Archive size={16} /> },
+    archivo_historico: { label: 'Archivo Histórico', icon: <FolderArchive size={16} /> },
     users: { label: 'Equipo y Roles', icon: <Users size={16} /> },
     profile: { label: 'Mi Cuenta', icon: <UserIcon size={16} /> },
     help: { label: 'Guía Usuario', icon: <HelpCircle size={16} /> },
@@ -2700,7 +2800,7 @@ export function App() {
     },
     {
       title: 'Dirección',
-      items: ['admin', 'migracion_trimestres', 'auditoria_actividad'],
+      items: ['admin', 'celulas_trabajo', 'migracion_trimestres', 'auditoria_actividad', 'cierre_anio', 'archivo_historico'],
     },
     {
       title: 'RRHH',
@@ -3146,8 +3246,11 @@ export function App() {
             </button>
 
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-              {/* Quarter Selector */}
+              {/* Active Year + Quarter Selector */}
               <div className="flex items-center bg-slate-100 p-0.5 sm:p-1 rounded-xl border border-slate-200/60 shrink-0">
+                <span className="hidden md:inline-block px-2 py-1 text-[10px] font-black text-slate-500 border-r border-slate-200/80 mr-0.5 tabular-nums">
+                  {activeYear}
+                </span>
                 {(['Q1', 'Q2', 'Q3', 'Q4'] as Quarter[]).map((q) => (
                   <button
                     key={q}
@@ -3408,6 +3511,7 @@ export function App() {
                     isDirector={isDirector}
                     isPublisher={isPublisher}
                     isDesigner={isDesigner}
+                    users={allUsers}
                     onSelectContent={setSelectedContent}
                     onOpenFeedbackModal={() => setIsFeedbackModalOpen(true)}
                     onMarkAsPublished={(contentId) =>
@@ -3493,7 +3597,9 @@ export function App() {
                 onDeleteFollower={handleDeleteFollower}
                 isAdmin={isAdmin}
                 activeQuarter={activeQuarter}
+                activeYear={activeYear}
                 activeClientId={activeClientId || undefined}
+                activeClientName={selectedClientObj?.fantasyName || selectedClientObj?.name}
               />
             )}
 
@@ -3519,6 +3625,9 @@ export function App() {
                 }}
                 isAdmin={isAdmin}
                 activeQuarter={activeQuarter}
+                activeYear={activeYear}
+                activeClientId={activeClientId || undefined}
+                activeClientName={selectedClientObj?.fantasyName || selectedClientObj?.name}
               />
             )}
 
@@ -3529,6 +3638,9 @@ export function App() {
                 followers={filteredFollowers}
                 organicFollows={filteredOrganicFollows}
                 activeQuarter={activeQuarter}
+                activeYear={activeYear}
+                activeClientId={activeClientId || undefined}
+                activeClientName={selectedClientObj?.fantasyName || selectedClientObj?.name}
               />
             )}
 
@@ -3548,6 +3660,7 @@ export function App() {
                 onContentClick={setSelectedContent}
                 initialPropertyId={focusedPropertyId}
                 activeClientId={activeClientId || undefined}
+                clients={visibleClients}
                 currentUser={authUser}
               />
             )}
@@ -3781,6 +3894,29 @@ export function App() {
               />
             )}
 
+            {activeTab === 'celulas_trabajo' && (
+              <CelulasTrabajoModule
+                workCells={allWorkCells}
+                clients={allClients}
+                users={allUsers}
+                campaigns={allCampaigns}
+                agreements={allAgreements}
+                outputs={allTeamOutputs}
+                payouts={allPayouts}
+                services={allServices}
+                elementValues={allElementValues}
+                singleClientOrders={allSingleClientOrders}
+                properties={allProperties}
+                leads={allLeads}
+                organicFollows={allOrganicFollows}
+                contacts={allContacts}
+                activeQuarter={activeQuarter}
+                canEdit={isFinanceStaff}
+                onSaveCell={handleSaveWorkCell}
+                onDeleteCell={handleDeleteWorkCell}
+              />
+            )}
+
             {activeTab === 'migracion_trimestres' && (
               <DataMigrationModule
                 clients={allClients}
@@ -3802,6 +3938,32 @@ export function App() {
                 activeQuarter={activeQuarter}
                 activeClientId={activeClientId}
                 client={selectedClientObj || undefined}
+              />
+            )}
+
+            {activeTab === 'cierre_anio' && (
+              <YearClosingModule
+                activeYear={activeYear}
+                quarterSettings={quarterSettings}
+                isAdmin={isAdmin}
+                currentUser={{ id: authUser.id, name: authUser.name }}
+                onYearRolloverComplete={async (nextQs) => {
+                  setQuarterSettings(nextQs);
+                  setActiveQuarter(nextQs.defaultQuarter || 'Q1');
+                  await loadWorkspaceData(true);
+                }}
+                onNavigateToArchive={() => handleTabSelect('archivo_historico')}
+              />
+            )}
+
+            {activeTab === 'archivo_historico' && (
+              <AnnualArchiveModule
+                activeYear={activeYear}
+                clients={allClients}
+                currentUser={{ id: authUser.id, name: authUser.name }}
+                onMigrationComplete={async () => {
+                  await loadWorkspaceData(true);
+                }}
               />
             )}
 

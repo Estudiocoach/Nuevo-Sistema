@@ -4,7 +4,7 @@ import { Home, Clock, ClipboardCheck, Activity, MessageSquare, Plus, Trash2, Cal
 import type { jsPDF } from 'jspdf';
 import { loadPdfLibs } from '../lib/loadPdfLibs';
 import { addLogoToPDF } from '../lib/pdfUtils';
-import { Property, PropertyStatus, PropertyCategory, PropertyMetric, PropertyLog, PropertyMonthlyReport, PropertyChangeEvent, CalendarContent, Platform, DocumentRef, MarketingChecklist, User, PropertyChecklist, Contact, ContentFormat } from '../types';
+import { Property, PropertyStatus, PropertyCategory, PropertyMetric, PropertyLog, PropertyMonthlyReport, PropertyChangeEvent, CalendarContent, Platform, DocumentRef, MarketingChecklist, User, PropertyChecklist, Contact, ContentFormat, Client, Quarter } from '../types';
 import { googleCalendarService, GoogleCalendarEvent } from '../services/googleCalendarService';
 import { toast } from 'sonner';
 
@@ -168,6 +168,7 @@ interface PropertyModuleProps {
   isModalMode?: boolean;
   onCloseModal?: () => void;
   activeClientId?: string;
+  clients?: Client[];
   currentUser?: User;
   onCreateContent?: (propertyId: string, title: string, format: ContentFormat) => void;
 }
@@ -185,6 +186,7 @@ export const PropertyModule: React.FC<PropertyModuleProps> = ({
   isModalMode = false,
   onCloseModal,
   activeClientId,
+  clients = [],
   currentUser,
   onCreateContent
 }) => {
@@ -872,6 +874,8 @@ export const PropertyModule: React.FC<PropertyModuleProps> = ({
                       const monthlySlots = getExclusivityMonthlySlots(p);
                       const readyCount = monthlySlots.filter((s) => s.ready).length;
                       const nextPendingSlot = monthlySlots.find((s) => !s.ready);
+                      const ownerClient = clients.find((c) => c.id === p.clientId);
+                      const ownerClientLabel = ownerClient?.fantasyName || ownerClient?.name;
 
                       return (
                         <tr
@@ -883,9 +887,16 @@ export const PropertyModule: React.FC<PropertyModuleProps> = ({
                           <td className="px-6 md:px-8 py-4">
                             <div>
                               <p className="font-bold text-[#0F172A] text-base tracking-tight">{p.name}</p>
-                              <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest mt-0.5">
-                                ult. actualizacion: {p.lastUpdated || 'Sin fecha'}
-                              </p>
+                              <div className="flex flex-wrap items-center gap-2 mt-0.5">
+                                <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">
+                                  ult. actualizacion: {p.lastUpdated || 'Sin fecha'}
+                                </p>
+                                {(!activeClientId || activeClientId === 'all') && ownerClientLabel && (
+                                  <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-100 text-[9px] font-black uppercase tracking-wider">
+                                    {ownerClientLabel}
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           </td>
 
@@ -1293,9 +1304,14 @@ export const PropertyModule: React.FC<PropertyModuleProps> = ({
               onClose={() => setIsNewPropertyModalOpen(false)}
               onSave={(newProp) => {
                 onAddProperty(newProp);
+                setActiveListTab('active');
+                setSearchTerm('');
                 setIsNewPropertyModalOpen(false);
               }}
               clientId={activeClientId === 'all' ? '' : (activeClientId || '')}
+              activeQuarter={activeQuarter}
+              clients={clients}
+              currentUser={currentUser}
             />
           )}
         </AnimatePresence>
@@ -1978,8 +1994,12 @@ const NewPropertyModal: React.FC<{
   onClose: () => void;
   onSave: (prop: Property) => void;
   clientId: string;
-}> = ({ onClose, onSave, clientId }) => {
+  activeQuarter: string;
+  clients?: Client[];
+  currentUser?: User;
+}> = ({ onClose, onSave, clientId, activeQuarter, clients = [], currentUser }) => {
   const [name, setName] = useState('');
+  const [selectedClientId, setSelectedClientId] = useState(() => clientId || clients[0]?.id || '');
   const [startDate, setStartDate] = useState(() => formatLocalDate(new Date()));
   const [endDate, setEndDate] = useState(() => {
     const defEnd = new Date();
@@ -1996,6 +2016,12 @@ const NewPropertyModal: React.FC<{
     e.preventDefault();
     if (!name.trim() || !startDate || !endDate) return;
 
+    const resolvedClientId = clientId || selectedClientId;
+    if (!resolvedClientId && clients.length > 0) {
+      toast.error('Seleccioná la cuenta o cliente dueño de esta propiedad.');
+      return;
+    }
+
     const daysDiff = getExactCalendarDaysDiff(parsePropertyDate(startDate), parsePropertyDate(endDate));
     if (daysDiff < 0) {
       toast.error('La fecha de cierre de exclusividad debe ser igual o posterior a la fecha de inicio.');
@@ -2004,7 +2030,7 @@ const NewPropertyModal: React.FC<{
 
     const todayStr = formatLocalDate(new Date());
     const newProp: Property = {
-      id: Math.random().toString(36).substr(2, 9),
+      id: `prop-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       name: name.trim(),
       category: 'Tipo A',
       status: 'Por Ingresar',
@@ -2034,11 +2060,11 @@ const NewPropertyModal: React.FC<{
         id: 'initial',
         text: `Nueva propiedad ingresada con inicio el ${startDate} y cierre de exclusividad el ${endDate} (${Math.max(0, daysDiff)} días).`,
         timestamp: new Date().toISOString(),
-        user: 'Admin'
+        user: currentUser?.name || 'Admin'
       }],
       lastUpdated: todayStr,
-      clientId: clientId || '',
-      quarter: 'Q1'
+      clientId: resolvedClientId || '',
+      quarter: (activeQuarter as Quarter) || 'Q1'
     };
 
     onSave(newProp);
@@ -2065,6 +2091,25 @@ const NewPropertyModal: React.FC<{
         </div>
 
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto space-y-6 custom-scrollbar">
+          {!clientId && clients.length > 0 && (
+            <div className="space-y-2">
+              <label className="block text-[10px] font-black text-[#0F172A] uppercase tracking-widest">Cuenta / Cliente</label>
+              <select
+                required
+                value={selectedClientId}
+                onChange={(e) => setSelectedClientId(e.target.value)}
+                className="w-full bg-white border-2 border-slate-200 rounded-2xl px-5 py-4 outline-none focus:border-blue-500 transition-all font-bold text-[#0F172A] shadow-xs cursor-pointer"
+              >
+                <option value="">Seleccionar cliente...</option>
+                {clients.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.fantasyName || c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <div className="space-y-2">
             <label className="block text-[10px] font-black text-[#0F172A] uppercase tracking-widest">Identificación de la Propiedad</label>
             <input 

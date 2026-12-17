@@ -488,7 +488,63 @@ export interface CustomRole {
   createdAt?: string;
 }
 
-export type AppModule = 'admin' | 'calendar' | 'users' | 'editor' | 'diseno' | 'publicador' | 'cliente' | 'stats' | 'properties' | 'filmmaker' | 'help' | 'finance' | 'cobranzas' | 'liquidaciones_equipo' | 'dashboard_contable' | 'landing' | 'property_landings' | 'brand' | 'community_manager' | 'seguimiento_organico' | 'cercania' | 'anuncios' | 'estadisticas_organico' | 'notifications' | 'pixel_guide' | 'prioridades' | 'crm' | 'appointments' | 'profile' | 'auditoria_actividad' | 'clientes_unicos' | 'migracion_trimestres';
+export type AppModule = 'admin' | 'calendar' | 'users' | 'editor' | 'diseno' | 'publicador' | 'cliente' | 'stats' | 'properties' | 'filmmaker' | 'help' | 'finance' | 'cobranzas' | 'liquidaciones_equipo' | 'dashboard_contable' | 'landing' | 'property_landings' | 'brand' | 'community_manager' | 'seguimiento_organico' | 'cercania' | 'anuncios' | 'estadisticas_organico' | 'notifications' | 'pixel_guide' | 'prioridades' | 'crm' | 'appointments' | 'profile' | 'auditoria_actividad' | 'clientes_unicos' | 'migracion_trimestres' | 'celulas_trabajo' | 'cierre_anio' | 'archivo_historico';
+
+export interface WorkCellRoleSlots {
+  designerIds: string[];
+  editorIds: string[];
+  cmIds: string[];
+  directorIds: string[];
+}
+
+export type WorkCellHistoryEventType =
+  | 'client_added'
+  | 'client_removed'
+  | 'member_added'
+  | 'member_removed';
+
+export interface WorkCellHistoryEvent {
+  id: string;
+  type: WorkCellHistoryEventType;
+  effectiveMonth: string;
+  entityId: string;
+  entityName: string;
+  roleLabel?: string;
+  note?: string;
+  timestamp: string;
+}
+
+export interface WorkCellMonthlySnapshot {
+  month: string;
+  clientIds: string[];
+  memberIds: string[];
+  roleSlots?: WorkCellRoleSlots;
+  billedRevenue: number;
+  collectedRevenue: number;
+  teamCost?: number;
+  netMargin?: number;
+  clientRevenues?: Record<string, number>;
+  updatedAt: string;
+}
+
+export interface WorkCell {
+  id: string;
+  name: string;
+  description?: string;
+  status: 'Activa' | 'Inactiva';
+  effectiveFromMonth?: string;
+  clientIds: string[];
+  roleSlots: WorkCellRoleSlots;
+  memberIds: string[];
+  memberMonthlyCosts?: Record<string, number>;
+  targetMonthlyRevenue?: number;
+  targetMarginPct?: number;
+  targetDeliveryRatePct?: number;
+  monthlySnapshots?: Record<string, WorkCellMonthlySnapshot>;
+  historyLog?: WorkCellHistoryEvent[];
+  createdAt: string;
+  updatedAt: string;
+}
 
 export interface AppNotification {
   id: string;
@@ -667,6 +723,7 @@ export interface CalendarSprint {
 }
 
 export interface QuarterSettings {
+  activeYear?: number;
   Q1: { start: string; end: string };
   Q2: { start: string; end: string };
   Q3: { start: string; end: string };
@@ -1065,5 +1122,172 @@ export interface SingleClientOrder {
   source?: 'internal' | 'public_form';
   notes?: string;
   createdAt: string;
+}
+
+export type AnnualArchiveModuleKey =
+  | 'campaigns'
+  | 'properties'
+  | 'contacts'
+  | 'tasks'
+  | 'minutes'
+  | 'shootings'
+  | 'team_output'
+  | 'payouts'
+  | 'single_client_orders'
+  | 'adCampaigns'
+  | 'weeklyReports'
+  | 'farmingLeads'
+  | 'leads'
+  | 'agency_contacts'
+  | 'notifications'
+  | 'activity_logs'
+  | 'followers'
+  | 'organic_follows'
+  | 'reference_context';
+
+export interface AnnualArchiveAudienceMonthBreakdown {
+  monthIndex: number; // 1..12
+  monthKey: string; // YYYY-MM
+  monthLabel: string; // Enero..Diciembre
+  interactionsCount: number;
+  uniqueFollowersCount: number;
+  totalPoints: number;
+  organicFollowsCount: number;
+  organicConvertedCount: number;
+  topActions: Record<string, number>;
+}
+
+export interface AnnualArchiveAudienceSummary {
+  totalFollowers: number;
+  totalInteractions: number;
+  totalPoints: number;
+  totalOrganicFollows: number;
+  totalOrganicConverted: number;
+  byMonth: AnnualArchiveAudienceMonthBreakdown[];
+  byClient: Record<
+    string,
+    {
+      clientId: string;
+      clientName: string;
+      totalFollowers: number;
+      totalInteractions: number;
+      totalPoints: number;
+      totalOrganicFollows: number;
+      totalOrganicConverted: number;
+      byMonth: AnnualArchiveAudienceMonthBreakdown[];
+    }
+  >;
+}
+
+export interface AnnualArchivePreservedSummary {
+  clientsCount: number;
+  usersCount: number;
+  activePropertiesKeptCount: number;
+  closedPropertiesArchivedCount: number;
+  crmContactsPreservedCount: number;
+  agreementsCount: number;
+  servicesCount: number;
+  workCellsCount: number;
+  followersCleanedFromActive: boolean;
+  organicFollowsCleanedFromActive: boolean;
+}
+
+export interface AnnualArchiveManifest {
+  id: string; // e.g., "2026"
+  year: number;
+  closedAt: string;
+  verifiedAt?: string;
+  closedById: string;
+  closedByName: string;
+  status: 'backing_up' | 'verified' | 'closed';
+  moduleCounts: Record<string, number>;
+  chunkIndex: Array<{
+    chunkId: string;
+    moduleKey: AnnualArchiveModuleKey;
+    itemCount: number;
+    byteSize: number;
+  }>;
+  totalChunks?: number;
+  totalBytes?: number;
+  preservedSummary: AnnualArchivePreservedSummary;
+  audienceMonthlySummary: AnnualArchiveAudienceSummary;
+  options?: {
+    cleanClosedPropertiesOnly: boolean;
+    preserveAllCrmContacts: boolean;
+    archiveAndResetAudience: boolean;
+  };
+}
+
+export interface AnnualArchiveChunk<T = any> {
+  id: string;
+  year: number;
+  moduleKey: AnnualArchiveModuleKey;
+  chunkIndex: number;
+  totalChunksForModule: number;
+  itemCount: number;
+  byteSize?: number;
+  items: T[];
+  createdAt: string;
+}
+
+export interface AnnualArchiveReferenceContext {
+  id: string;
+  clients: Array<{ id: string; name: string; fantasyName?: string; company?: string }>;
+  users: Array<{ id: string; name: string; fantasyName?: string; role: string }>;
+  services: Array<{ id: string; name: string; price?: number; cost?: number }>;
+  agreements: ClientAgreement[];
+  elementValues: ElementValue[];
+  quarterSettings?: QuarterSettings;
+}
+
+export interface AnnualArchiveSnapshot {
+  year: number;
+  collectedAt: string;
+  campaigns: Campaign[];
+  properties: Property[];
+  closedPropertyIdsToDelete: string[];
+  activePropertyIdsKept: string[];
+  contacts: Contact[];
+  tasks: Task[];
+  minutes: MeetingMinute[];
+  shootings: Shooting[];
+  team_output: TeamOutput[];
+  payouts: TeamPayout[];
+  single_client_orders: SingleClientOrder[];
+  adCampaigns: AdCampaign[];
+  weeklyReports: WeeklyReport[];
+  farmingLeads: any[];
+  leads: LandingLead[];
+  agency_contacts: AgencyContact[];
+  notifications: AppNotification[];
+  activity_logs: any[];
+  followers: Follower[];
+  organic_follows: OrganicFollow[];
+  reference_context: AnnualArchiveReferenceContext[];
+  preservedSummary: AnnualArchivePreservedSummary;
+  audienceMonthlySummary: AnnualArchiveAudienceSummary;
+}
+
+export interface AnnualArchiveLoadedData {
+  manifest: AnnualArchiveManifest;
+  campaigns: Campaign[];
+  properties: Property[];
+  contacts: Contact[];
+  tasks: Task[];
+  minutes: MeetingMinute[];
+  shootings: Shooting[];
+  team_output: TeamOutput[];
+  payouts: TeamPayout[];
+  single_client_orders: SingleClientOrder[];
+  adCampaigns: AdCampaign[];
+  weeklyReports: WeeklyReport[];
+  farmingLeads: any[];
+  leads: LandingLead[];
+  agency_contacts: AgencyContact[];
+  notifications: AppNotification[];
+  activity_logs: any[];
+  followers: Follower[];
+  organic_follows: OrganicFollow[];
+  referenceContext: AnnualArchiveReferenceContext | null;
 }
 

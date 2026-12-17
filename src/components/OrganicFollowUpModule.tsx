@@ -7,12 +7,13 @@ import {
   Calendar, Eye, CornerDownRight, X, AlertCircle, Phone, 
   MessageSquare, MessageCircle, SlidersHorizontal, Filter, ListFilter,
   CheckSquare, Square, Compass, Sparkles, TrendingUp, BarChart3, Star,
-  CheckCircle2, AlertTriangle, FileSpreadsheet, Send, UserCheck, Layers, HelpCircle
+  CheckCircle2, AlertTriangle, FileSpreadsheet, Send, UserCheck, Layers, HelpCircle, History
 } from 'lucide-react';
 import { Follower, OrganicFollow, InteractionType, Quarter } from '../types';
 import { loadPdfLibs } from '../lib/loadPdfLibs';
 import { addLogoToPDF } from '../lib/pdfUtils';
 import { PaginationControls } from './PaginationControls';
+import { PreviousYearAudienceModal } from './PreviousYearAudienceModal';
 
 const ITEMS_PER_PAGE = 25;
 
@@ -28,6 +29,9 @@ interface OrganicFollowUpModuleProps {
   completedWeeks?: string[];
   isAdmin?: boolean;
   activeQuarter: Quarter;
+  activeYear?: number;
+  activeClientId?: string;
+  activeClientName?: string;
 }
 
 export const OrganicFollowUpModule: React.FC<OrganicFollowUpModuleProps> = ({
@@ -41,15 +45,20 @@ export const OrganicFollowUpModule: React.FC<OrganicFollowUpModuleProps> = ({
   onCompleteWeek,
   completedWeeks = [],
   isAdmin = false,
-  activeQuarter
+  activeQuarter,
+  activeYear = 2026,
+  activeClientId,
+  activeClientName
 }) => {
-  // Quarter Months Mapping
-  const quarterMonths: Record<Quarter, string[]> = {
-    'Q1': ['Enero 2026', 'Febrero 2026', 'Marzo 2026'],
-    'Q2': ['Abril 2026', 'Mayo 2026', 'Junio 2026'],
-    'Q3': ['Julio 2026', 'Agosto 2026', 'Septiembre 2026'],
-    'Q4': ['Octubre 2026', 'Noviembre 2026', 'Diciembre 2026']
-  };
+  const [showPrevYearModal, setShowPrevYearModal] = useState(false);
+
+  // Quarter Months Mapping (dynamic activeYear)
+  const quarterMonths: Record<Quarter, string[]> = useMemo(() => ({
+    'Q1': [`Enero ${activeYear}`, `Febrero ${activeYear}`, `Marzo ${activeYear}`],
+    'Q2': [`Abril ${activeYear}`, `Mayo ${activeYear}`, `Junio ${activeYear}`],
+    'Q3': [`Julio ${activeYear}`, `Agosto ${activeYear}`, `Septiembre ${activeYear}`],
+    'Q4': [`Octubre ${activeYear}`, `Noviembre ${activeYear}`, `Diciembre ${activeYear}`]
+  }), [activeYear]);
 
   const monthsList = quarterMonths[activeQuarter];
 
@@ -87,7 +96,7 @@ export const OrganicFollowUpModule: React.FC<OrganicFollowUpModuleProps> = ({
     setSelectedMonth('all');
     setLoadMonth(monthsList[0]);
     setBulkMonth(monthsList[0]);
-  }, [activeQuarter]);
+  }, [activeQuarter, activeYear, monthsList]);
 
   // Current Quarter Data
   const quarterData = useMemo(() => {
@@ -388,7 +397,7 @@ export const OrganicFollowUpModule: React.FC<OrganicFollowUpModuleProps> = ({
     // Header Settings
     doc.setFontSize(22);
     doc.setTextColor(15, 23, 42); // slate-900
-    doc.text("ESTUDIO COACH 2026", 14, 25);
+    doc.text(`ESTUDIO COACH ${activeYear}`, 14, 25);
     
     doc.setFontSize(13);
     doc.setTextColor(15, 118, 110); // teal-700
@@ -537,6 +546,14 @@ export const OrganicFollowUpModule: React.FC<OrganicFollowUpModuleProps> = ({
               </button>
             ))}
           </div>
+
+          <button
+            type="button"
+            onClick={() => setShowPrevYearModal(true)}
+            className="flex items-center justify-center gap-2 px-4 py-3 sm:py-3.5 bg-white border border-slate-200 hover:border-blue-300 hover:bg-slate-50 text-slate-700 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer w-full sm:w-auto whitespace-nowrap shrink-0"
+          >
+            <History size={15} className="shrink-0 text-blue-600" /> Ver año {activeYear - 1}
+          </button>
 
           <div className="relative w-full sm:w-auto" id="export-dropdown-container">
             <button
@@ -1353,6 +1370,14 @@ export const OrganicFollowUpModule: React.FC<OrganicFollowUpModuleProps> = ({
           </div>
         )}
       </AnimatePresence>
+
+      <PreviousYearAudienceModal
+        isOpen={showPrevYearModal}
+        onClose={() => setShowPrevYearModal(false)}
+        previousYear={activeYear - 1}
+        activeClientId={activeClientId}
+        activeClientName={activeClientName}
+      />
 
     </div>
   );

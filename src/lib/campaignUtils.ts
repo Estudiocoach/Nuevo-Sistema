@@ -366,11 +366,14 @@ export const mergeDuplicateCampaigns = (campaignsList: Campaign[], clients: Clie
   return merged;
 };
 
+const CM_CONTENT_ROLES = ['cm', 'publicador', 'community manager', 'community_manager'];
+
 export const getFilteredUsersForContent = (
   format: string | undefined,
   clientId: string | undefined,
   clients: Client[],
-  users: User[]
+  users: User[],
+  currentMemberId?: string
 ): User[] => {
   const clientObj = clients.find(
     c =>
@@ -389,6 +392,8 @@ export const getFilteredUsersForContent = (
   const isStory = fmt.includes('historia');
 
   return users.filter(u => {
+    if (currentMemberId && u.id === currentMemberId) return true;
+
     const role = (u.role || '').trim().toLowerCase();
     // Always include admin / director (Creative Director)
     if (['admin', 'director', 'director creativo'].includes(role)) return true;
@@ -399,13 +404,13 @@ export const getFilteredUsersForContent = (
     }
 
     if (isVideo) {
-      return ['editor', 'filmmaker', 'editor de video'].includes(role);
+      return ['editor', 'filmmaker', 'editor de video', ...CM_CONTENT_ROLES].includes(role);
     }
     if (isStory) {
-      return ['cm', 'publicador', 'community manager'].includes(role);
+      return CM_CONTENT_ROLES.includes(role);
     }
     // Design / Default (carrusel, foto, simple, etc.)
-    return ['designer', 'diseno', 'diseño', 'diseñador', 'disenador'].includes(role);
+    return ['designer', 'diseno', 'diseño', 'diseñador', 'disenador', ...CM_CONTENT_ROLES].includes(role);
   });
 };
 

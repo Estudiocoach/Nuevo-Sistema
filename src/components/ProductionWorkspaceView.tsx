@@ -168,27 +168,37 @@ export const PublisherView: React.FC<PublisherViewProps> = ({
                             </h5>
 
                             <div className="space-y-3 mt-6">
-                              <SortableContext
-                                items={week.contents.map((c) => c.id)}
-                                strategy={verticalListSortingStrategy}
-                              >
-                                {week.contents
-                                  .filter((c) => c.status === 'Aprobado' || c.status === 'Publicado')
-                                  .map((content) => (
-                                    <DraggableContent
-                                      key={content.id}
-                                      id={content.id}
-                                      content={content}
-                                      isAdmin={isDirector || currentUser.role === 'cm'}
-                                      onClick={() => onSelectContent(content)}
-                                      viewType="publicador"
-                                      onUpdateStatus={(newStatus) =>
-                                        onUpdateContentField(content.id, 'status', newStatus)
-                                      }
-                                      onDelete={() => {}}
-                                    />
-                                  ))}
-                              </SortableContext>
+                              {(() => {
+                                const seenIds = new Set<string>();
+                                const uniqueWeekContents = week.contents.filter((c) => {
+                                  if (!c?.id || seenIds.has(c.id)) return false;
+                                  seenIds.add(c.id);
+                                  return true;
+                                });
+                                return (
+                                  <SortableContext
+                                    items={uniqueWeekContents.map((c) => c.id)}
+                                    strategy={verticalListSortingStrategy}
+                                  >
+                                    {uniqueWeekContents
+                                      .filter((c) => c.status === 'Aprobado' || c.status === 'Publicado')
+                                      .map((content) => (
+                                        <DraggableContent
+                                          key={content.id}
+                                          id={content.id}
+                                          content={content}
+                                          isAdmin={isDirector || currentUser.role === 'cm'}
+                                          onClick={() => onSelectContent(content)}
+                                          viewType="publicador"
+                                          onUpdateStatus={(newStatus) =>
+                                            onUpdateContentField(content.id, 'status', newStatus)
+                                          }
+                                          onDelete={() => {}}
+                                        />
+                                      ))}
+                                  </SortableContext>
+                                );
+                              })()}
                             </div>
                           </div>
                         ))}
@@ -220,6 +230,7 @@ interface ProductionQueueViewProps {
   isDirector: boolean;
   isPublisher: boolean;
   isDesigner: boolean;
+  users?: User[];
   onSelectContent: (content: CalendarContent) => void;
   onOpenFeedbackModal: () => void;
   onMarkAsPublished: (contentId: string) => void;
@@ -238,11 +249,10 @@ export const ProductionQueueView: React.FC<ProductionQueueViewProps> = ({
   setProductionFormatFilter,
   isAdmin,
   isDirector,
-  isPublisher,
   isDesigner,
+  users = [],
   onSelectContent,
   onOpenFeedbackModal,
-  onMarkAsPublished,
 }) => {
   const allContents = (visibleSprints || []).flatMap((s) =>
     (s?.weeks || []).flatMap((w) => (w?.contents || []).map((c) => ({ ...c, sprintName: s?.name, weekNum: w?.weekNumber })))
@@ -250,7 +260,7 @@ export const ProductionQueueView: React.FC<ProductionQueueViewProps> = ({
 
   const filteredContents = allContents
     .filter((c) => {
-      if (isAdmin || isDirector || isPublisher) return true;
+      if (isAdmin || isDirector) return true;
       if (productionStatusFilter === 'Aprobado' || productionStatusFilter === 'Publicado') return true;
       return c.status !== 'Aprobado' && c.status !== 'Publicado';
     })
@@ -461,9 +471,9 @@ export const ProductionQueueView: React.FC<ProductionQueueViewProps> = ({
                               </div>
 
                               <div className="space-y-3">
-                                {week.contents.map((content) => (
+                                {week.contents.map((content, idx) => (
                                   <div
-                                    key={content.id}
+                                    key={`${sprint.id}-${week.weekNumber}-${content.id}-${idx}`}
                                     onClick={() => {
                                       onSelectContent(content);
                                       onOpenFeedbackModal();
@@ -547,9 +557,9 @@ export const ProductionQueueView: React.FC<ProductionQueueViewProps> = ({
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-6 mt-4">
-          {filteredContents.map((content) => (
+          {filteredContents.map((content, idx) => (
             <div
-              key={content.id}
+              key={`${content.sprintName || 'sp'}-${content.weekNum || 0}-${content.id}-${idx}`}
               onClick={() => onSelectContent(content)}
               className="bg-white p-4 sm:p-6 rounded-3xl sm:rounded-[32px] border border-[#E2E8F0] flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6 hover:border-[#2563EB] transition-all cursor-pointer group shadow-sm"
             >
@@ -607,6 +617,16 @@ export const ProductionQueueView: React.FC<ProductionQueueViewProps> = ({
                     <span className="bg-[#0F172A] text-white px-2.5 py-1.5 rounded-xl border border-slate-100">
                       {content.format}
                     </span>
+                    {(() => {
+                      if (!content.memberId) return null;
+                      const assignedMember = users.find((u) => u.id === content.memberId);
+                      if (!assignedMember) return null;
+                      return (
+                        <span className="bg-slate-100 text-[#0F172A] px-2.5 py-1.5 rounded-xl border border-slate-200">
+                          {assignedMember.name || assignedMember.email} ({assignedMember.role === 'cm' ? 'CM' : assignedMember.role})
+                        </span>
+                      );
+                    })()}
                   </div>
                 </div>
               </div>
@@ -635,58 +655,15 @@ export const ProductionQueueView: React.FC<ProductionQueueViewProps> = ({
                     })()}
                   </p>
                 </div>
-                {isPublisher ? (
-                  content.status === 'Aprobado' || content.status === 'Publicado' ? (
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onMarkAsPublished(content.id);
-                      }}
-                      disabled={content.status === 'Publicado'}
-                      className={`px-8 py-4 rounded-[20px] text-[10px] font-black uppercase tracking-widest transition-all shadow-xl shadow-slate-100 italic ${
-                        content.status === 'Publicado'
-                          ? 'bg-emerald-500 text-white'
-                          : 'bg-[#0F172A] text-white hover:bg-blue-600'
-                      }`}
-                    >
-                      {content.status === 'Publicado' ? 'PUBLICADO' : 'PUBLICAR AHORA'}
-                    </button>
-                  ) : (
-                    <div className="flex flex-col items-stretch">
-                      {(() => {
-                        const pubDate = content.publishDate ? new Date(content.publishDate + 'T12:00:00') : new Date();
-                        const daysSincePub = Math.floor((new Date().getTime() - pubDate.getTime()) / (1000 * 3600 * 24));
-                        const canSubmitStats = daysSincePub >= 10;
-                        return (
-                          <button
-                            disabled={!canSubmitStats}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onSelectContent(content);
-                            }}
-                            className={`px-8 py-4 rounded-[20px] text-[10px] font-black uppercase tracking-widest transition-all italic ${
-                              canSubmitStats
-                                ? 'bg-emerald-500 text-white hover:bg-emerald-600 shadow-xl shadow-emerald-100'
-                                : 'bg-emerald-50 text-emerald-600 border border-emerald-100 cursor-not-allowed'
-                            }`}
-                          >
-                            {canSubmitStats ? 'SUBIR MÉTRICAS' : `PUBLICADO (${10 - daysSincePub}D P/ MÉTRICAS)`}
-                          </button>
-                        );
-                      })()}
-                    </div>
-                  )
-                ) : (
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onSelectContent(content);
-                    }}
-                    className="bg-[#0F172A] text-white px-8 py-4 rounded-[20px] text-[10px] font-black uppercase tracking-widest hover:bg-[#2563EB] transition-all shadow-xl shadow-slate-900/10 italic"
-                  >
-                    CARGAR AVANCE
-                  </button>
-                )}
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onSelectContent(content);
+                  }}
+                  className="bg-[#0F172A] text-white px-8 py-4 rounded-[20px] text-[10px] font-black uppercase tracking-widest hover:bg-[#2563EB] transition-all shadow-xl shadow-slate-900/10 italic"
+                >
+                  CARGAR AVANCE
+                </button>
               </div>
             </div>
           ))}

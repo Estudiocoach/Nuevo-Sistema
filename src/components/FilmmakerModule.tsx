@@ -27,9 +27,7 @@ import {
   ArrowRight,
   LayoutGrid,
   List,
-  ClipboardList,
-  Palette,
-  Layers
+  ClipboardList
 } from 'lucide-react';
 import { 
   CalendarContent, 
@@ -60,12 +58,25 @@ interface FilmmakerModuleProps {
   activeClientId: string | null;
   currentUser?: User;
   onClientPickerOpen: () => void;
-  onAddShooting: (shooting: Shooting) => void;
-  onUpdateShooting: (shooting: Shooting) => void;
-  onDeleteShooting: (id: string) => void;
+  onAddShooting: (shooting: Shooting) => Promise<void> | void;
+  onUpdateShooting: (shooting: Shooting) => Promise<void> | void;
+  onDeleteShooting: (id: string) => Promise<void> | void;
   onUpdateContent: (contentId: string, updates: Partial<CalendarContent>) => void;
-  onUpdateMultipleContent: (updatesMap: Record<string, Partial<CalendarContent>>) => void;
+  onUpdateMultipleContent: (updatesMap: Record<string, Partial<CalendarContent>>) => Promise<void> | void;
 }
+
+const getShootingForContent = (
+  content: CalendarContent,
+  allShootings: Shooting[]
+): Shooting | undefined => {
+  if (content.shootingId) {
+    const byId = allShootings.find((s) => s.id === content.shootingId && !(s as any).isArchived);
+    if (byId) return byId;
+  }
+  return allShootings.find(
+    (s) => !(s as any).isArchived && Array.isArray(s.contentIds) && s.contentIds.includes(content.id)
+  );
+};
 
 export const FilmmakerModule: React.FC<FilmmakerModuleProps> = ({
   clients,
@@ -83,7 +94,7 @@ export const FilmmakerModule: React.FC<FilmmakerModuleProps> = ({
   onUpdateContent,
   onUpdateMultipleContent
 }) => {
-  const [view, setView] = useState<'pending' | 'shootings' | 'designs'>('pending');
+  const [view, setView] = useState<'pending' | 'shootings'>('pending');
   const [layout, setLayout] = useState<'grid' | 'list'>('grid');
   const [isShootingModalOpen, setIsShootingModalOpen] = useState(false);
   const [selectedShooting, setSelectedShooting] = useState<Shooting | null>(null);
@@ -104,14 +115,14 @@ export const FilmmakerModule: React.FC<FilmmakerModuleProps> = ({
 
   const stats = useMemo(() => {
     const total = pendingContent.length;
-    const withShootings = pendingContent.filter(c => c.shootingId).length;
+    const withShootings = pendingContent.filter((c) => Boolean(getShootingForContent(c, shootings))).length;
     const raw = (allCampaigns || [])
       .filter(camp => matchesCampaignQuarter(camp, activeQuarter) && (!activeClientId || matchesCampaignClient(camp, activeClientId, clients)))
       .flatMap(camp => (camp?.sprints || []).flatMap(s => (s?.weeks || []).flatMap(w => w?.contents || [])))
       .filter(c => c.status === 'Crudo').length;
 
     return { total, withShootings, raw };
-  }, [pendingContent, allCampaigns, activeQuarter, activeClientId, clients]);
+  }, [pendingContent, shootings, allCampaigns, activeQuarter, activeClientId, clients]);
 
   const activeClient = clients.find(c => c.id === activeClientId);
 
@@ -123,7 +134,7 @@ export const FilmmakerModule: React.FC<FilmmakerModuleProps> = ({
     
     // Check if we have shoots to sync FIRST
     const shootingsToSync = shootings.filter(s => 
-      s.quarter === activeQuarter && (!activeClientId || s.clientId === activeClientId)
+      s.quarter === activeQuarter && (!activeClientId || activeClientId === 'all' || s.clientId === activeClientId)
     );
 
     if (shootingsToSync.length === 0) {
@@ -225,12 +236,6 @@ export const FilmmakerModule: React.FC<FilmmakerModuleProps> = ({
               >
                 JORNADAS
               </button>
-              <button 
-                onClick={() => setView('designs')}
-                className={`flex-1 sm:flex-none px-3 sm:px-6 py-2.5 sm:py-3 rounded-xl text-[10px] font-black uppercase tracking-wider sm:tracking-widest transition-all ${view === 'designs' ? 'bg-white text-purple-600 shadow-sm' : 'text-slate-400'}`}
-              >
-                DISEÑOS
-              </button>
            </div>
            <button 
             onClick={onClientPickerOpen}
@@ -276,7 +281,7 @@ export const FilmmakerModule: React.FC<FilmmakerModuleProps> = ({
           onLayoutChange={setLayout}
           onUpdateContent={onUpdateContent}
         />
-      ) : view === 'shootings' ? (
+      ) : (
         <ShootingsView 
           shootings={shootings}
           clients={clients}
@@ -290,14 +295,6 @@ export const FilmmakerModule: React.FC<FilmmakerModuleProps> = ({
           onDelete={onDeleteShooting}
           onUpdateContent={onUpdateContent}
           onUpdateMultipleContent={onUpdateMultipleContent}
-        />
-      ) : (
-        <DesignsView 
-          campaigns={allCampaigns}
-          clients={clients}
-          activeQuarter={activeQuarter}
-          activeClientId={activeClientId}
-          onUpdateContent={onUpdateContent}
         />
       )}
     </motion.div>
@@ -344,10 +341,10 @@ const PendingView: React.FC<{
   const [filter, setFilter] = useState<'all' | 'assigned' | 'unassigned'>('all');
 
   const filteredContent = useMemo(() => {
-    if (filter === 'assigned') return pendingContent.filter(c => c.shootingId);
-    if (filter === 'unassigned') return pendingContent.filter(c => !c.shootingId);
+    if (filter === 'assigned') return pendingContent.filter(c => Boolean(getShootingForContent(c, allShootings)));
+    if (filter === 'unassigned') return pendingContent.filter(c => !getShootingForContent(c, allShootings));
     return pendingContent;
-  }, [pendingContent, filter]);
+  }, [pendingContent, allShootings, filter]);
 
   return (
     <div className="space-y-6">
@@ -400,7 +397,8 @@ const PendingView: React.FC<{
       {layout === 'grid' ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {filteredContent.map((content, idx) => {
-            const shooting = allShootings.find(s => s.id === content.shootingId);
+            const shooting = getShootingForContent(content, allShootings);
+            const isAssigned = Boolean(shooting);
             const client = clients.find(c => c.id === content.clientId);
             return (
               <div 
@@ -429,14 +427,14 @@ const PendingView: React.FC<{
 
                   <div className="flex items-center gap-3 mb-4">
                      <div className="flex items-center gap-2">
-                        <div className={`w-2 h-2 rounded-full ${content.shootingId ? 'bg-emerald-500' : 'bg-amber-500'}`} />
-                        <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
-                          {content.shootingId ? (shooting?.name || 'Jornada Asignada') : 'Sin Jornada'}
+                        <div className={`w-2 h-2 rounded-full ${isAssigned ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                        <span className={`text-[10px] font-black uppercase tracking-widest ${isAssigned ? 'text-emerald-700' : 'text-slate-400'}`}>
+                          {isAssigned ? (shooting?.name || 'Jornada Asignada') : 'Sin Jornada'}
                         </span>
                      </div>
                   </div>
 
-                  {content.shootingId && shooting && (
+                  {shooting && (
                     <div className="mb-4 bg-emerald-50/50 p-3 rounded-xl border border-emerald-100/50 flex items-center gap-3">
                       <Calendar size={14} className="text-emerald-600" />
                       <div>
@@ -484,7 +482,8 @@ const PendingView: React.FC<{
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filteredContent.map((content, idx) => {
-                  const shooting = allShootings.find(s => s.id === content.shootingId);
+                  const shooting = getShootingForContent(content, allShootings);
+                  const isAssigned = Boolean(shooting);
                   const client = clients.find(c => c.id === content.clientId);
                   return (
                     <tr key={`${content.id}-${idx}`} className="hover:bg-slate-50 transition-colors group cursor-pointer" onClick={() => setSelectedContent(content)}>
@@ -504,9 +503,9 @@ const PendingView: React.FC<{
                       </td>
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-2">
-                          <div className={`w-1.5 h-1.5 rounded-full ${content.shootingId ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                          <div className={`w-1.5 h-1.5 rounded-full ${isAssigned ? 'bg-emerald-500' : 'bg-amber-500'}`} />
                           <div className="flex flex-col">
-                            <span className="text-[10px] font-bold text-slate-500 uppercase">
+                            <span className={`text-[10px] font-bold uppercase ${isAssigned ? 'text-emerald-700' : 'text-slate-500'}`}>
                               {shooting ? shooting.date : 'Sin Jornada'}
                             </span>
                             {shooting?.name && <span className="text-[8px] font-black text-slate-400 uppercase tracking-widest">{shooting.name}</span>}
@@ -538,7 +537,7 @@ const PendingView: React.FC<{
             content={selectedContent}
             clientId={selectedContent.clientId || ''}
             clients={clients}
-            shooting={allShootings.find(s => s.id === selectedContent.shootingId)}
+            shooting={getShootingForContent(selectedContent, allShootings)}
             onClose={() => setSelectedContent(null)}
             onUpdate={(updates) => {
               onUpdateContent(selectedContent.id, updates);
@@ -559,23 +558,71 @@ const ShootingsView: React.FC<{
   activeClientId: string | null,
   allCampaigns: Campaign[],
   properties: Property[],
-  onAdd: (s: Shooting) => void,
-  onUpdate: (s: Shooting) => void,
-  onDelete: (id: string) => void,
+  onAdd: (s: Shooting) => Promise<void> | void,
+  onUpdate: (s: Shooting) => Promise<void> | void,
+  onDelete: (id: string) => Promise<void> | void,
   onUpdateContent: (id: string, updates: Partial<CalendarContent>) => void,
-  onUpdateMultipleContent: (updatesMap: Record<string, Partial<CalendarContent>>) => void
+  onUpdateMultipleContent: (updatesMap: Record<string, Partial<CalendarContent>>) => Promise<void> | void
 }> = ({ shootings, clients, users, activeQuarter, activeClientId, allCampaigns, properties, onAdd, onUpdate, onDelete, onUpdateContent, onUpdateMultipleContent }) => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingShooting, setEditingShooting] = useState<Shooting | null>(null);
   const [expandedShooting, setExpandedShooting] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
+  const [shootingToDelete, setShootingToDelete] = useState<Shooting | null>(null);
+  const [isDeletingShooting, setIsDeletingShooting] = useState(false);
+
+  const handleConfirmDeleteShooting = async () => {
+    if (!shootingToDelete) return;
+    setIsDeletingShooting(true);
+    try {
+      const target = shootingToDelete;
+      const idsToUnassign = new Set<string>(target.contentIds || []);
+
+      // Also catch any content still pointing to this shootingId even if missing from contentIds
+      (allCampaigns || []).forEach((camp) => {
+        (camp?.sprints || []).forEach((sp) => {
+          (sp?.weeks || []).forEach((wk) => {
+            (wk?.contents || []).forEach((c) => {
+              if (c.shootingId === target.id) {
+                idsToUnassign.add(c.id);
+              }
+            });
+          });
+        });
+      });
+
+      const updatesMap: Record<string, Partial<CalendarContent>> = {};
+      idsToUnassign.forEach((id) => {
+        updatesMap[id] = {
+          shootingId: '',
+          shootingDate: '',
+          shootingLocation: '',
+        };
+      });
+
+      if (Object.keys(updatesMap).length > 0) {
+        await onUpdateMultipleContent(updatesMap);
+      }
+
+      await onDelete(target.id);
+      if (expandedShooting === target.id) {
+        setExpandedShooting(null);
+      }
+      toast.success('Jornada eliminada y piezas liberadas.');
+      setShootingToDelete(null);
+    } catch {
+      toast.error('Ocurrió un error al eliminar la jornada.');
+    } finally {
+      setIsDeletingShooting(false);
+    }
+  };
 
   const filteredShootings = useMemo(() => {
     return shootings
       .filter(s => {
         if ((s as any).isArchived) return false;
-        const clientMatch = !activeClientId || s.clientId === activeClientId;
-        const quarterMatch = s.quarter === activeQuarter;
+        const clientMatch = !activeClientId || activeClientId === 'all' || s.clientId === activeClientId;
+        const quarterMatch = !s.quarter || s.quarter === activeQuarter;
         const client = clients.find(c => c.id === s.clientId);
         const searchMatch = !searchTerm || (
           (s.name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -689,13 +736,12 @@ const ShootingsView: React.FC<{
                       <MoreHorizontal size={18} />
                     </button>
                     <button 
+                      type="button"
                       onClick={(e) => { 
                         e.stopPropagation(); 
-                        if (confirm('¿Estás seguro de que quieres eliminar esta jornada?')) {
-                          onDelete(shooting.id);
-                        }
+                        setShootingToDelete(shooting);
                       }}
-                      className="p-3 bg-white border border-[#E2E8F0] text-slate-400 hover:text-red-600 rounded-xl transition-all"
+                      className="p-3 bg-white border border-[#E2E8F0] text-slate-400 hover:text-red-600 hover:border-red-200 hover:bg-red-50 rounded-xl transition-all cursor-pointer"
                       title="Eliminar Jornada"
                     >
                       <Trash2 size={18} />
@@ -737,9 +783,11 @@ const ShootingsView: React.FC<{
         {isModalOpen && (
           <ShootingFormModal 
             shooting={editingShooting}
+            shootings={shootings}
             clients={clients}
             users={users}
             activeQuarter={activeQuarter}
+            defaultClientId={activeClientId && activeClientId !== 'all' ? activeClientId : ''}
             properties={properties}
             allCampaigns={allCampaigns}
             onClose={() => setIsModalOpen(false)}
@@ -747,7 +795,7 @@ const ShootingsView: React.FC<{
               // Relational sync
               const oldShooting = shootings.find(sh => sh.id === s.id);
               const oldContentIds = oldShooting?.contentIds || [];
-              const newContentIds = s.contentIds;
+              const newContentIds = s.contentIds || [];
 
               const updatesMap: Record<string, Partial<CalendarContent>> = {};
 
@@ -761,9 +809,8 @@ const ShootingsView: React.FC<{
                 };
               });
 
-              // Items added to this shooting
-              const added = newContentIds.filter(id => !oldContentIds.includes(id));
-              added.forEach(id => {
+              // Sync ALL selected items so any previously-desynced content gets marked as assigned too
+              newContentIds.forEach(id => {
                 updatesMap[id] = { 
                   shootingId: s.id,
                   shootingDate: s.date,
@@ -771,16 +818,100 @@ const ShootingsView: React.FC<{
                 };
               });
 
-              // Perform batch update
-              if (Object.keys(updatesMap).length > 0) {
-                await onUpdateMultipleContent(updatesMap);
-              }
+              try {
+                if (Object.keys(updatesMap).length > 0) {
+                  await onUpdateMultipleContent(updatesMap);
+                }
 
-              if (editingShooting) onUpdate(s);
-              else onAdd(s);
-              setIsModalOpen(false);
+                if (editingShooting) {
+                  await onUpdate(s);
+                  toast.success('Jornada actualizada y piezas asignadas.');
+                } else {
+                  await onAdd(s);
+                  toast.success('Jornada creada y piezas asignadas.');
+                }
+                setIsModalOpen(false);
+              } catch {
+                toast.error('No se pudo guardar la jornada. Intenta nuevamente.');
+              }
             }}
           />
+        )}
+      </AnimatePresence>
+
+      {/* Delete Jornada Validation Modal */}
+      <AnimatePresence>
+        {shootingToDelete && (
+          <div
+            className="fixed inset-0 z-[180] flex items-center justify-center p-4 bg-[#0F172A]/80 backdrop-blur-sm"
+            onClick={() => { if (!isDeletingShooting) setShootingToDelete(null); }}
+          >
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0, y: 12 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.95, opacity: 0, y: 12 }}
+              className="bg-white rounded-3xl shadow-2xl w-full max-w-md p-6 sm:p-8 border border-slate-100"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start gap-4 mb-5">
+                <div className="w-12 h-12 rounded-2xl bg-red-50 border border-red-100 flex items-center justify-center text-red-600 shrink-0">
+                  <Trash2 size={22} />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-lg font-black text-[#0F172A] uppercase italic tracking-tight">
+                    Eliminar Jornada
+                  </h3>
+                  <p className="text-xs font-bold text-slate-500 mt-1">
+                    Esta acción no se puede deshacer.
+                  </p>
+                </div>
+              </div>
+
+              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 mb-6 space-y-1.5">
+                <p className="text-sm font-black text-[#0F172A] uppercase italic truncate">
+                  {shootingToDelete.name || clients.find((c) => c.id === shootingToDelete.clientId)?.name || 'Jornada sin nombre'}
+                </p>
+                <div className="flex flex-wrap items-center gap-3 text-[11px] font-bold text-slate-500">
+                  <span className="flex items-center gap-1">
+                    <Calendar size={12} className="text-slate-400" />
+                    {shootingToDelete.date}
+                  </span>
+                  {shootingToDelete.location && (
+                    <span className="flex items-center gap-1">
+                      <MapPin size={12} className="text-slate-400" />
+                      {shootingToDelete.location}
+                    </span>
+                  )}
+                </div>
+                {(shootingToDelete.contentIds?.length || 0) > 0 && (
+                  <p className="text-[11px] font-bold text-amber-700 pt-1">
+                    {(shootingToDelete.contentIds || []).length}{' '}
+                    {(shootingToDelete.contentIds || []).length === 1 ? 'pieza asignada volverá' : 'piezas asignadas volverán'} a estado "Sin Jornada".
+                  </p>
+                )}
+              </div>
+
+              <div className="flex flex-col-reverse sm:flex-row gap-3">
+                <button
+                  type="button"
+                  disabled={isDeletingShooting}
+                  onClick={() => setShootingToDelete(null)}
+                  className="flex-1 py-3 px-5 rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-xs font-black uppercase tracking-widest transition-colors disabled:opacity-50 cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={isDeletingShooting}
+                  onClick={handleConfirmDeleteShooting}
+                  className="flex-1 py-3 px-5 rounded-2xl bg-red-600 hover:bg-red-700 text-white text-xs font-black uppercase tracking-widest transition-colors flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
+                >
+                  {isDeletingShooting ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={15} />}
+                  {isDeletingShooting ? 'Eliminando...' : 'Sí, Eliminar'}
+                </button>
+              </div>
+            </motion.div>
+          </div>
         )}
       </AnimatePresence>
     </div>
@@ -956,18 +1087,20 @@ const ShootingCommand: React.FC<{
 
 const ShootingFormModal: React.FC<{ 
   shooting: Shooting | null, 
+  shootings: Shooting[],
   clients: Client[], 
   users: User[],
   activeQuarter: Quarter, 
+  defaultClientId?: string,
   properties: Property[],
   allCampaigns: Campaign[],
   onClose: () => void, 
-  onSave: (s: Shooting) => void 
-}> = ({ shooting, clients, users, activeQuarter, properties, allCampaigns, onClose, onSave }) => {
+  onSave: (s: Shooting) => Promise<void> | void
+}> = ({ shooting, shootings, clients, users, activeQuarter, defaultClientId = '', properties, allCampaigns, onClose, onSave }) => {
   const [formData, setFormData] = useState<Shooting>(shooting || {
-    id: `shot-${Math.random().toString(36).substr(2, 9)}`,
+    id: `shot-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     name: '',
-    clientId: '',
+    clientId: defaultClientId,
     quarter: activeQuarter,
     date: new Date().toISOString().split('T')[0],
     location: '',
@@ -984,12 +1117,16 @@ const ShootingFormModal: React.FC<{
       .filter(c => matchesCampaignClient(c, formData.clientId, clients) && matchesCampaignQuarter(c, activeQuarter))
       .flatMap(camp => (camp?.sprints || []).flatMap(s => (s?.weeks || []).flatMap(w => w?.contents || [])))
       // Only show reels that are not assigned yet, OR are assigned to THIS current shooting being edited
-      .filter(c => 
-        (c.format === 'Reel' || c.format === 'TikTok' || c.format === 'YouTube') && 
-        (c.status === 'Pendiente' || c.status === 'Crudo') &&
-        (!c.shootingId || c.shootingId === formData.id)
-      );
-  }, [formData.clientId, allCampaigns, activeQuarter, formData.id, clients]);
+      .filter(c => {
+        const existingShooting = getShootingForContent(c, shootings);
+        const isAvailable = !existingShooting || existingShooting.id === formData.id;
+        return (
+          (c.format === 'Reel' || c.format === 'TikTok' || c.format === 'YouTube') && 
+          (c.status === 'Pendiente' || c.status === 'Crudo') &&
+          isAvailable
+        );
+      });
+  }, [formData.clientId, allCampaigns, activeQuarter, formData.id, clients, shootings]);
 
   const toggleContent = (id: string) => {
     setFormData(prev => ({
@@ -1402,318 +1539,3 @@ const ContentDetailModal: React.FC<{
     </div>
   );
 };
-
-
-/* --- DESIGNS VIEW --- */
-
-interface DesignsViewProps {
-  campaigns: Campaign[];
-  clients: Client[];
-  activeQuarter: Quarter;
-  activeClientId: string | null;
-  onUpdateContent: (id: string, updates: Partial<CalendarContent>) => void;
-}
-
-const DesignsView: React.FC<DesignsViewProps> = ({
-  campaigns,
-  clients,
-  activeQuarter,
-  activeClientId,
-  onUpdateContent,
-}) => {
-  const [expandedSprint, setExpandedSprint] = useState<string | null>(null);
-  const [searchTerm, setSearchTerm] = useState('');
-
-  const campaignsForQuarter = useMemo(() => {
-    return campaigns.filter(camp => matchesCampaignQuarter(camp, activeQuarter) && (!activeClientId || matchesCampaignClient(camp, activeClientId, clients)));
-  }, [campaigns, activeQuarter, activeClientId, clients]);
-
-  const sprintsWithDesigns = useMemo(() => {
-    const list: {
-      sprintId: string;
-      sprintName: string;
-      sprintGoal: string;
-      clientId: string;
-      clientName: string;
-      designs: CalendarContent[];
-    }[] = [];
-
-    campaignsForQuarter.forEach(camp => {
-      const client = clients.find(c => c.id === camp.clientId);
-      const clientName = client?.name || 'Cliente';
-      
-      (camp.sprints || []).forEach(sprint => {
-        const designsInSprint = (sprint.weeks || [])
-          .flatMap(w => w.contents || [])
-          .filter(c => {
-            const fmt = (c.format || '').toLowerCase();
-            const searchMatch = !searchTerm || (
-              (c.title || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-              clientName.toLowerCase().includes(searchTerm.toLowerCase())
-            );
-            // Include Post, Carrusel, Foto formats
-            const isDesignFormat = fmt === 'carrusel' || fmt === 'foto' || fmt === 'fotos' || fmt === 'post' || fmt === 'posts';
-            return isDesignFormat && searchMatch;
-          });
-
-        if (designsInSprint.length > 0) {
-          list.push({
-            sprintId: sprint.id,
-            sprintName: sprint.name,
-            sprintGoal: sprint.goal || 'Objetivo no definido',
-            clientId: camp.clientId,
-            clientName: clientName,
-            designs: designsInSprint
-          });
-        }
-      });
-    });
-
-    return list;
-  }, [campaignsForQuarter, clients, searchTerm]);
-
-  return (
-    <div className="space-y-6 animate-fadeIn">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <h2 className="text-3xl font-black text-[#0F172A] italic uppercase tracking-tighter flex items-center gap-2">
-          <Palette className="text-purple-600" size={28} /> Control de Diseños
-        </h2>
-        <div className="flex items-center gap-4 flex-1 md:max-w-md">
-           <div className="relative flex-1">
-             <Search size={14} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
-             <input 
-               placeholder="Buscar diseño o cliente..."
-               value={searchTerm}
-               onChange={(e) => setSearchTerm(e.target.value)}
-               className="w-full bg-white border border-[#E2E8F0] rounded-xl pl-10 pr-4 py-3 text-xs outline-none focus:border-blue-400 transition-all font-bold italic uppercase"
-             />
-           </div>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 gap-4">
-        {sprintsWithDesigns.length === 0 ? (
-          <div className="bg-white p-20 rounded-[48px] border-2 border-dashed border-slate-100 flex flex-col items-center text-center">
-             <div className="w-20 h-20 bg-slate-50 rounded-full flex items-center justify-center text-slate-300 mb-6">
-                <Palette size={40} />
-             </div>
-             <h3 className="text-sm font-black text-slate-400 uppercase tracking-widest italic mb-2">No se encontraron diseños</h3>
-             <p className="text-xs text-slate-300 font-bold uppercase tracking-wide">Asegúrate de tener publicaciones en formato Carrusel o Foto para este trimestre</p>
-          </div>
-        ) : (
-          sprintsWithDesigns.map(sprintItem => {
-            const isExpanded = expandedSprint === sprintItem.sprintId;
-            const totalPieces = sprintItem.designs.length;
-            const approvedPieces = sprintItem.designs.filter(d => d.status === 'Aprobado' || d.status === 'Hecho' || d.status === 'Publicado').length;
-
-            return (
-              <div key={sprintItem.sprintId} className="bg-white rounded-3xl border border-[#E2E8F0] shadow-sm overflow-hidden transition-all">
-                <div 
-                  className={`p-6 flex flex-wrap items-center justify-between cursor-pointer hover:bg-slate-50 transition-colors ${isExpanded ? 'bg-slate-50 border-b border-slate-100' : ''}`}
-                  onClick={() => setExpandedSprint(isExpanded ? null : sprintItem.sprintId)}
-                >
-                  <div className="flex items-center gap-6">
-                    <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm text-center min-w-[100px] flex flex-col items-center justify-center">
-                      <Palette className="text-purple-600 mb-1" size={20} />
-                      <div className="text-[9px] font-black text-[#0F172A] leading-none uppercase italic">DISEÑO</div>
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="px-2 py-0.5 rounded-full text-[8px] font-black uppercase tracking-widest bg-purple-100 text-purple-700">
-                          {sprintItem.sprintName}
-                        </span>
-                        <span className="text-[10px] font-bold text-slate-400 opacity-60">Q3</span>
-                      </div>
-                      <h3 className="text-lg font-black text-[#0F172A] italic uppercase tracking-tight">
-                        Objetivo: {sprintItem.sprintGoal}
-                      </h3>
-                      <p className="text-[10px] font-bold text-blue-600 uppercase tracking-widest -mt-0.5 mb-1">{sprintItem.clientName}</p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-6 mt-4 lg:mt-0">
-                    <div className="text-right">
-                      <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest italic">{totalPieces} PIEZAS DE DISEÑO</p>
-                      <span className="text-[9px] text-emerald-600 font-black uppercase tracking-wider flex items-center justify-end gap-1 mt-1">
-                        {approvedPieces} aprobadas / listas
-                      </span>
-                    </div>
-                    <div className="flex gap-2">
-                      <button className={`p-3 rounded-xl transition-all ${isExpanded ? 'bg-[#0F172A] text-white rotate-180' : 'bg-slate-100 text-slate-400'}`}>
-                        <ChevronDown size={18} />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                <AnimatePresence>
-                  {isExpanded && (
-                    <motion.div 
-                      initial={{ height: 0, opacity: 0 }}
-                      animate={{ height: 'auto', opacity: 1 }}
-                      exit={{ height: 0, opacity: 0 }}
-                      className="overflow-hidden bg-[#F8FAFC]/50"
-                    >
-                      <div className="p-4 sm:p-8">
-                         <DesignCommand 
-                            sprintId={sprintItem.sprintId}
-                            designs={sprintItem.designs}
-                            clientName={sprintItem.clientName}
-                            onUpdateContent={onUpdateContent}
-                         />
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-            );
-          })
-        )}
-      </div>
-    </div>
-  );
-};
-
-/* --- DESIGN COMMAND (CHECKLIST FOR THE DESIGNS) --- */
-
-interface DesignCommandProps {
-  sprintId: string;
-  designs: CalendarContent[];
-  clientName: string;
-  onUpdateContent: (id: string, updates: Partial<CalendarContent>) => void;
-}
-
-const DesignCommand: React.FC<DesignCommandProps> = ({
-  sprintId,
-  designs,
-  clientName,
-  onUpdateContent,
-}) => {
-  const [expandedContent, setExpandedContent] = useState<string | null>(null);
-
-  return (
-    <div className="space-y-6">
-      <div className="flex items-center gap-4 bg-white p-6 rounded-[24px] border border-slate-100 shadow-sm">
-        <div className="w-12 h-12 bg-purple-50 rounded-[16px] flex items-center justify-center text-purple-600 shadow-inner">
-          <Layers size={24} />
-        </div>
-        <div>
-          <h3 className="text-lg font-black text-[#0F172A] italic uppercase tracking-tighter mb-0.5">Comanda de Edición de Diseños</h3>
-          <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest italic">Edición, Copys y entrega de piezas gráficas para {clientName}</p>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 gap-4">
-        {designs.map((content, idx) => {
-          const isDone = content.status === 'Aprobado' || content.status === 'Hecho' || content.status === 'Publicado';
-          const isExpanded = expandedContent === content.id;
-
-          return (
-            <div key={`${content.id}-${idx}`} className={`bg-white rounded-3xl border transition-all ${isDone ? 'border-emerald-100 bg-emerald-50/20' : 'border-[#E2E8F0]'}`}>
-              <div 
-                className="p-6 flex flex-wrap items-center justify-between cursor-pointer"
-                onClick={() => setExpandedContent(isExpanded ? null : content.id)}
-              >
-                <div className="flex items-center gap-6">
-                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-xs font-black italic shadow-inner ${isDone ? 'bg-emerald-500 text-white' : 'bg-slate-100 text-slate-400'}`}>
-                    {isDone ? <CheckCircle2 size={24} /> : idx + 1}
-                  </div>
-                  <div>
-                    <h4 className={`text-base font-black italic uppercase tracking-tight ${isDone ? 'text-emerald-700' : 'text-[#0F172A]'}`}>{content.title}</h4>
-                    <div className="flex items-center gap-3 text-[9px] font-bold uppercase tracking-widest text-slate-400 mt-1">
-                      <span>{content.format}</span>
-                      <span className="w-1 h-1 rounded-full bg-slate-200" />
-                      <span>{isDone ? 'DISEÑO COMPLETADO' : 'PENDIENTE DE DISEÑO'}</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-3">
-                   {content.driveFinalUrl && (
-                     <div className="hidden md:flex items-center gap-2 px-3 py-1.5 bg-blue-50 text-blue-600 rounded-lg border border-blue-100 text-[10px] font-black uppercase italic">
-                       <LinkIcon size={12} /> Entregado
-                     </div>
-                   )}
-                   <button className={`p-2 rounded-xl transition-all ${isExpanded ? 'bg-[#0F172A] text-white rotate-180' : 'text-slate-400'}`}>
-                     <ChevronDown size={18} />
-                   </button>
-                </div>
-              </div>
-
-              <AnimatePresence>
-                {isExpanded && (
-                  <motion.div 
-                    initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: 'auto', opacity: 1 }}
-                    exit={{ height: 0, opacity: 0 }}
-                    className="overflow-hidden"
-                  >
-                    <div className="px-4 sm:px-8 pb-6 sm:pb-8 pt-2 space-y-6">
-                       <div className="p-4 sm:p-6 bg-slate-50 rounded-3xl sm:rounded-[32px] border border-slate-100">
-                          <h5 className="text-[10px] font-black text-[#64748B] uppercase tracking-widest mb-3 flex items-center gap-2 italic">
-                            <Layers size={14} className="text-blue-500" /> Cuerpo del Diseño (Imágenes/Carrusel)
-                          </h5>
-                          <textarea 
-                            value={content.designCopy || ''}
-                            onChange={(e) => onUpdateContent(content.id, { designCopy: e.target.value })}
-                            placeholder="Escribe el cuerpo del diseño (imágenes/carrusel) aquí..."
-                            className="w-full min-h-[150px] p-4 sm:p-6 bg-white border-2 border-slate-100 rounded-2xl text-xs font-bold outline-none focus:border-blue-200 transition-all shadow-inner custom-scrollbar resize-none"
-                          />
-                       </div>
-
-                       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                          <div className="space-y-2">
-                             <label className="text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] ml-2 italic">Link a la Entrega Final (Canva / Drive)</label>
-                             <div className="relative group">
-                                <LinkIcon className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-blue-500 transition-colors" size={16} />
-                                <input 
-                                  placeholder="Pegar link de Canva o Drive aquí..."
-                                  value={content.driveFinalUrl || ''}
-                                  onChange={(e) => onUpdateContent(content.id, { driveFinalUrl: e.target.value })}
-                                  className="w-full bg-white border-2 border-slate-100 rounded-2xl pl-12 pr-6 py-4 text-xs font-bold outline-none focus:border-blue-200 transition-all shadow-inner"
-                                />
-                             </div>
-                          </div>
-                          <div className="space-y-2">
-                             <label className="text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] ml-2 italic">Observaciones / Notas de Feedback</label>
-                             <div className="relative group">
-                                <MessageSquare className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-blue-500 transition-colors" size={16} />
-                                <input 
-                                  placeholder="Escribe notas o feedback aquí..."
-                                  value={content.feedbackNotes || ''}
-                                  onChange={(e) => onUpdateContent(content.id, { feedbackNotes: e.target.value })}
-                                  className="w-full bg-white border-2 border-slate-100 rounded-2xl pl-12 pr-6 py-4 text-xs font-bold outline-none focus:border-blue-200 transition-all shadow-inner"
-                                />
-                             </div>
-                          </div>
-                       </div>
-
-                       <div className="flex flex-col sm:flex-row justify-end gap-2 pt-2">
-                         <button 
-                           onClick={() => onUpdateContent(content.id, { status: 'Aprobado' })}
-                           className="w-full sm:w-auto px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-md"
-                         >
-                           APROBAR DISEÑO
-                         </button>
-                         <button 
-                           onClick={() => onUpdateContent(content.id, { status: 'Modificando' })}
-                           className="w-full sm:w-auto px-6 py-3 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-md"
-                         >
-                           PEDIR CAMBIOS
-                         </button>
-                       </div>
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-};
-
-
-
-

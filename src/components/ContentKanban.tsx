@@ -168,7 +168,7 @@ const DraggableKanbanCard: React.FC<DraggableKanbanCardProps> = ({
 
         {/* Status Dropdown */}
         <select
-          value={content.status}
+          value={content.status === 'Review' ? 'Revisar' : (content.status || 'Pendiente')}
           onChange={(e) => {
             e.stopPropagation();
             if (onUpdateContentStatus) {
@@ -176,6 +176,8 @@ const DraggableKanbanCard: React.FC<DraggableKanbanCardProps> = ({
             }
           }}
           onClick={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
           className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-lg border focus:outline-none cursor-pointer transition-colors ${getStatusBadgeStyle(content.status)}`}
         >
           {availableStatuses.map((st) => (

@@ -149,26 +149,105 @@ async function readIdbEntry<T>(key: string): Promise<CacheEntry<T> | null> {
   });
 }
 
-async function writeIdbEntry<T>(entry: CacheEntry<T>): Promise<void> {
-  const db = await getIdb();
-  if (!db) return;
-  return new Promise((resolve) => {
+const pendingIdbWrites = new Map<string, CacheEntry>();
+let idbWriteTimer: number | null = null;
+
+function flushPendingIdbWrites(): void {
+  idbWriteTimer = null;
+  if (pendingIdbWrites.size === 0) return;
+  const batch = Array.from(pendingIdbWrites.values());
+  pendingIdbWrites.clear();
+
+  void getIdb().then((db) => {
+    if (!db) return;
     try {
       const tx = db.transaction(IDB_STORE_NAME, 'readwrite');
       const store = tx.objectStore(IDB_STORE_NAME);
-      store.put({
-        key: entry.key,
-        ts: entry.ts,
-        empty: entry.empty,
-        data: sanitizeForCache(entry.data),
-      });
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => resolve();
-      tx.onabort = () => resolve();
+      for (const entry of batch) {
+        store.put({
+          key: entry.key,
+          ts: entry.ts,
+          empty: entry.empty,
+          data: sanitizeForCache(entry.data),
+        });
+      }
     } catch {
-      resolve();
+      // Ignore IDB write errors
     }
   });
+}
+
+function writeIdbEntry<T>(entry: CacheEntry<T>): Promise<void> {
+  pendingIdbWrites.set(entry.key, entry);
+  if (idbWriteTimer === null && typeof window !== 'undefined') {
+    idbWriteTimer = window.setTimeout(flushPendingIdbWrites, 120);
+  }
+  return Promise.resolve();
+}
+
+/**
+ * Read multiple cache entries in a single IndexedDB transaction and warm L1 memory cache.
+ * Returns data regardless of TTL so callers can render cached state immediately (stale-while-revalidate).
+ */
+export async function readCachedBatch(
+  keys: string[]
+): Promise<Record<string, { data: unknown; empty: boolean; ts: number }>> {
+  const result: Record<string, { data: unknown; empty: boolean; ts: number }> = {};
+  const missingKeys: string[] = [];
+
+  for (const key of keys) {
+    const l1 = memoryCache.get(key);
+    if (l1) {
+      result[key] = { data: l1.data, empty: l1.empty, ts: l1.ts };
+    } else {
+      missingKeys.push(key);
+    }
+  }
+
+  if (missingKeys.length === 0) return result;
+
+  const db = await getIdb();
+  if (!db) return result;
+
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE_NAME, 'readonly');
+      const store = tx.objectStore(IDB_STORE_NAME);
+      for (const key of missingKeys) {
+        const req = store.get(key);
+        req.onsuccess = () => {
+          const entry = req.result as CacheEntry | undefined;
+          if (entry) {
+            if (!memoryCache.has(key)) {
+              memoryCache.set(key, entry);
+            }
+            result[key] = { data: entry.data, empty: entry.empty, ts: entry.ts };
+          }
+        };
+      }
+      tx.oncomplete = () => resolve(result);
+      tx.onerror = () => resolve(result);
+      tx.onabort = () => resolve(result);
+    } catch {
+      resolve(result);
+    }
+  });
+}
+
+/**
+ * Update L1 memory and L2 IndexedDB cache with fresh data (e.g., from onSnapshot listeners)
+ * without wiping existing cache entries.
+ */
+export function writeFsCache<T>(cacheKey: string, data: T): void {
+  const empty = Array.isArray(data) ? data.length === 0 : data === null || data === undefined;
+  const entry: CacheEntry<T> = {
+    key: cacheKey,
+    ts: Date.now(),
+    empty,
+    data,
+  };
+  memoryCache.set(cacheKey, entry);
+  void writeIdbEntry(entry);
 }
 
 async function deleteIdbByPrefixes(prefixes: string[]): Promise<void> {
@@ -397,6 +476,11 @@ export async function getDocSmart<T extends DocumentData = DocumentData>(
 export function invalidateFsCache(prefixes: string | string[]): void {
   const list = Array.isArray(prefixes) ? prefixes : [prefixes];
   removeFromMemoryByPrefixes(list);
+  for (const key of Array.from(pendingIdbWrites.keys())) {
+    if (list.some((p) => key.startsWith(p))) {
+      pendingIdbWrites.delete(key);
+    }
+  }
   void deleteIdbByPrefixes(list);
   try {
     broadcastChannel?.postMessage({ type: 'invalidate', prefixes: list });
@@ -411,6 +495,11 @@ export function invalidateFsCache(prefixes: string | string[]): void {
 export function clearAllFsCaches(): void {
   memoryCache.clear();
   inFlightQueries.clear();
+  pendingIdbWrites.clear();
+  if (idbWriteTimer !== null && typeof window !== 'undefined') {
+    window.clearTimeout(idbWriteTimer);
+    idbWriteTimer = null;
+  }
   void clearIdbAll();
   try {
     broadcastChannel?.postMessage({ type: 'clear_all' });

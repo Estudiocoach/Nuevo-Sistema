@@ -91,9 +91,14 @@ export const DraggableContent: React.FC<{
 
               {onUpdateStatus && viewType === 'calendar' ? (
                 <select
-                  value={content.status || 'Pendiente'}
-                  onChange={(e) => onUpdateStatus(e.target.value)}
+                  value={content.status === 'Review' ? 'Revisar' : (content.status || 'Pendiente')}
+                  onChange={(e) => {
+                    e.stopPropagation();
+                    onUpdateStatus(e.target.value);
+                  }}
                   onClick={(e) => e.stopPropagation()}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onMouseDown={(e) => e.stopPropagation()}
                   className={`text-[8px] font-black uppercase px-2 py-0.5 rounded-full border outline-none cursor-pointer appearance-none ${getStatusColor(content.status || 'Pendiente')}`}
                 >
                   {statuses.map((s) => (
@@ -104,9 +109,14 @@ export const DraggableContent: React.FC<{
                 </select>
               ) : onUpdateStatus && viewType === 'publicador' ? (
                 <select
-                  value={content.status || 'Pendiente'}
-                  onChange={(e) => onUpdateStatus(e.target.value)}
+                  value={content.status === 'Review' ? 'Revisar' : (content.status || 'Pendiente')}
+                  onChange={(e) => {
+                    e.stopPropagation();
+                    onUpdateStatus(e.target.value);
+                  }}
                   onClick={(e) => e.stopPropagation()}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onMouseDown={(e) => e.stopPropagation()}
                   className={`text-[8px] font-black uppercase px-2 py-0.5 rounded-full border outline-none cursor-pointer appearance-none ${getStatusColor(content.status || 'Pendiente')}`}
                 >
                   <option value="Aprobado" className="bg-white text-slate-800">

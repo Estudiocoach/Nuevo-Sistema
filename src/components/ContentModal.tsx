@@ -14,10 +14,10 @@ import { toast } from 'sonner';
 interface ContentModalProps {
   selectedContent: CalendarContent;
   setSelectedContent: (c: CalendarContent | null) => void;
-  updateContentField: (id: string, field: keyof CalendarContent, value: any) => void;
-  updateContentFields: (id: string, updates: Partial<CalendarContent>) => void;
+  updateContentField: (id: string, field: keyof CalendarContent, value: any) => Promise<void> | void;
+  updateContentFields: (id: string, updates: Partial<CalendarContent>) => Promise<void> | void;
   updateContentMetrics: (id: string, metrics: ContentMetrics) => void;
-  approveContent: (id: string) => void;
+  approveContent: (id: string) => Promise<void> | void;
   isAdmin: boolean;
   isClient: boolean;
   isPublisher: boolean;
@@ -115,8 +115,11 @@ export function ContentModal({
     setLinkCopied(false);
   }, [selectedContent.id]);
 
-  // SINGLE UNIFIED SAVE FUNCTION: Called ONLY when closing or finalizing the card modal
-  const handleSaveAndClose = async () => {
+  React.useEffect(() => {
+    setLocalStatus(selectedContent.status);
+  }, [selectedContent.status]);
+
+  const buildPendingUpdates = (extraUpdates?: Partial<CalendarContent>): Partial<CalendarContent> => {
     const updates: Partial<CalendarContent> = {};
 
     if (localTitle.trim() && localTitle.trim() !== selectedContent.title) updates.title = localTitle.trim();
@@ -145,8 +148,15 @@ export function ContentModal({
       updates.metrics = localMetrics;
     }
 
+    return extraUpdates ? { ...updates, ...extraUpdates } : updates;
+  };
+
+  // SINGLE UNIFIED SAVE FUNCTION: Called when closing or finalizing the card modal
+  const handleSaveAndClose = async (extraUpdates?: Partial<CalendarContent>) => {
+    const updates = buildPendingUpdates(extraUpdates);
+
     if (Object.keys(updates).length > 0) {
-      updateContentFields(selectedContent.id, updates);
+      await updateContentFields(selectedContent.id, updates);
     }
 
     // Google Photos automated thumbnail extraction
@@ -157,7 +167,7 @@ export function ContentModal({
         if (response.ok && contentType && contentType.includes('application/json')) {
           const data = await response.json();
           if (data.coverUrl) {
-            updateContentField(selectedContent.id, 'coverImageUrl', data.coverUrl);
+            await updateContentField(selectedContent.id, 'coverImageUrl', data.coverUrl);
           }
         }
       } catch (err) {
@@ -257,7 +267,7 @@ export function ContentModal({
   return (
     <div 
       className="fixed inset-0 z-[200] flex items-center justify-center p-2.5 sm:p-4 md:p-6 bg-[#0F172A]/80 backdrop-blur-sm"
-      onClick={handleSaveAndClose}
+      onClick={() => { void handleSaveAndClose(); }}
     >
       <motion.div 
         initial={{ y: "100%", opacity: 0 }}
@@ -311,7 +321,7 @@ export function ContentModal({
             <span className="hidden sm:inline">{linkCopied ? 'Link copiado' : 'Copiar link'}</span>
           </button>
           <button 
-            onClick={handleSaveAndClose} 
+            onClick={() => { void handleSaveAndClose(); }} 
             className="p-2.5 sm:p-3 bg-slate-100 text-[#0F172A] hover:bg-slate-200 rounded-full transition-all cursor-pointer shrink-0"
             title="Guardar y Cerrar"
           >
@@ -635,7 +645,11 @@ export function ContentModal({
                 {effectiveCanEditParams ? (
                   <select
                     value={localStatus === 'Review' ? 'Revisar' : localStatus}
-                    onChange={(e) => setLocalStatus(e.target.value as any)}
+                    onChange={(e) => {
+                      const nextStatus = e.target.value as CampaignStatus;
+                      setLocalStatus(nextStatus);
+                      void updateContentFields(selectedContent.id, { status: nextStatus });
+                    }}
                     className={`w-full py-2.5 px-4 rounded-xl text-xs font-black uppercase tracking-wider italic shadow-sm border-none appearance-none cursor-pointer ${getStatusColor(localStatus)}`}
                   >
                     {['Pendiente', 'Crudo', 'En Edición', 'Revisar', 'Modificando', 'Aprobado', 'Publicado'].map(s => (
@@ -810,8 +824,8 @@ export function ContentModal({
                 {isClient && (localStatus === 'Review' || localStatus === 'Revisar') ? (
                   <button 
                     onClick={async () => {
-                      await handleSaveAndClose();
-                      approveContent(selectedContent.id);
+                      setLocalStatus('Aprobado');
+                      await handleSaveAndClose({ status: 'Aprobado' });
                     }}
                     className="w-full flex items-center justify-center gap-3 py-4 bg-emerald-600 rounded-2xl text-sm font-black text-white hover:bg-emerald-700 transition-all shadow-lg cursor-pointer"
                   >
@@ -821,21 +835,10 @@ export function ContentModal({
                   <button 
                     onClick={async () => {
                       setLocalStatus('Revisar' as any);
-                      const updates: Partial<CalendarContent> = {
+                      await handleSaveAndClose({
                         status: 'Revisar',
                         feedbackResolved: true,
-                        title: localTitle,
-                        script: localScript,
-                        coverCopy: localCoverCopy,
-                        descriptionCopy: localDescCopy,
-                        designCopy: localDesignCopy,
-                        rawContentUrl: localRawUrl,
-                        photosProcessUrl: localRawUrl,
-                        driveFinalUrl: localFinalUrl,
-                        coverDriveUrl: localCoverUrl
-                      };
-                      updateContentFields(selectedContent.id, updates);
-                      setSelectedContent(null);
+                      });
                     }}
                     className="w-full flex items-center justify-center gap-3 py-4 bg-blue-600 rounded-2xl text-sm font-black text-white hover:bg-blue-700 transition-all shadow-lg cursor-pointer"
                   >
@@ -846,7 +849,7 @@ export function ContentModal({
             )}
             
             <button 
-              onClick={handleSaveAndClose}
+              onClick={() => { void handleSaveAndClose(); }}
               className="w-full py-4 bg-[#0F172A] hover:bg-slate-800 rounded-2xl text-xs font-black text-white uppercase tracking-widest italic cursor-pointer shadow-md transition-all flex items-center justify-center gap-2"
             >
               <span>{isStats ? 'Finalizar Análisis y Guardar' : 'Guardar Cambios y Cerrar'}</span>

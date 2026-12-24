@@ -69,15 +69,17 @@ if (typeof window !== "undefined") {
     void ensureFirestoreOnline();
   });
 
-  // Non-blocking connection validation once per session
+  // Non-blocking connection validation once per session, deferred past initial shell load
   if (!sessionStorage.getItem("fb_conn_checked")) {
     sessionStorage.setItem("fb_conn_checked", "1");
-    getDocFromServer(doc(db, "test", "connection")).catch((error) => {
-      if (error instanceof Error && error.message.includes("the client is offline")) {
-        void ensureFirestoreOnline();
-        console.warn("Firebase offline or unreachable. Retrying connection.");
-      }
-    });
+    window.setTimeout(() => {
+      getDocFromServer(doc(db, "test", "connection")).catch((error) => {
+        if (error instanceof Error && error.message.includes("the client is offline")) {
+          void ensureFirestoreOnline();
+          console.warn("Firebase offline or unreachable. Retrying connection.");
+        }
+      });
+    }, 5000);
   }
 }
 

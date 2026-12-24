@@ -75,6 +75,8 @@ import {
   getDocSmart,
   getDocsSmart,
   invalidateFsCache,
+  readCachedBatch,
+  writeFsCache,
 } from './services/firestoreCache';
 import { googleCalendarService } from './services/googleCalendarService';
 import {
@@ -484,6 +486,8 @@ export function App() {
   const [isUserProfileOpen, setIsUserProfileOpen] = useState(false);
   const [isCalendarConnecting, setIsCalendarConnecting] = useState(false);
   const [refreshingData, setRefreshingData] = useState(false);
+  const [loadingShell, setLoadingShell] = useState(false);
+  const [realtimeReady, setRealtimeReady] = useState(false);
 
   // Core app collections state
   const [allUsers, setAllUsers] = useState<User[]>([]);
@@ -565,8 +569,15 @@ export function App() {
   const notifiedEventsSessionRef = useRef<Set<string>>(new Set());
   const allClientsRef = useRef<Client[]>([]);
   allClientsRef.current = allClients;
+  const allCampaignsRef = useRef<Campaign[]>([]);
+  allCampaignsRef.current = allCampaigns;
   const authUserRef = useRef<User | null>(null);
   authUserRef.current = authUser;
+  const activeTabRef = useRef<AppModule>(activeTab);
+  activeTabRef.current = activeTab;
+  const loadedUserIdRef = useRef<string | null>(null);
+  const financeLoadedForUserRef = useRef<string | null>(null);
+  const financeRefreshInFlightRef = useRef(false);
 
   // Listen to browser navigation events
   useEffect(() => {
@@ -806,6 +817,10 @@ export function App() {
 
     const unsub = onAuthStateChanged(auth, async (fbUser) => {
       if (!fbUser) {
+        loadedUserIdRef.current = null;
+        financeLoadedForUserRef.current = null;
+        setRealtimeReady(false);
+        setLoadingShell(false);
         setAuthUser(null);
         setAuthReady(true);
         return;
@@ -814,6 +829,12 @@ export function App() {
       const cachedProfile = readCachedUser(fbUser.uid);
       const emailLower = (fbUser.email || '').toLowerCase();
       const isPrimaryAdminEmail = emailLower === 'administracion@estudiocoach.com';
+
+      // Hydrate immediately from cached profile so returning users don't wait on network
+      if (cachedProfile) {
+        setAuthUser(cachedProfile);
+        setAuthReady(true);
+      }
 
       try {
         const uidDocRef = doc(db, 'users', fbUser.uid);
@@ -895,18 +916,22 @@ export function App() {
         }
 
         writeCachedUser(profile);
-        setAuthUser(profile);
+        if (!cachedProfile || JSON.stringify(cachedProfile) !== JSON.stringify(profile)) {
+          setAuthUser(profile);
+        }
         setLoginError('');
       } catch (err) {
-        console.warn('Using offline auth profile fallback due to Firestore connectivity issue:', err);
-        const offlineUser: User = cachedProfile || {
-          id: fbUser.uid,
-          name: fbUser.displayName || fbUser.email?.split('@')[0] || 'Usuario',
-          email: fbUser.email || '',
-          role: isPrimaryAdminEmail ? 'admin' : 'editor',
-          avatar: fbUser.photoURL || '',
-        };
-        setAuthUser(offlineUser);
+        if (!cachedProfile) {
+          console.warn('Using offline auth profile fallback due to Firestore connectivity issue:', err);
+          const offlineUser: User = {
+            id: fbUser.uid,
+            name: fbUser.displayName || fbUser.email?.split('@')[0] || 'Usuario',
+            email: fbUser.email || '',
+            role: isPrimaryAdminEmail ? 'admin' : 'editor',
+            avatar: fbUser.photoURL || '',
+          };
+          setAuthUser(offlineUser);
+        }
       } finally {
         setAuthReady(true);
       }
@@ -970,15 +995,48 @@ export function App() {
     [publicRoute.kind]
   );
 
-  // Load workspace data when authenticated
-  const loadWorkspaceData = useCallback(
+  const applySettingsDocs = useCallback((settingsData: Array<any>) => {
+    const rolePermDoc = settingsData.find((d) => d.id === 'role_permissions' || d.id === 'permissions');
+    if (rolePermDoc) {
+      const mergedPerms: Record<string, AppModule[]> = { ...DEFAULT_ROLE_PERMISSIONS };
+      Object.entries(rolePermDoc).forEach(([k, v]) => {
+        if (k !== 'id' && Array.isArray(v)) {
+          if (k === 'admin') {
+            mergedPerms[k] = DEFAULT_ROLE_PERMISSIONS.admin;
+          } else {
+            const list = [...(v as AppModule[])];
+            if (
+              list.includes('finance') &&
+              !list.includes('cobranzas') &&
+              !list.includes('liquidaciones_equipo') &&
+              !list.includes('dashboard_contable')
+            ) {
+              list.push('cobranzas', 'liquidaciones_equipo', 'dashboard_contable');
+            }
+            if (list.length > 0 && !list.includes('profile')) {
+              list.push('profile');
+            }
+            mergedPerms[k] = Array.from(new Set(list));
+          }
+        }
+      });
+      setRolePermissions(mergedPerms);
+    }
+
+    const quarterDoc = settingsData.find((d) => d.id === 'quarters');
+    if (quarterDoc) {
+      setQuarterSettings((prev) => ({
+        ...prev,
+        ...quarterDoc,
+      }));
+    }
+  }, []);
+
+  const loadFinanceCollections = useCallback(
     async (forceRefresh = false) => {
-      if (!authUser) return;
-      if (forceRefresh) {
-        setRefreshingData(true);
-        clearAllFsCaches();
-        await ensureFirestoreOnline();
-      }
+      if (!authUser || (!isFinanceStaff && !canAccessClientesUnicos && !canAccessFinance)) return;
+      if (financeRefreshInFlightRef.current) return;
+      financeRefreshInFlightRef.current = true;
 
       try {
         const safeGet = async <T extends object>(
@@ -997,151 +1055,345 @@ export function App() {
           }
         };
 
-        const [
-          usersData,
-          clientsData,
-          rolesData,
-          settingsData,
-          campaignsData,
-          propertiesData,
-          contactsData,
-          tasksData,
-          shootingsData,
-          notificationsData,
-          followersData,
-          organicData,
-          leadsData,
-          agencyContactsData,
-          elementValuesData,
-          outputsData,
-          workCellsData,
-        ] = await Promise.all([
+        const [servicesData, ordersData, agreementsData, payoutsData] = await Promise.all([
+          safeGet<FinancialService>('services', 'services', FS_TTL_STATIC),
+          safeGet<SingleClientOrder>('single_client_orders', 'single_client_orders', FS_TTL_OPERATIONAL),
+          isFinanceStaff ? safeGet<ClientAgreement>('agreements', 'agreements', FS_TTL_OPERATIONAL) : Promise.resolve([]),
+          isFinanceStaff ? safeGet<TeamPayout>('payouts', 'payouts', FS_TTL_OPERATIONAL) : Promise.resolve([]),
+        ]);
+
+        setAllServices(servicesData);
+        setAllSingleClientOrders(ordersData);
+        setAllAgreements(agreementsData);
+        setAllPayouts(payoutsData);
+        financeLoadedForUserRef.current = authUser.id;
+
+        // Sync sanitized public_services in background at most once per 24h so it never blocks startup
+        if (isFinanceStaff && !syncedPublicServicesSessionRef.current && servicesData.length > 0) {
+          syncedPublicServicesSessionRef.current = true;
+          const lastSyncAt = Number(localStorage.getItem('ec_public_services_synced_at') || '0');
+          const dayMs = 24 * 60 * 60 * 1000;
+          if (forceRefresh || Date.now() - lastSyncAt > dayMs) {
+            window.setTimeout(async () => {
+              try {
+                const pubSnap = await getDocs(collection(db, 'public_services'));
+                const existingPubMap = new Map(pubSnap.docs.map((d) => [d.id, d.data()]));
+                await Promise.all(
+                  servicesData
+                    .filter((srv) => {
+                      const pub = existingPubMap.get(srv.id) as Record<string, unknown> | undefined;
+                      const expectedPrice = Number(srv.price ?? srv.basePrice ?? 0);
+                      return (
+                        !pub ||
+                        pub.name !== srv.name ||
+                        Number(pub.price ?? 0) !== expectedPrice ||
+                        (pub.description || '') !== (srv.description || '') ||
+                        (pub.isPublicActive !== false) !== (srv.isPublicActive !== false)
+                      );
+                    })
+                    .map((srv) => syncPublicServiceToFirestore(srv))
+                );
+                localStorage.setItem('ec_public_services_synced_at', String(Date.now()));
+              } catch {
+                // Ignore silent background sync failure
+              }
+            }, 5000);
+          }
+        }
+      } finally {
+        financeRefreshInFlightRef.current = false;
+      }
+    },
+    [authUser, canAccessClientesUnicos, canAccessFinance, isFinanceStaff, syncPublicServiceToFirestore]
+  );
+
+  // Load workspace data progressively:
+  // Step 0: instant single-transaction IndexedDB hydration (stale-while-revalidate)
+  // Step 1: priority shell (users, clients, roles, settings) — unblocked by heavy collections or live streams
+  // Step 2: operational core + active module's needed data (realtime listeners also attach now)
+  // Step 3: deferred secondary/directory collections & finance in background
+  const loadWorkspaceData = useCallback(
+    async (forceRefresh = false) => {
+      const currentAuth = authUserRef.current;
+      if (!currentAuth) return;
+
+      const userIsAdmin =
+        (currentAuth.email || '').toLowerCase() === 'administracion@estudiocoach.com' ||
+        currentAuth.role === 'admin' ||
+        currentAuth.role === 'administrativo';
+      const userIsInternal = currentAuth.role !== 'client';
+      const userIsFinance =
+        (currentAuth.email || '').toLowerCase() === 'administracion@estudiocoach.com' ||
+        ['admin', 'administrativo', 'director'].includes((currentAuth.role || '').toLowerCase());
+
+      if (forceRefresh) {
+        setRefreshingData(true);
+        clearAllFsCaches();
+        await ensureFirestoreOnline();
+      } else if (allClientsRef.current.length === 0) {
+        setLoadingShell(true);
+      }
+
+      const safeGet = async <T extends object>(
+        colName: string,
+        cacheKey: string,
+        ttlMs: number
+      ): Promise<Array<T & { id: string }>> => {
+        try {
+          return await getDocsSmart<T>(collection(db, colName), cacheKey, {
+            ttlMs,
+            forceRefresh,
+          });
+        } catch (err) {
+          console.warn(`Failed reading collection [${colName}]:`, err);
+          return [];
+        }
+      };
+
+      try {
+        // Step 0: Single-transaction IndexedDB hydration for instant first paint on repeat visits
+        if (!forceRefresh) {
+          try {
+            const cacheKeys = [
+              'users',
+              'clients',
+              'roles',
+              'settings',
+              'campaigns',
+              'properties',
+              'contacts',
+              'tasks',
+              'shootings',
+              'notifications',
+              ...(userIsInternal
+                ? ['followers', 'organic_follows', 'leads', 'element_values', 'team_output', 'work_cells']
+                : []),
+              ...(userIsAdmin ? ['agency_contacts'] : []),
+              'services',
+              'single_client_orders',
+              ...(userIsFinance ? ['agreements', 'payouts'] : []),
+            ];
+            const cached = await readCachedBatch(cacheKeys);
+            const pick = <T,>(k: string): T[] | null => {
+              const entry = cached[k];
+              if (!entry) return null;
+              return entry.empty ? [] : Array.isArray(entry.data) ? (entry.data as T[]) : null;
+            };
+
+            const cachedUsers = pick<User>('users');
+            const cachedClients = pick<Client>('clients');
+            const cachedRoles = pick<CustomRole>('roles');
+            const cachedSettings = pick<any>('settings');
+            const cachedCampaigns = pick<Campaign>('campaigns');
+            const cachedProperties = pick<Property>('properties');
+            const cachedContacts = pick<Contact>('contacts');
+            const cachedTasks = pick<Task>('tasks');
+            const cachedShootings = pick<Shooting>('shootings');
+            const cachedNotifs = pick<AppNotification>('notifications');
+            const cachedFollowers = pick<Follower>('followers');
+            const cachedOrganic = pick<OrganicFollow>('organic_follows');
+            const cachedLeads = pick<LandingLead>('leads');
+            const cachedAgency = pick<AgencyContact>('agency_contacts');
+            const cachedElemVals = pick<ElementValue>('element_values');
+            const cachedOutputs = pick<TeamOutput>('team_output');
+            const cachedWorkCells = pick<WorkCell>('work_cells');
+            const cachedServices = pick<FinancialService>('services');
+            const cachedOrders = pick<SingleClientOrder>('single_client_orders');
+            const cachedAgreements = pick<ClientAgreement>('agreements');
+            const cachedPayouts = pick<TeamPayout>('payouts');
+
+            if (cachedUsers) setAllUsers(cachedUsers);
+            if (cachedClients) setAllClients(cachedClients);
+            if (cachedRoles) setCustomRoles(cachedRoles);
+            if (cachedSettings) applySettingsDocs(cachedSettings);
+            if (cachedCampaigns) setAllCampaigns(mergeDuplicateCampaigns(cachedCampaigns, cachedClients || []));
+            if (cachedProperties) setAllProperties(cachedProperties);
+            if (cachedContacts) setAllContacts(cachedContacts);
+            if (cachedTasks) setAllTasks(cachedTasks);
+            if (cachedShootings) setAllShootings(cachedShootings);
+            if (cachedNotifs) setAllNotifications(cachedNotifs);
+            if (cachedFollowers) setAllFollowers(cachedFollowers);
+            if (cachedOrganic) setAllOrganicFollows(cachedOrganic);
+            if (cachedLeads) setAllLeads(cachedLeads);
+            if (cachedAgency) setAllAgencyContacts(cachedAgency);
+            if (cachedElemVals) setAllElementValues(cachedElemVals);
+            if (cachedOutputs) setAllTeamOutputs(cachedOutputs);
+            if (cachedWorkCells) setAllWorkCells(cachedWorkCells);
+            if (cachedServices) setAllServices(cachedServices);
+            if (cachedOrders) setAllSingleClientOrders(cachedOrders);
+            if (cachedAgreements) setAllAgreements(cachedAgreements);
+            if (cachedPayouts) setAllPayouts(cachedPayouts);
+
+            if (cachedClients && cachedClients.length > 0) {
+              setLoadingShell(false);
+            }
+          } catch {
+            // Non-fatal: proceed to network fetch
+          }
+        }
+
+        // Step 1: Priority shell (tiny collections, zero contention with heavy lists or onSnapshot streams)
+        const [usersData, clientsData, rolesData, settingsData] = await Promise.all([
           safeGet<User>('users', 'users', FS_TTL_SHORT),
           safeGet<Client>('clients', 'clients', FS_TTL_STATIC),
           safeGet<CustomRole>('roles', 'roles', FS_TTL_STATIC),
           safeGet<any>('settings', 'settings', FS_TTL_STATIC),
-          safeGet<Campaign>('campaigns', 'campaigns', FS_TTL_MEDIUM),
-          safeGet<Property>('properties', 'properties', FS_TTL_OPERATIONAL),
-          safeGet<Contact>('contacts', 'contacts', FS_TTL_LISTS),
-          safeGet<Task>('tasks', 'tasks', FS_TTL_OPERATIONAL),
-          safeGet<Shooting>('shootings', 'shootings', FS_TTL_OPERATIONAL),
-          safeGet<AppNotification>('notifications', 'notifications', FS_TTL_OPERATIONAL),
-          isInternalStaff ? safeGet<Follower>('followers', 'followers', FS_TTL_LISTS) : Promise.resolve([]),
-          isInternalStaff ? safeGet<OrganicFollow>('organic_follows', 'organic_follows', FS_TTL_LISTS) : Promise.resolve([]),
-          isInternalStaff ? safeGet<LandingLead>('leads', 'leads', FS_TTL_OPERATIONAL) : Promise.resolve([]),
-          isAdmin ? safeGet<AgencyContact>('agency_contacts', 'agency_contacts', FS_TTL_OPERATIONAL) : Promise.resolve([]),
-          isInternalStaff ? safeGet<ElementValue>('element_values', 'element_values', FS_TTL_STATIC) : Promise.resolve([]),
-          isInternalStaff ? safeGet<TeamOutput>('team_output', 'team_output', FS_TTL_OPERATIONAL) : Promise.resolve([]),
-          isInternalStaff ? safeGet<WorkCell>('work_cells', 'work_cells', FS_TTL_STATIC) : Promise.resolve([]),
         ]);
 
         setAllUsers(usersData);
         setAllClients(clientsData);
         setCustomRoles(rolesData);
+        applySettingsDocs(settingsData);
+        setLoadingShell(false);
+        // Release realtime listeners only after shell data arrives so they don't starve users/clients
+        setRealtimeReady(true);
 
-        const rolePermDoc = settingsData.find((d) => d.id === 'role_permissions' || d.id === 'permissions');
-        if (rolePermDoc) {
-          const mergedPerms: Record<string, AppModule[]> = { ...DEFAULT_ROLE_PERMISSIONS };
-          Object.entries(rolePermDoc).forEach(([k, v]) => {
-            if (k !== 'id' && Array.isArray(v)) {
-              if (k === 'admin') {
-                mergedPerms[k] = DEFAULT_ROLE_PERMISSIONS.admin;
-              } else {
-                const list = [...(v as AppModule[])];
-                if (
-                  list.includes('finance') &&
-                  !list.includes('cobranzas') &&
-                  !list.includes('liquidaciones_equipo') &&
-                  !list.includes('dashboard_contable')
-                ) {
-                  list.push('cobranzas', 'liquidaciones_equipo', 'dashboard_contable');
-                }
-                if (list.length > 0 && !list.includes('profile')) {
-                  list.push('profile');
-                }
-                mergedPerms[k] = Array.from(new Set(list));
-              }
-            }
-          });
-          setRolePermissions(mergedPerms);
-        }
+        // Step 2: Operational wave (+ prioritize whichever collection the active tab needs right now)
+        const tab = activeTabRef.current;
+        const needsContactsNow = tab === 'crm' || tab === 'appointments' || tab === 'anuncios';
+        const needsFollowersNow = tab === 'cercania';
+        const needsOrganicNow = tab === 'estadisticas_organico' || tab === 'seguimiento_organico';
+        const needsWorkCellsNow = tab === 'celulas_trabajo';
+        const needsFinanceNow =
+          tab === 'finance' ||
+          tab === 'cobranzas' ||
+          tab === 'liquidaciones_equipo' ||
+          tab === 'dashboard_contable' ||
+          tab === 'clientes_unicos';
 
-        const quarterDoc = settingsData.find((d) => d.id === 'quarters');
-        if (quarterDoc) {
-          setQuarterSettings((prev) => ({
-            ...prev,
-            ...quarterDoc,
-          }));
-        }
+        const wave2Tasks: Promise<void>[] = [
+          safeGet<Property>('properties', 'properties', FS_TTL_OPERATIONAL).then((d) => setAllProperties(d)),
+          safeGet<Task>('tasks', 'tasks', FS_TTL_OPERATIONAL).then((d) => setAllTasks(d)),
+          safeGet<Shooting>('shootings', 'shootings', FS_TTL_OPERATIONAL).then((d) => setAllShootings(d)),
+        ];
 
-        setAllCampaigns(mergeDuplicateCampaigns(campaignsData, clientsData));
-        setAllProperties(propertiesData);
-        setAllContacts(contactsData);
-        setAllTasks(tasksData);
-        setAllShootings(shootingsData);
-        setAllNotifications(notificationsData);
-        setAllFollowers(followersData);
-        setAllOrganicFollows(organicData);
-        setAllLeads(leadsData);
-        setAllAgencyContacts(agencyContactsData);
-        setAllElementValues(elementValuesData);
-        setAllTeamOutputs(outputsData);
-        setAllWorkCells(workCellsData);
-
-        // Finance & Clientes Únicos data
-        if (isFinanceStaff || canAccessClientesUnicos || canAccessFinance) {
-          const [servicesData, ordersData, agreementsData, payoutsData] = await Promise.all([
-            safeGet<FinancialService>('services', 'services', FS_TTL_STATIC),
-            safeGet<SingleClientOrder>('single_client_orders', 'single_client_orders', FS_TTL_OPERATIONAL),
-            isFinanceStaff ? safeGet<ClientAgreement>('agreements', 'agreements', FS_TTL_OPERATIONAL) : Promise.resolve([]),
-            isFinanceStaff ? safeGet<TeamPayout>('payouts', 'payouts', FS_TTL_OPERATIONAL) : Promise.resolve([]),
-          ]);
-
-          setAllServices(servicesData);
-          setAllSingleClientOrders(ordersData);
-          setAllAgreements(agreementsData);
-          setAllPayouts(payoutsData);
-
-          // Ensure existing FinancialServices are synced into sanitized public_services once per session
-          if (isFinanceStaff && !syncedPublicServicesSessionRef.current && servicesData.length > 0) {
-            syncedPublicServicesSessionRef.current = true;
-            try {
-              const pubSnap = await getDocs(collection(db, 'public_services'));
-              const existingPubMap = new Map(pubSnap.docs.map((d) => [d.id, d.data()]));
-              await Promise.all(
-                servicesData
-                  .filter((srv) => {
-                    const pub = existingPubMap.get(srv.id) as Record<string, unknown> | undefined;
-                    const expectedPrice = Number(srv.price ?? srv.basePrice ?? 0);
-                    return (
-                      !pub ||
-                      pub.name !== srv.name ||
-                      Number(pub.price ?? 0) !== expectedPrice ||
-                      (pub.description || '') !== (srv.description || '') ||
-                      (pub.isPublicActive !== false) !== (srv.isPublicActive !== false)
-                    );
-                  })
-                  .map((srv) => syncPublicServiceToFirestore(srv))
-              );
-            } catch {
-              // Ignore silent background sync failure
-            }
+        // On forceRefresh, explicitly re-fetch the realtime-backed collections too
+        if (forceRefresh) {
+          wave2Tasks.push(
+            safeGet<Campaign>('campaigns', 'campaigns', FS_TTL_MEDIUM).then((d) =>
+              setAllCampaigns(mergeDuplicateCampaigns(d, clientsData))
+            ),
+            safeGet<AppNotification>('notifications', 'notifications', FS_TTL_OPERATIONAL).then((d) =>
+              setAllNotifications(d)
+            )
+          );
+          if (userIsInternal) {
+            wave2Tasks.push(
+              safeGet<LandingLead>('leads', 'leads', FS_TTL_OPERATIONAL).then((d) => setAllLeads(d))
+            );
           }
+          if (userIsAdmin) {
+            wave2Tasks.push(
+              safeGet<AgencyContact>('agency_contacts', 'agency_contacts', FS_TTL_OPERATIONAL).then((d) =>
+                setAllAgencyContacts(d)
+              )
+            );
+          }
+        }
+
+        if (needsContactsNow) {
+          wave2Tasks.push(safeGet<Contact>('contacts', 'contacts', FS_TTL_LISTS).then((d) => setAllContacts(d)));
+        }
+        if (needsFollowersNow && userIsInternal) {
+          wave2Tasks.push(safeGet<Follower>('followers', 'followers', FS_TTL_LISTS).then((d) => setAllFollowers(d)));
+        }
+        if (needsOrganicNow && userIsInternal) {
+          wave2Tasks.push(
+            safeGet<OrganicFollow>('organic_follows', 'organic_follows', FS_TTL_LISTS).then((d) =>
+              setAllOrganicFollows(d)
+            )
+          );
+        }
+        if (needsWorkCellsNow && userIsInternal) {
+          wave2Tasks.push(
+            safeGet<WorkCell>('work_cells', 'work_cells', FS_TTL_STATIC).then((d) => setAllWorkCells(d)),
+            safeGet<TeamOutput>('team_output', 'team_output', FS_TTL_OPERATIONAL).then((d) => setAllTeamOutputs(d))
+          );
+        }
+        if (needsFinanceNow) {
+          wave2Tasks.push(loadFinanceCollections(forceRefresh));
+        }
+
+        await Promise.all(wave2Tasks);
+
+        // Step 3: Deferred background wave for remaining heavy directories & secondary data
+        const wave3Tasks: Promise<void>[] = [];
+        if (!needsContactsNow) {
+          wave3Tasks.push(safeGet<Contact>('contacts', 'contacts', FS_TTL_LISTS).then((d) => setAllContacts(d)));
+        }
+        if (userIsInternal) {
+          if (!needsFollowersNow) {
+            wave3Tasks.push(safeGet<Follower>('followers', 'followers', FS_TTL_LISTS).then((d) => setAllFollowers(d)));
+          }
+          if (!needsOrganicNow) {
+            wave3Tasks.push(
+              safeGet<OrganicFollow>('organic_follows', 'organic_follows', FS_TTL_LISTS).then((d) =>
+                setAllOrganicFollows(d)
+              )
+            );
+          }
+          wave3Tasks.push(
+            safeGet<ElementValue>('element_values', 'element_values', FS_TTL_STATIC).then((d) =>
+              setAllElementValues(d)
+            )
+          );
+          if (!needsWorkCellsNow) {
+            wave3Tasks.push(
+              safeGet<TeamOutput>('team_output', 'team_output', FS_TTL_OPERATIONAL).then((d) =>
+                setAllTeamOutputs(d)
+              ),
+              safeGet<WorkCell>('work_cells', 'work_cells', FS_TTL_STATIC).then((d) => setAllWorkCells(d))
+            );
+          }
+        }
+        if (!needsFinanceNow && (userIsFinance || canAccessClientesUnicos || canAccessFinance)) {
+          wave3Tasks.push(loadFinanceCollections(forceRefresh));
+        }
+
+        if (wave3Tasks.length > 0) {
+          await Promise.all(wave3Tasks);
         }
 
         preloadGlobalModals();
       } finally {
+        setLoadingShell(false);
         setRefreshingData(false);
       }
     },
-    [authUser, canAccessClientesUnicos, canAccessFinance, isAdmin, isFinanceStaff, isInternalStaff, syncPublicServiceToFirestore]
+    [applySettingsDocs, canAccessClientesUnicos, canAccessFinance, loadFinanceCollections]
   );
 
+  // Trigger full workspace load once per signed-in user ID (never re-run on role/permission updates)
+  const isStandaloneRoute =
+    publicRoute.kind === 'service_order' ||
+    publicRoute.kind === 'property' ||
+    publicRoute.kind === 'pillar' ||
+    publicRoute.kind === 'agent_landing';
+
   useEffect(() => {
-    if (authUser && publicRoute.kind !== 'service_order' && publicRoute.kind !== 'property' && publicRoute.kind !== 'pillar' && publicRoute.kind !== 'agent_landing') {
-      loadWorkspaceData(false);
-    }
-  }, [authUser, loadWorkspaceData, publicRoute.kind]);
+    const uid = authUser?.id;
+    if (!uid || isStandaloneRoute) return;
+    if (loadedUserIdRef.current === uid) return;
+    loadedUserIdRef.current = uid;
+    void loadWorkspaceData(false);
+  }, [authUser?.id, isStandaloneRoute, loadWorkspaceData]);
+
+  // If finance access flips true after roles/settings arrive, fetch ONLY finance collections
+  useEffect(() => {
+    const uid = authUser?.id;
+    if (!uid || isStandaloneRoute || !realtimeReady) return;
+    if (!(isFinanceStaff || canAccessClientesUnicos || canAccessFinance)) return;
+    if (financeLoadedForUserRef.current === uid) return;
+    void loadFinanceCollections(false);
+  }, [
+    authUser?.id,
+    isStandaloneRoute,
+    realtimeReady,
+    isFinanceStaff,
+    canAccessClientesUnicos,
+    canAccessFinance,
+    loadFinanceCollections,
+  ]);
 
   const playNotificationChime = useCallback(() => {
     try {
@@ -1240,12 +1492,7 @@ export function App() {
   // Real-time listeners for new notifications, card comments/alerts, and landing page leads
   useEffect(() => {
     const uid = authUser?.id;
-    const isStandalonePublic =
-      publicRoute.kind === 'service_order' ||
-      publicRoute.kind === 'property' ||
-      publicRoute.kind === 'pillar' ||
-      publicRoute.kind === 'agent_landing';
-    if (!uid || isStandalonePublic) return;
+    if (!uid || isStandaloneRoute || !realtimeReady) return;
 
     seenNotifIdsRef.current = new Set();
     seenCommentKeysRef.current = new Set();
@@ -1315,7 +1562,7 @@ export function App() {
           });
         }
         setAllNotifications(docs);
-        invalidateFsCache('notifications');
+        writeFsCache('notifications', docs);
       },
       () => {
         // Fallback already handled by loadWorkspaceData
@@ -1403,7 +1650,7 @@ export function App() {
           });
         }
         setAllCampaigns(mergeDuplicateCampaigns(rawCamps, allClientsRef.current));
-        invalidateFsCache('campaigns');
+        writeFsCache('campaigns', rawCamps);
       },
       () => {
         // Fallback already handled by loadWorkspaceData
@@ -1437,7 +1684,7 @@ export function App() {
               });
             }
             setAllLeads(leadsDocs);
-            invalidateFsCache('leads');
+            writeFsCache('leads', leadsDocs);
           },
           () => {}
         )
@@ -1466,7 +1713,7 @@ export function App() {
               });
             }
             setAllAgencyContacts(contactDocs);
-            invalidateFsCache('agency_contacts');
+            writeFsCache('agency_contacts', contactDocs);
           },
           () => {}
         )
@@ -1478,7 +1725,7 @@ export function App() {
       unsubLeads?.();
       unsubAgency?.();
     };
-  }, [authUser?.id, isAdmin, isInternalStaff, publicRoute.kind, notifySignedInUser]);
+  }, [authUser?.id, isAdmin, isInternalStaff, isStandaloneRoute, realtimeReady, notifySignedInUser]);
 
   // Scoped clients visible to current user
   const visibleClients = useMemo(() => {
@@ -1641,15 +1888,22 @@ export function App() {
 
   // --- Campaign & Content CRUD ---
   const persistCampaignSprints = useCallback(
-    async (campaign: Campaign, nextSprints: CalendarSprint[]) => {
+    async (campaign: Campaign, nextSprints: CalendarSprint[]): Promise<boolean> => {
       const cleanSprints = deduplicateSprintsList(nextSprints);
       const updated = { ...campaign, sprints: cleanSprints };
-      setAllCampaigns((prev) => prev.map((c) => (c.id === campaign.id ? updated : c)));
+      const previousCampaigns = allCampaignsRef.current;
+      const nextCampaigns = previousCampaigns.map((c) => (c.id === campaign.id ? updated : c));
+      allCampaignsRef.current = nextCampaigns;
+      setAllCampaigns(nextCampaigns);
       try {
         await setDoc(doc(db, 'campaigns', campaign.id), cleanFirestoreData(updated));
         invalidateFsCache('campaigns');
+        return true;
       } catch (err) {
+        allCampaignsRef.current = previousCampaigns;
+        setAllCampaigns(previousCampaigns);
         handleFirestoreError(err, OperationType.WRITE, `campaigns/${campaign.id}`);
+        return false;
       }
     },
     []
@@ -1725,7 +1979,7 @@ export function App() {
       let targetCamp: Campaign | null = null;
       let targetContent: CalendarContent | null = null;
 
-      for (const camp of allCampaigns) {
+      for (const camp of allCampaignsRef.current) {
         for (const sp of camp.sprints || []) {
           for (const wk of sp.weeks || []) {
             const c = (wk.contents || []).find((x) => x.id === contentId);
@@ -1757,7 +2011,11 @@ export function App() {
       }));
 
       setSelectedContent((prev) => (prev?.id === contentId ? updatedContent : prev));
-      await persistCampaignSprints(targetCamp, nextSprints);
+      const saved = await persistCampaignSprints(targetCamp, nextSprints);
+      if (!saved) {
+        setSelectedContent((prev) => (prev?.id === contentId ? targetContent : prev));
+        return;
+      }
 
       // Keep TeamOutput in sync when marked "Aprobado" or "Publicado" and assigned to a team member
       if (
@@ -1838,7 +2096,7 @@ export function App() {
         }
       }
     },
-    [allCampaigns, allClients, allTeamOutputs, allElementValues, authUser, persistCampaignSprints]
+    [allClients, allTeamOutputs, allElementValues, authUser, persistCampaignSprints]
   );
 
   const handleCreateContentFromModule = useCallback(
@@ -2028,11 +2286,65 @@ export function App() {
 
   const handleUpdateMultipleContent = useCallback(
     async (updatesMap: Record<string, Partial<CalendarContent>>) => {
-      for (const [cid, upd] of Object.entries(updatesMap)) {
-        await handleUpdateContentFields(cid, upd);
+      const targetIds = Object.keys(updatesMap);
+      if (targetIds.length === 0) return;
+      const targetIdSet = new Set(targetIds);
+      const nowIso = new Date().toISOString();
+
+      const modifiedCampaigns: Campaign[] = [];
+      const selectedUpdates: Record<string, CalendarContent> = {};
+
+      for (const camp of allCampaigns) {
+        let campChanged = false;
+        const nextSprints = (camp.sprints || []).map((sp) => ({
+          ...sp,
+          weeks: (sp.weeks || []).map((wk) => ({
+            ...wk,
+            contents: (wk.contents || []).map((c) => {
+              if (!targetIdSet.has(c.id)) return c;
+              const updates = updatesMap[c.id];
+              if (!updates) return c;
+              campChanged = true;
+              const updatedContent: CalendarContent = { ...c, ...updates };
+              if (updates.status && updates.status !== c.status) {
+                updatedContent.statusHistory = [
+                  ...(c.statusHistory || []),
+                  { status: updates.status, timestamp: nowIso },
+                ];
+              }
+              selectedUpdates[c.id] = updatedContent;
+              return updatedContent;
+            }),
+          })),
+        }));
+
+        if (campChanged) {
+          modifiedCampaigns.push({
+            ...camp,
+            sprints: deduplicateSprintsList(nextSprints),
+          });
+        }
       }
+
+      if (modifiedCampaigns.length === 0) return;
+
+      const modifiedById = new Map(modifiedCampaigns.map((c) => [c.id, c]));
+      setAllCampaigns((prev) => prev.map((c) => modifiedById.get(c.id) || c));
+      setSelectedContent((prev) => (prev && selectedUpdates[prev.id] ? selectedUpdates[prev.id] : prev));
+
+      await Promise.all(
+        modifiedCampaigns.map(async (updatedCamp) => {
+          try {
+            await setDoc(doc(db, 'campaigns', updatedCamp.id), cleanFirestoreData(updatedCamp));
+          } catch (err) {
+            handleFirestoreError(err, OperationType.WRITE, `campaigns/${updatedCamp.id}`);
+            throw err;
+          }
+        })
+      );
+      invalidateFsCache('campaigns');
     },
-    [handleUpdateContentFields]
+    [allCampaigns]
   );
 
   const handleUpdateContentDate = useCallback(
@@ -2546,21 +2858,45 @@ export function App() {
   };
 
   const handleAddShooting = async (shooting: Shooting) => {
-    setAllShootings((prev) => [...prev, shooting]);
-    await setDoc(doc(db, 'shootings', shooting.id), cleanFirestoreData(shooting));
-    invalidateFsCache('shootings');
+    const prevShootings = allShootings;
+    setAllShootings((prev) => [shooting, ...prev]);
+    try {
+      await setDoc(doc(db, 'shootings', shooting.id), cleanFirestoreData(shooting));
+      invalidateFsCache('shootings');
+    } catch (err) {
+      setAllShootings(prevShootings);
+      handleFirestoreError(err, OperationType.WRITE, `shootings/${shooting.id}`);
+      toast.error('No se pudo guardar la jornada.');
+      throw err;
+    }
   };
 
   const handleUpdateShooting = async (shooting: Shooting) => {
+    const prevShootings = allShootings;
     setAllShootings((prev) => prev.map((s) => (s.id === shooting.id ? shooting : s)));
-    await setDoc(doc(db, 'shootings', shooting.id), cleanFirestoreData(shooting));
-    invalidateFsCache('shootings');
+    try {
+      await setDoc(doc(db, 'shootings', shooting.id), cleanFirestoreData(shooting));
+      invalidateFsCache('shootings');
+    } catch (err) {
+      setAllShootings(prevShootings);
+      handleFirestoreError(err, OperationType.WRITE, `shootings/${shooting.id}`);
+      toast.error('No se pudo actualizar la jornada.');
+      throw err;
+    }
   };
 
   const handleDeleteShooting = async (id: string) => {
+    const prevShootings = allShootings;
     setAllShootings((prev) => prev.filter((s) => s.id !== id));
-    await deleteDoc(doc(db, 'shootings', id));
-    invalidateFsCache('shootings');
+    try {
+      await deleteDoc(doc(db, 'shootings', id));
+      invalidateFsCache('shootings');
+    } catch (err) {
+      setAllShootings(prevShootings);
+      handleFirestoreError(err, OperationType.DELETE, `shootings/${id}`);
+      toast.error('No se pudo eliminar la jornada.');
+      throw err;
+    }
   };
 
   const handleAddFollowerInteraction = async (
@@ -3238,9 +3574,11 @@ export function App() {
             >
               <Building2 size={14} className="text-blue-600 shrink-0" />
               <span className="truncate">
-                {activeClientId === 'all' || !activeClientId
-                  ? 'Todas las cuentas'
-                  : selectedClientObj?.fantasyName || selectedClientObj?.name || 'Cuenta'}
+                {loadingShell && allClients.length === 0
+                  ? 'Cargando cuentas...'
+                  : activeClientId === 'all' || !activeClientId
+                    ? 'Todas las cuentas'
+                    : selectedClientObj?.fantasyName || selectedClientObj?.name || 'Cuenta'}
               </span>
               <ChevronDown size={14} className="text-slate-400 shrink-0" />
             </button>

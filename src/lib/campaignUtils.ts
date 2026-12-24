@@ -251,6 +251,28 @@ export const countCampaignContents = (camp?: Partial<Campaign> | null): number =
   return camp.sprints.reduce((acc, s) => acc + countSprintContents(s), 0);
 };
 
+const getLatestSprintActivityMs = (sprint?: CalendarSprint | null): number => {
+  if (!sprint) return 0;
+  let latest = 0;
+  for (const w of sprint.weeks || []) {
+    for (const c of w?.contents || []) {
+      const history = c?.statusHistory;
+      if (Array.isArray(history) && history.length > 0) {
+        const last = history[history.length - 1];
+        const ts = last?.timestamp ? Date.parse(last.timestamp) : NaN;
+        if (!Number.isNaN(ts) && ts > latest) latest = ts;
+      }
+    }
+  }
+  return latest;
+};
+
+const isSprintBetterThan = (candidate: CalendarSprint, existing: CalendarSprint): boolean => {
+  const countDiff = countSprintContents(candidate) - countSprintContents(existing);
+  if (countDiff !== 0) return countDiff > 0;
+  return getLatestSprintActivityMs(candidate) > getLatestSprintActivityMs(existing);
+};
+
 export const deduplicateSprintsList = (sprints: CalendarSprint[]): CalendarSprint[] => {
   const bestSprintById = new Map<string, CalendarSprint>();
   const order: string[] = [];
@@ -261,7 +283,7 @@ export const deduplicateSprintsList = (sprints: CalendarSprint[]): CalendarSprin
     if (!existing) {
       order.push(sprint.id);
       bestSprintById.set(sprint.id, sprint);
-    } else if (countSprintContents(sprint) > countSprintContents(existing)) {
+    } else if (isSprintBetterThan(sprint, existing)) {
       bestSprintById.set(sprint.id, sprint);
     }
   }
@@ -311,6 +333,9 @@ export const mergeDuplicateCampaigns = (campaignsList: Campaign[], clients: Clie
       if (contentsDiff !== 0) return contentsDiff;
       const sprintsDiff = countCampaignSprints(b) - countCampaignSprints(a);
       if (sprintsDiff !== 0) return sprintsDiff;
+      const aLatest = Math.max(0, ...(a.sprints || []).map(getLatestSprintActivityMs));
+      const bLatest = Math.max(0, ...(b.sprints || []).map(getLatestSprintActivityMs));
+      if (bLatest !== aLatest) return bLatest - aLatest;
       const aDet = a.id?.startsWith('campaign_') ? 1 : 0;
       const bDet = b.id?.startsWith('campaign_') ? 1 : 0;
       return bDet - aDet;
@@ -345,7 +370,7 @@ export const mergeDuplicateCampaigns = (campaignsList: Campaign[], clients: Clie
       (docItem.sprints || []).forEach((sp) => {
         if (!sp || !sp.id) return;
         const existingSp = sprintMap.get(sp.id);
-        if (!existingSp || countSprintContents(sp) > countSprintContents(existingSp)) {
+        if (!existingSp || isSprintBetterThan(sp, existingSp)) {
           sprintMap.set(sp.id, sp);
         }
       });
